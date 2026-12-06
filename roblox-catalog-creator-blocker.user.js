@@ -1,0 +1,2533 @@
+// ==UserScript==
+// @name         Roblox Catalog Creator Blocker
+// @namespace    roblox-catalog-creator-blocker
+// @version      1.6
+// @description  Hide catalog items from blocked creators or groups, manage allowed creators, and toggle blocking directly from Catalog headers and User/Group 3-dots menus.
+// @author       LeiSatan
+// @license      MIT
+// @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js
+// @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js
+// @match        *://*.roblox.com/*
+// @noframes
+// @grant        GM_addStyle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    // =========================================================================
+    // 1. CONFIG & SELECTORS
+    // =========================================================================
+    const DATA_KEY = 'roblox_catalog_creator_blocker_data_v1';
+    const SETTINGS_KEY = 'roblox_catalog_creator_blocker_settings_v1';
+    const NAME_CACHE_KEY = 'roblox_catalog_creator_blocker_names_v1';
+    const BATCH_SIZE = 100;
+    const BATCH_COOLDOWN_MS = 650;
+    const RETRY_BACKOFF_MS = [4000, 8000, 15000, 25000, 40000];
+
+    // Virtual list row geometry
+    const ROW_HEIGHT = 60;
+    const ROW_GAP = 6;
+    const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
+    const ROW_OVERSCAN = 6;
+
+    const SELECTORS = {
+        headingContainer: '.catalog-header .heading-container',
+        buyBtnsContainer: '.buy-btns-container',
+        buyRobuxBtn: 'a.buy-robux',
+        catalogItemCard: '.catalog-item-container',
+        catalogCreatorLink: 'a.creator-name',
+        muiMenuList: 'ul.MuiMenu-list[role="menu"]',
+        muiMenuItem: 'li.contextual-menu-actions-menu-item[role="menuitem"]',
+        foundationMenu: '.foundation-web-menu[role="menu"]',
+        foundationMenuItem: 'button.foundation-web-menu-item[role="menuitem"]',
+        legacyPopoverMenu: '#popover-content ul.dropdown-menu, .popover-content ul.dropdown-menu',
+    };
+
+    // =========================================================================
+    // 2. INLINE SVG ICONS
+    // =========================================================================
+    const ICONS = {
+        shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>',
+        chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+        list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+        upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+        download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+        refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+        extLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+        store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    };
+
+    // =========================================================================
+    // 3. STYLES
+    // =========================================================================
+    GM_addStyle(`
+        :root {
+            --rcb-bg: #1e2024;
+            --rcb-surface: #272a30;
+            --rcb-surface-hover: #32363e;
+            --rcb-border: rgba(255, 255, 255, 0.14);
+            --rcb-text: #f2f4f7;
+            --rcb-muted: #9ca3af;
+            --rcb-accent: #335fff;
+            --rcb-accent-hover: #4b72ff;
+            --rcb-success: #02b757;
+            --rcb-warn: #f59e0b;
+            --rcb-danger: #e5484d;
+            --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+        }
+        body.light-theme {
+            --rcb-bg: #ffffff;
+            --rcb-surface: #f2f4f5;
+            --rcb-surface-hover: #e5e8eb;
+            --rcb-border: rgba(0, 0, 0, 0.14);
+            --rcb-text: #1b1d21;
+            --rcb-muted: #60656f;
+            --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+        }
+
+        /* Hidden catalog tile */
+        .rcb-hidden-tile {
+            display: none !important;
+        }
+
+        /* Shared Catalog Header Slot (Desktop + Mobile) */
+        body.rcx-on-catalog .catalog-header a.buy-robux {
+            display: none !important;
+        }
+        .rcx-catalog-slot {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcx-catalog-slot.rcx-slot-desktop {
+            margin: 0 8px 0 12px !important;
+        }
+        .rcx-catalog-slot.rcx-slot-mobile {
+            gap: 6px !important;
+            margin: 0 0 0 auto !important;
+        }
+        body:not(.rcx-mobile-header) .rcx-slot-mobile {
+            display: none !important;
+        }
+        body.rcx-mobile-header .rcx-slot-desktop {
+            display: none !important;
+        }
+
+        /* Replacement Button (Shared Desktop + Mobile Styles) */
+        .rcb-catalog-dropdown-btn {
+            order: 20 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 6px !important;
+            margin: 0 !important;
+            padding: 0 12px !important;
+            border-radius: 8px !important;
+            border: 1px solid var(--rcb-border) !important;
+            background: var(--rcb-surface) !important;
+            color: var(--rcb-text) !important;
+            font-size: 13.5px !important;
+            font-weight: 600 !important;
+            line-height: 1 !important;
+            white-space: nowrap !important;
+            cursor: pointer !important;
+            box-sizing: border-box !important;
+            flex-shrink: 0 !important;
+            transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-desktop-btn {
+            height: 38px !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-mobile-btn {
+            height: 32px !important;
+            padding: 0 10px !important;
+            font-size: 12.5px !important;
+            gap: 5px !important;
+        }
+        .rcb-catalog-dropdown-btn:hover {
+            background: var(--rcb-surface-hover) !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-btn-hiding {
+            background: var(--rcb-accent) !important;
+            border-color: var(--rcb-accent) !important;
+            color: #ffffff !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-btn-hiding:hover {
+            background: var(--rcb-accent-hover) !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-btn-paused {
+            border-color: rgba(245, 158, 11, 0.55) !important;
+        }
+        .rcb-catalog-dropdown-btn.rcb-btn-off {
+            opacity: 0.78 !important;
+        }
+        .rcb-catalog-dropdown-btn svg {
+            width: 15px !important;
+            height: 15px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-catalog-dropdown-btn .rcb-btn-caret svg {
+            width: 14px !important;
+            height: 14px !important;
+            opacity: 0.85 !important;
+        }
+        .rcb-pill-status {
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            opacity: 0.9 !important;
+        }
+        .rcb-pill-status:empty {
+            display: none !important;
+        }
+        .rcb-pill-paused {
+            color: var(--rcb-warn) !important;
+            opacity: 1 !important;
+        }
+        @media (max-width: 540px) {
+            .rcb-catalog-dropdown-btn .rcb-btn-label-extra {
+                display: none !important;
+            }
+        }
+
+        /* Dropdown Popover */
+        .rcb-popover {
+            position: fixed !important;
+            z-index: 100020 !important;
+            width: 275px !important;
+            max-width: calc(100vw - 24px) !important;
+            background: var(--rcb-bg) !important;
+            color: var(--rcb-text) !important;
+            border: 1px solid var(--rcb-border) !important;
+            border-radius: 10px !important;
+            box-shadow: var(--rcb-shadow) !important;
+            padding: 10px !important;
+            font-family: inherit !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-toggle-row {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+            padding: 8px 10px !important;
+            border-radius: 7px !important;
+            background: var(--rcb-surface) !important;
+            cursor: pointer !important;
+            user-select: none !important;
+        }
+        .rcb-toggle-row:hover {
+            background: var(--rcb-surface-hover) !important;
+        }
+        .rcb-toggle-label {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 2px !important;
+        }
+        .rcb-toggle-title {
+            font-size: 13px !important;
+            font-weight: 700 !important;
+        }
+        .rcb-toggle-sub {
+            font-size: 11px !important;
+            color: var(--rcb-muted) !important;
+        }
+        .rcb-switch {
+            position: relative !important;
+            width: 36px !important;
+            height: 20px !important;
+            border-radius: 999px !important;
+            background: rgba(156, 163, 175, 0.35) !important;
+            flex-shrink: 0 !important;
+            transition: background 0.15s ease !important;
+        }
+        .rcb-switch::after {
+            content: '' !important;
+            position: absolute !important;
+            top: 2px !important;
+            left: 2px !important;
+            width: 16px !important;
+            height: 16px !important;
+            border-radius: 50% !important;
+            background: #ffffff !important;
+            transition: transform 0.15s ease !important;
+        }
+        .rcb-switch.rcb-on {
+            background: var(--rcb-success) !important;
+        }
+        .rcb-switch.rcb-on::after {
+            transform: translateX(16px) !important;
+        }
+        .rcb-pause-notice {
+            margin-top: 8px !important;
+            padding: 7px 9px !important;
+            border-radius: 6px !important;
+            background: rgba(245, 158, 11, 0.14) !important;
+            border: 1px solid rgba(245, 158, 11, 0.4) !important;
+            color: var(--rcb-warn) !important;
+            font-size: 11.5px !important;
+            line-height: 1.35 !important;
+        }
+        .rcb-menu-divider {
+            height: 1px !important;
+            background: var(--rcb-border) !important;
+            margin: 8px 2px !important;
+        }
+        .rcb-menu-item {
+            display: flex !important;
+            align-items: center !important;
+            gap: 9px !important;
+            width: 100% !important;
+            padding: 8px 10px !important;
+            border-radius: 6px !important;
+            border: none !important;
+            background: transparent !important;
+            color: var(--rcb-text) !important;
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            text-align: left !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-menu-item:hover:not(:disabled) {
+            background: var(--rcb-surface-hover) !important;
+        }
+        .rcb-menu-item:disabled {
+            opacity: 0.4 !important;
+            cursor: not-allowed !important;
+        }
+        .rcb-menu-item svg {
+            width: 16px !important;
+            height: 16px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-menu-item.rcb-menu-danger {
+            color: var(--rcb-danger) !important;
+        }
+        .rcb-menu-item.rcb-menu-danger:hover:not(:disabled) {
+            background: rgba(229, 72, 77, 0.16) !important;
+        }
+        .rcb-menu-badge {
+            margin-left: auto !important;
+            font-size: 11px !important;
+            padding: 1px 6px !important;
+            border-radius: 999px !important;
+            background: var(--rcb-surface) !important;
+            color: var(--rcb-muted) !important;
+        }
+        .rcb-confirm-box {
+            padding: 8px !important;
+            border-radius: 7px !important;
+            background: rgba(229, 72, 77, 0.12) !important;
+            border: 1px solid rgba(229, 72, 77, 0.4) !important;
+            font-size: 12px !important;
+            line-height: 1.4 !important;
+            color: var(--rcb-text) !important;
+        }
+        .rcb-confirm-actions {
+            display: flex !important;
+            gap: 6px !important;
+            margin-top: 8px !important;
+        }
+
+        /* Shared Buttons & Inputs */
+        .rcb-input,
+        .rcb-select {
+            padding: 6px 10px !important;
+            border-radius: 6px !important;
+            border: 1px solid var(--rcb-border) !important;
+            background: var(--rcb-surface) !important;
+            color: var(--rcb-text) !important;
+            font-size: 13px !important;
+            outline: none !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-input:focus,
+        .rcb-select:focus {
+            border-color: var(--rcb-accent) !important;
+        }
+        .rcb-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 5px !important;
+            padding: 6px 11px !important;
+            border-radius: 6px !important;
+            border: 1px solid var(--rcb-border) !important;
+            background: var(--rcb-surface) !important;
+            color: var(--rcb-text) !important;
+            font-size: 12.5px !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            white-space: nowrap !important;
+        }
+        .rcb-btn:hover:not(:disabled) {
+            background: var(--rcb-surface-hover) !important;
+        }
+        .rcb-btn:disabled {
+            opacity: 0.45 !important;
+            cursor: not-allowed !important;
+        }
+        .rcb-btn-sm {
+            padding: 3px 9px !important;
+            font-size: 11.5px !important;
+        }
+        .rcb-btn-primary {
+            background: var(--rcb-accent) !important;
+            border-color: var(--rcb-accent) !important;
+            color: #ffffff !important;
+        }
+        .rcb-btn-primary:hover:not(:disabled) {
+            background: var(--rcb-accent-hover) !important;
+        }
+        .rcb-btn-danger {
+            background: var(--rcb-danger) !important;
+            border-color: var(--rcb-danger) !important;
+            color: #ffffff !important;
+        }
+        .rcb-btn-active {
+            background: var(--rcb-accent) !important;
+            border-color: var(--rcb-accent) !important;
+            color: #ffffff !important;
+        }
+        .rcb-btn svg {
+            width: 15px !important;
+            height: 15px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-icon-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 30px !important;
+            height: 30px !important;
+            padding: 0 !important;
+            border-radius: 6px !important;
+            border: 1px solid transparent !important;
+            background: transparent !important;
+            color: var(--rcb-muted) !important;
+            cursor: pointer !important;
+            flex-shrink: 0 !important;
+            text-decoration: none !important;
+        }
+        .rcb-icon-btn:hover {
+            background: var(--rcb-surface-hover) !important;
+            border-color: var(--rcb-border) !important;
+            color: var(--rcb-text) !important;
+        }
+        .rcb-icon-btn svg {
+            width: 16px !important;
+            height: 16px !important;
+        }
+
+        /* Manager Modal */
+        .rcb-backdrop {
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 100030 !important;
+            background: rgba(0, 0, 0, 0.65) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 16px !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-modal {
+            width: 740px !important;
+            max-width: 100% !important;
+            height: 78vh !important;
+            max-height: 680px !important;
+            background: var(--rcb-bg) !important;
+            color: var(--rcb-text) !important;
+            border: 1px solid var(--rcb-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--rcb-shadow) !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+            font-family: inherit !important;
+        }
+        .rcb-modal-header {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 8px !important;
+            padding: 12px 16px !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-modal-title {
+            font-size: 16px !important;
+            font-weight: 800 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            margin-right: auto !important;
+        }
+        .rcb-modal-title svg {
+            width: 20px !important;
+            height: 20px !important;
+        }
+        .rcb-import-banner {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+            padding: 10px 16px !important;
+            background: rgba(51, 95, 255, 0.16) !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            font-size: 13px !important;
+        }
+        .rcb-modal-controls {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 8px !important;
+            padding: 10px 16px !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-tabs {
+            display: inline-flex !important;
+            gap: 4px !important;
+        }
+        .rcb-add-bar {
+            display: flex !important;
+            gap: 6px !important;
+            padding: 10px 16px !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            flex-shrink: 0 !important;
+        }
+
+        /* Fetch Queue Status Bar */
+        .rcb-fetch-bar {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+            padding: 7px 16px !important;
+            background: rgba(51, 95, 255, 0.11) !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            font-size: 12px !important;
+            color: var(--rcb-text) !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-fetch-bar.rcb-fetch-warn {
+            background: rgba(245, 158, 11, 0.13) !important;
+            color: var(--rcb-warn) !important;
+        }
+        .rcb-fetch-bar.rcb-fetch-paused {
+            background: var(--rcb-surface) !important;
+            color: var(--rcb-muted) !important;
+        }
+        .rcb-fetch-bar.rcb-fetch-error {
+            background: rgba(229, 72, 77, 0.14) !important;
+            color: var(--rcb-danger) !important;
+        }
+        .rcb-fetch-left {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            min-width: 0 !important;
+        }
+        .rcb-dot {
+            width: 8px !important;
+            height: 8px !important;
+            border-radius: 50% !important;
+            background: var(--rcb-accent) !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-dot.rcb-dot-pulse {
+            animation: rcb-pulse 1.2s ease-in-out infinite !important;
+        }
+        .rcb-fetch-warn .rcb-dot { background: var(--rcb-warn) !important; }
+        .rcb-fetch-paused .rcb-dot { background: var(--rcb-muted) !important; }
+        .rcb-fetch-error .rcb-dot { background: var(--rcb-danger) !important; }
+        @keyframes rcb-pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.78); }
+        }
+
+        /* Virtualized List Container */
+        .rcb-list-scroll {
+            flex: 1 !important;
+            overflow-y: auto !important;
+            padding: 10px 16px !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-vspacer {
+            position: relative !important;
+            width: 100% !important;
+        }
+        .rcb-vspacer > .rcb-creator-row {
+            position: absolute !important;
+            left: 0 !important;
+            right: 0 !important;
+            height: ${ROW_HEIGHT}px !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-creator-row {
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 8px 10px !important;
+            border-radius: 8px !important;
+            background: var(--rcb-surface) !important;
+            border: 1px solid var(--rcb-border) !important;
+        }
+        .rcb-type-pill {
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            padding: 2px 7px !important;
+            border-radius: 999px !important;
+            background: rgba(51, 95, 255, 0.18) !important;
+            color: #8aa4ff !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-type-pill.rcb-type-user {
+            background: rgba(2, 183, 87, 0.18) !important;
+            color: var(--rcb-success) !important;
+        }
+        .rcb-creator-info {
+            flex: 1 !important;
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 2px !important;
+        }
+        .rcb-creator-name {
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            color: var(--rcb-text) !important;
+            text-decoration: none !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+            line-height: 1.3 !important;
+        }
+        .rcb-creator-name:hover {
+            text-decoration: underline !important;
+        }
+        .rcb-creator-meta {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            flex-wrap: nowrap !important;
+            overflow: hidden !important;
+        }
+        .rcb-creator-id {
+            font-size: 11px !important;
+            color: var(--rcb-muted) !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-row-status {
+            font-size: 10.5px !important;
+            font-weight: 600 !important;
+            padding: 1px 6px !important;
+            border-radius: 4px !important;
+            background: rgba(156, 163, 175, 0.16) !important;
+            color: var(--rcb-muted) !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+        }
+        .rcb-row-status.rcb-status-fetching {
+            background: rgba(51, 95, 255, 0.2) !important;
+            color: #8aa4ff !important;
+        }
+        .rcb-row-status.rcb-status-waiting {
+            background: rgba(245, 158, 11, 0.16) !important;
+            color: var(--rcb-warn) !important;
+        }
+        .rcb-empty {
+            text-align: center !important;
+            padding: 40px 16px !important;
+            color: var(--rcb-muted) !important;
+            font-size: 13.5px !important;
+        }
+
+        /* Toast */
+        .rcb-toast {
+            position: fixed !important;
+            top: 68px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 2147483647 !important;
+            max-width: calc(100vw - 32px) !important;
+            padding: 10px 16px !important;
+            border-radius: 10px !important;
+            background: #23262e !important;
+            color: #ffffff !important;
+            border: 2px solid var(--rcb-accent) !important;
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            text-align: center !important;
+            line-height: 1.35 !important;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65) !important;
+            pointer-events: none !important;
+            box-sizing: border-box !important;
+            animation: rcb-toast-in 0.18s ease !important;
+        }
+        .rcb-toast.rcb-toast-success { border-color: var(--rcb-success) !important; }
+        .rcb-toast.rcb-toast-error { border-color: var(--rcb-danger) !important; }
+        @keyframes rcb-toast-in {
+            from { opacity: 0; transform: translate(-50%, -8px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+    `);
+
+    // =========================================================================
+    // 4. STORAGE, SETTINGS & ROSEAL BACKUP IMPORT/EXPORT
+    // =========================================================================
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function creatorKey(type, id) {
+        return `${type}_${Number(id)}`;
+    }
+
+    function normalizeCreatorEntry(entry) {
+        if (!entry || typeof entry !== 'object') return null;
+        const id = Number(entry.id);
+        if (!Number.isFinite(id) || id <= 0) return null;
+        const rawType = String(entry.type || '').toLowerCase();
+        const type = rawType === 'group' || rawType === 'community' || rawType === '2' ? 'Group' : 'User';
+        return { id, type };
+    }
+
+    function dedupeCreators(arr) {
+        const seen = new Set();
+        const out = [];
+        for (const item of arr || []) {
+            const norm = normalizeCreatorEntry(item);
+            if (!norm) continue;
+            const k = creatorKey(norm.type, norm.id);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            out.push(norm);
+        }
+        return out;
+    }
+
+    function extractCreatorsFromPayload(raw) {
+        if (!raw || typeof raw !== 'object') return { blocked: [], allowed: [], foundAnyKey: false };
+
+        const blockedContainer =
+            raw.blockedItems ||
+            raw.blocked_items ||
+            raw.blockedItemsData ||
+            raw.blocked ||
+            null;
+        const allowedContainer =
+            raw['blockedItems.allowedItems'] ||
+            raw.blockedItems?.allowedItems ||
+            raw.allowedItems ||
+            raw.allowed_items ||
+            raw.allowedItemsData ||
+            raw.allowed ||
+            null;
+
+        const blockedList = Array.isArray(blockedContainer)
+            ? blockedContainer
+            : Array.isArray(blockedContainer?.creators)
+                ? blockedContainer.creators
+                : Array.isArray(raw.blockedCreators)
+                    ? raw.blockedCreators
+                    : null;
+
+        const allowedList = Array.isArray(allowedContainer)
+            ? allowedContainer
+            : Array.isArray(allowedContainer?.creators)
+                ? allowedContainer.creators
+                : Array.isArray(raw.allowedCreators)
+                    ? raw.allowedCreators
+                    : null;
+
+        return {
+            blocked: dedupeCreators(blockedList || []),
+            allowed: dedupeCreators(allowedList || []),
+            foundAnyKey: blockedList !== null || allowedList !== null,
+        };
+    }
+
+    function loadData() {
+        try {
+            const raw = GM_getValue(DATA_KEY, null);
+            if (!raw) return { blocked: [], allowed: [] };
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            const { blocked, allowed } = extractCreatorsFromPayload(parsed);
+            return { blocked, allowed };
+        } catch {
+            return { blocked: [], allowed: [] };
+        }
+    }
+
+    function loadSettings() {
+        try {
+            const raw = GM_getValue(SETTINGS_KEY, null);
+            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
+            return {
+                enabled: parsed.enabled !== false, // default true
+            };
+        } catch {
+            return { enabled: true };
+        }
+    }
+
+    let stateData = loadData();
+    let settings = loadSettings();
+    let blockedSet = new Set();
+    let allowedSet = new Set();
+    const stateListeners = new Set();
+
+    function rebuildSets() {
+        blockedSet = new Set(stateData.blocked.map((c) => creatorKey(c.type, c.id)));
+        allowedSet = new Set(stateData.allowed.map((c) => creatorKey(c.type, c.id)));
+    }
+    rebuildSets();
+
+    function notifyStateListeners() {
+        stateListeners.forEach((fn) => fn());
+    }
+
+    function saveData(next) {
+        stateData = {
+            blocked: dedupeCreators(next.blocked),
+            allowed: dedupeCreators(next.allowed),
+        };
+        rebuildSets();
+        GM_setValue(DATA_KEY, JSON.stringify(stateData));
+        notifyStateListeners();
+    }
+
+    function saveSettings(partial) {
+        settings = {
+            ...settings,
+            ...partial,
+            enabled: partial.enabled !== undefined ? Boolean(partial.enabled) : settings.enabled,
+        };
+        GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
+        notifyStateListeners();
+    }
+
+    if (typeof GM_addValueChangeListener === 'function') {
+        GM_addValueChangeListener(DATA_KEY, () => {
+            stateData = loadData();
+            rebuildSets();
+            notifyStateListeners();
+        });
+        GM_addValueChangeListener(SETTINGS_KEY, () => {
+            settings = loadSettings();
+            notifyStateListeners();
+        });
+    }
+
+    function isCreatorExplicitlyBlocked(type, id) {
+        return blockedSet.has(creatorKey(type, id));
+    }
+
+    function isCreatorExplicitlyAllowed(type, id) {
+        return allowedSet.has(creatorKey(type, id));
+    }
+
+    // RoSeal precedence: Allowed overrides Blocked
+    function shouldHideCreator(type, id) {
+        const key = creatorKey(type, id);
+        if (allowedSet.has(key)) return false;
+        return blockedSet.has(key);
+    }
+
+    function setCreatorBlocked(type, id, blocked) {
+        const numId = Number(id);
+        const nextBlocked = blocked
+            ? dedupeCreators([...stateData.blocked, { id: numId, type }])
+            : stateData.blocked.filter((c) => !(c.id === numId && c.type === type));
+        const nextAllowed = blocked
+            ? stateData.allowed.filter((c) => !(c.id === numId && c.type === type))
+            : stateData.allowed;
+        saveData({ blocked: nextBlocked, allowed: nextAllowed });
+    }
+
+    function setCreatorAllowed(type, id, allowed) {
+        const numId = Number(id);
+        const nextAllowed = allowed
+            ? dedupeCreators([...stateData.allowed, { id: numId, type }])
+            : stateData.allowed.filter((c) => !(c.id === numId && c.type === type));
+        const nextBlocked = allowed
+            ? stateData.blocked.filter((c) => !(c.id === numId && c.type === type))
+            : stateData.blocked;
+        saveData({ blocked: nextBlocked, allowed: nextAllowed });
+    }
+
+    function mergeImportData(incoming) {
+        saveData({
+            blocked: [...stateData.blocked, ...incoming.blocked],
+            allowed: [...stateData.allowed, ...incoming.allowed],
+        });
+    }
+
+    function exportBackupJson() {
+        const payload = {
+            blockedItems: {
+                creators: stateData.blocked,
+            },
+            'blockedItems.allowedItems': {
+                creators: stateData.allowed,
+            },
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `roblox-blocked-creators-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        showToast('Exported blocked & allowed creators JSON', 'success');
+    }
+
+    // =========================================================================
+    // 5. PERMANENT NAME CACHE & RATE-LIMIT-SAFE SEQUENTIAL RESOLVER
+    // =========================================================================
+    let nameCache = (() => {
+        try {
+            const parsed = JSON.parse(GM_getValue(NAME_CACHE_KEY, '{}'));
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    })();
+
+    let nameCacheSaveTimer = null;
+    let nameCacheDirty = false;
+
+    function flushNameCacheNow() {
+        if (nameCacheSaveTimer) {
+            clearTimeout(nameCacheSaveTimer);
+            nameCacheSaveTimer = null;
+        }
+        if (nameCacheDirty) {
+            nameCacheDirty = false;
+            GM_setValue(NAME_CACHE_KEY, JSON.stringify(nameCache));
+        }
+    }
+
+    function scheduleNameCacheSave(delayMs = 2500) {
+        nameCacheDirty = true;
+        if (nameCacheSaveTimer) return;
+        nameCacheSaveTimer = setTimeout(flushNameCacheNow, delayMs);
+    }
+
+    window.addEventListener('pagehide', flushNameCacheNow);
+
+    function rememberCreatorName(type, id, name) {
+        if (!name || !id) return;
+        const key = creatorKey(type, id);
+        const existing = nameCache[key];
+        if (existing && !existing.missing && existing.name === name) {
+            return;
+        }
+        nameCache[key] = { name: String(name), ts: Date.now() };
+        scheduleNameCacheSave();
+    }
+
+    function markCreatorMissing(type, id) {
+        const key = creatorKey(type, id);
+        nameCache[key] = { name: '', missing: true, ts: Date.now() };
+        scheduleNameCacheSave();
+    }
+
+    function getCachedCreatorName(type, id) {
+        const entry = nameCache[creatorKey(type, id)];
+        return entry && !entry.missing ? (entry.name || '') : '';
+    }
+
+    function isCreatorMarkedMissing(type, id) {
+        return Boolean(nameCache[creatorKey(type, id)]?.missing);
+    }
+
+    // Never auto-expires: only returns true for IDs that have never been fetched
+    function needsNameFetch(type, id) {
+        const entry = nameCache[creatorKey(type, id)];
+        if (!entry) return true;
+        if (entry.missing) return false;
+        return !entry.name;
+    }
+
+    function abortableSleep(ms, signal) {
+        return new Promise((resolve, reject) => {
+            if (signal?.aborted) {
+                reject(new DOMException('Aborted', 'AbortError'));
+                return;
+            }
+            const timer = setTimeout(() => {
+                signal?.removeEventListener('abort', onAbort);
+                resolve();
+            }, ms);
+            const onAbort = () => {
+                clearTimeout(timer);
+                reject(new DOMException('Aborted', 'AbortError'));
+            };
+            signal?.addEventListener('abort', onAbort, { once: true });
+        });
+    }
+
+    async function fetchBatchWithBackoff(type, ids, signal, onWaitTick) {
+        const url = type === 'Group'
+            ? `https://groups.roblox.com/v2/groups?groupIds=${ids.join(',')}`
+            : 'https://users.roblox.com/v1/users';
+
+        const fetchOptions = type === 'Group'
+            ? { method: 'GET', credentials: 'include', signal }
+            : {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userIds: ids, excludeBannedUsers: false }),
+                signal,
+            };
+
+        for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
+            if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+            let res;
+            try {
+                res = await fetch(url, fetchOptions);
+            } catch (err) {
+                if (err?.name === 'AbortError' || signal.aborted) throw err;
+                if (attempt >= RETRY_BACKOFF_MS.length) return { ok: false, reason: 'network' };
+                res = null;
+            }
+
+            if (res && res.ok) {
+                const json = await res.json();
+                const returnedIds = new Set();
+                for (const item of json.data || []) {
+                    if (item?.id && item?.name) {
+                        rememberCreatorName(type, item.id, item.name);
+                        returnedIds.add(Number(item.id));
+                    }
+                }
+                for (const id of ids) {
+                    if (!returnedIds.has(Number(id))) {
+                        markCreatorMissing(type, id);
+                    }
+                }
+                scheduleNameCacheSave(2500);
+                return { ok: true };
+            }
+
+            flushNameCacheNow();
+
+            const status = res?.status || 0;
+            const retryable = !res || status === 429 || status >= 500;
+            if (!retryable || attempt >= RETRY_BACKOFF_MS.length) {
+                return { ok: false, reason: status === 429 ? 'ratelimit' : `http_${status}` };
+            }
+
+            const retryAfterHeader = Number(res?.headers?.get('Retry-After'));
+            const waitMs = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+                ? Math.min(retryAfterHeader * 1000, 60000)
+                : RETRY_BACKOFF_MS[attempt];
+
+            const deadline = Date.now() + waitMs;
+            while (Date.now() < deadline) {
+                const secsLeft = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
+                onWaitTick?.(secsLeft, status === 429);
+                await abortableSleep(Math.min(1000, Math.max(100, deadline - Date.now())), signal);
+            }
+        }
+        return { ok: false, reason: 'exhausted' };
+    }
+
+    // =========================================================================
+    // 6. TOAST NOTIFICATIONS
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, type = 'info') {
+        document.querySelectorAll('.rcb-toast').forEach((el) => el.remove());
+        const toast = document.createElement('div');
+        toast.className = `rcb-toast ${type === 'success' ? 'rcb-toast-success' : type === 'error' ? 'rcb-toast-error' : ''}`;
+        toast.textContent = message;
+        document.body.appendChild(toast);
+
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.remove(), 2600);
+    }
+
+    // =========================================================================
+    // 7. CATALOG HEADER DROPDOWN & VIRTUALIZED MANAGER MODAL
+    // =========================================================================
+    let activePopover = null;
+    let activeModal = null;
+    let hiddenCountOnPage = 0;
+
+    function closePopover() {
+        if (activePopover) {
+            activePopover.cleanup?.();
+            activePopover.remove();
+            activePopover = null;
+        }
+    }
+
+    function positionPopover(pop, anchorEl) {
+        const rect = anchorEl.getBoundingClientRect();
+        const popRect = pop.getBoundingClientRect();
+        let top = rect.bottom + 8;
+        let left = rect.right - popRect.width;
+
+        if (top + popRect.height > window.innerHeight - 12) {
+            top = Math.max(12, rect.top - popRect.height - 8);
+        }
+        if (left < 12) {
+            left = Math.max(12, rect.left);
+        }
+        if (left + popRect.width > window.innerWidth - 12) {
+            left = Math.max(12, window.innerWidth - popRect.width - 12);
+        }
+
+        pop.style.top = `${top}px`;
+        pop.style.left = `${left}px`;
+    }
+
+    function triggerImportFilePicker(onParsed) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            input.remove();
+            if (!file) return;
+            try {
+                const parsed = JSON.parse(await file.text());
+                const extracted = extractCreatorsFromPayload(parsed);
+                if (!extracted.foundAnyKey || (extracted.blocked.length === 0 && extracted.allowed.length === 0)) {
+                    showToast('No blocked or allowed creators found in that JSON file', 'error');
+                    return;
+                }
+                onParsed(extracted);
+            } catch {
+                showToast('Invalid JSON file', 'error');
+            }
+        });
+
+        input.click();
+    }
+
+    function openManagerModal(initialPendingImport = null) {
+        if (activeModal) {
+            activeModal.cleanup?.();
+            activeModal.remove();
+            activeModal = null;
+            if (!initialPendingImport) return;
+        }
+        closePopover();
+
+        let activeTab = 'blocked'; // 'blocked' | 'allowed'
+        let typeFilter = 'all';    // 'all' | 'Group' | 'User'
+        let searchQuery = '';
+        let pendingImport = initialPendingImport;
+
+        // Virtual scrolling state
+        let currentFiltered = [];
+        const mountedRows = new Map(); // index -> { el, sig, y }
+        let lastRangeKey = '';
+        let listScrollRaf = null;
+
+        // Safe sequential fetch queue state (strictly tied to this modal)
+        let fetchAbort = null;
+        let userPausedFetch = false;
+        const fetchState = {
+            status: 'idle', // 'idle' | 'fetching' | 'waiting' | 'paused' | 'error'
+            isRecache: false,
+            total: 0,
+            retrySec: 0,
+            isRateLimit: false,
+            activeBatchKeys: new Set(),
+            queuedKeys: new Set(),
+        };
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'rcb-backdrop';
+
+        const modal = document.createElement('div');
+        modal.className = 'rcb-modal';
+        backdrop.appendChild(modal);
+
+        modal.innerHTML = `
+            <div class="rcb-modal-header">
+                <div class="rcb-modal-title">${ICONS.shield} Blocked & Allowed Creators</div>
+                <button type="button" class="rcb-btn rcb-mgr-recache" title="Manually re-fetch all creator names on this tab">${ICONS.refresh} Recache Names</button>
+                <button type="button" class="rcb-btn rcb-mgr-import">${ICONS.upload} Import JSON</button>
+                <button type="button" class="rcb-btn rcb-mgr-export">${ICONS.download} Export</button>
+                <button type="button" class="rcb-icon-btn rcb-mgr-close" title="Close">${ICONS.close}</button>
+            </div>
+            <div class="rcb-import-slot"></div>
+            <div class="rcb-modal-controls">
+                <div class="rcb-tabs">
+                    <button type="button" class="rcb-btn rcb-tab-blocked"></button>
+                    <button type="button" class="rcb-btn rcb-tab-allowed"></button>
+                </div>
+                <select class="rcb-select rcb-type-filter">
+                    <option value="all">Groups & Users</option>
+                    <option value="Group">Groups Only</option>
+                    <option value="User">Users Only</option>
+                </select>
+                <input type="search" class="rcb-input rcb-search-input" style="flex:1;min-width:160px;" placeholder="Filter by name or ID...">
+            </div>
+            <div class="rcb-add-bar">
+                <select class="rcb-select rcb-add-type">
+                    <option value="Group">Group</option>
+                    <option value="User">User</option>
+                </select>
+                <input type="text" class="rcb-input rcb-add-input" style="flex:1;" placeholder="Paste Group/Profile URL or numeric ID...">
+                <button type="button" class="rcb-btn rcb-btn-primary rcb-add-submit">+ Add</button>
+            </div>
+            <div class="rcb-fetch-slot"></div>
+            <div class="rcb-list-scroll"></div>
+        `;
+
+        const importSlot = modal.querySelector('.rcb-import-slot');
+        const fetchSlot = modal.querySelector('.rcb-fetch-slot');
+        const recacheBtn = modal.querySelector('.rcb-mgr-recache');
+        const tabBlockedBtn = modal.querySelector('.rcb-tab-blocked');
+        const tabAllowedBtn = modal.querySelector('.rcb-tab-allowed');
+        const typeFilterSelect = modal.querySelector('.rcb-type-filter');
+        const searchInput = modal.querySelector('.rcb-search-input');
+        const addTypeSelect = modal.querySelector('.rcb-add-type');
+        const addInput = modal.querySelector('.rcb-add-input');
+        const addSubmitBtn = modal.querySelector('.rcb-add-submit');
+        const listScroll = modal.querySelector('.rcb-list-scroll');
+
+        // --- Row Status Helper & Virtualized Row Builder ---
+        const getRowStatusInfo = (c, name) => {
+            const key = creatorKey(c.type, c.id);
+            if (fetchState.activeBatchKeys.has(key)) {
+                if (fetchState.status === 'waiting') {
+                    return { code: 'rate_limit', html: '<span class="rcb-row-status rcb-status-waiting">Rate limited — waiting...</span>' };
+                }
+                return {
+                    code: name ? 'recaching' : 'fetching',
+                    html: `<span class="rcb-row-status rcb-status-fetching">${name ? 'Recaching...' : 'Fetching name...'}</span>`,
+                };
+            }
+            if (!name) {
+                if (fetchState.queuedKeys.has(key)) {
+                    if (fetchState.status === 'paused' || fetchState.status === 'error') {
+                        return { code: 'paused', html: '<span class="rcb-row-status">Not fetched yet</span>' };
+                    }
+                    return { code: 'waiting', html: '<span class="rcb-row-status rcb-status-waiting">Waiting to fetch</span>' };
+                }
+                if (isCreatorMarkedMissing(c.type, c.id)) {
+                    return { code: 'missing', html: '<span class="rcb-row-status">Unavailable / deleted</span>' };
+                }
+            } else if (
+                fetchState.isRecache &&
+                fetchState.queuedKeys.has(key) &&
+                fetchState.status !== 'paused' &&
+                fetchState.status !== 'error'
+            ) {
+                return { code: 'queued_recache', html: '<span class="rcb-row-status rcb-status-waiting">Queued to recache</span>' };
+            }
+            return { code: 'none', html: '' };
+        };
+
+        const buildRowEntry = (c) => {
+            const name = getCachedCreatorName(c.type, c.id);
+            const displayName = name || `${c.type} #${c.id}`;
+            const profileUrl = c.type === 'Group'
+                ? `https://www.roblox.com/communities/${c.id}`
+                : `https://www.roblox.com/users/${c.id}/profile`;
+            const storeUrl = name
+                ? `https://www.roblox.com/catalog?taxonomy=wNYJso48d1XnhMyFWT3oX3&CreatorName=${encodeURIComponent(name)}&CreatorType=${c.type}&salesTypeFilter=1&SortType=3`
+                : '';
+            const status = getRowStatusInfo(c, name);
+
+            const row = document.createElement('div');
+            row.className = 'rcb-creator-row';
+            row.innerHTML = `
+                <span class="rcb-type-pill ${c.type === 'User' ? 'rcb-type-user' : ''}">${c.type}</span>
+                <div class="rcb-creator-info">
+                    <a class="rcb-creator-name" href="${profileUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayName)}</a>
+                    <div class="rcb-creator-meta">
+                        <span class="rcb-creator-id">ID: ${c.id}</span>
+                        <span class="rcb-row-status-slot">${status.html}</span>
+                    </div>
+                </div>
+                <span class="rcb-store-link-slot" style="display:inline-flex;">${
+                    storeUrl
+                        ? `<a class="rcb-icon-btn" href="${storeUrl}" target="_blank" rel="noopener noreferrer" title="Open Store (Auto-pauses blocker)">${ICONS.store}</a>`
+                        : ''
+                }</span>
+                <a class="rcb-icon-btn" href="${profileUrl}" target="_blank" rel="noopener noreferrer" title="Open ${c.type} Page">${ICONS.extLink}</a>
+                <button type="button" class="rcb-btn rcb-remove-btn">${activeTab === 'blocked' ? 'Unblock' : 'Unallow'}</button>
+            `;
+
+            row.querySelector('.rcb-remove-btn').addEventListener('click', () => {
+                const latestName = getCachedCreatorName(c.type, c.id) || `${c.type} #${c.id}`;
+                if (activeTab === 'blocked') {
+                    setCreatorBlocked(c.type, c.id, false);
+                    showToast(`Unblocked "${latestName}"`, 'info');
+                } else {
+                    setCreatorAllowed(c.type, c.id, false);
+                    showToast(`Removed "${latestName}" from Allowed`, 'info');
+                }
+            });
+
+            return {
+                el: row,
+                sig: `${c.type}_${c.id}_${activeTab}_${name}_${status.code}`,
+                y: -1,
+            };
+        };
+
+        const syncRowEntry = (entry, c) => {
+            const name = getCachedCreatorName(c.type, c.id);
+            const status = getRowStatusInfo(c, name);
+            const nextSig = `${c.type}_${c.id}_${activeTab}_${name}_${status.code}`;
+            if (entry.sig === nextSig) return;
+            entry.sig = nextSig;
+
+            const displayName = name || `${c.type} #${c.id}`;
+            const nameEl = entry.el.querySelector('.rcb-creator-name');
+            if (nameEl) nameEl.textContent = displayName;
+
+            const statusSlot = entry.el.querySelector('.rcb-row-status-slot');
+            if (statusSlot) statusSlot.innerHTML = status.html;
+
+            const storeSlot = entry.el.querySelector('.rcb-store-link-slot');
+            if (storeSlot) {
+                const storeUrl = name
+                    ? `https://www.roblox.com/catalog?taxonomy=wNYJso48d1XnhMyFWT3oX3&CreatorName=${encodeURIComponent(name)}&CreatorType=${c.type}&salesTypeFilter=1&SortType=3`
+                    : '';
+                storeSlot.innerHTML = storeUrl
+                    ? `<a class="rcb-icon-btn" href="${storeUrl}" target="_blank" rel="noopener noreferrer" title="Open Store (Auto-pauses blocker)">${ICONS.store}</a>`
+                    : '';
+            }
+        };
+
+        const syncMountedRowsOnly = () => {
+            for (const [idx, entry] of mountedRows) {
+                const c = currentFiltered[idx];
+                if (c) syncRowEntry(entry, c);
+            }
+        };
+
+        const renderVisibleRows = (forceSync = false) => {
+            const total = currentFiltered.length;
+            if (total === 0) {
+                mountedRows.clear();
+                lastRangeKey = 'empty';
+                const source = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+                listScroll.innerHTML = `<div class="rcb-empty">${
+                    source.length === 0
+                        ? `No ${activeTab} creators yet. Import your RoSeal backup, add one above, or use the 3-dots menu on any User or Group page.`
+                        : 'No creators match your filter.'
+                }</div>`;
+                return;
+            }
+
+            const viewH = Math.max(200, listScroll.clientHeight);
+            const scrollTop = listScroll.scrollTop;
+            const startIdx = Math.max(0, Math.floor(scrollTop / ROW_STRIDE) - ROW_OVERSCAN);
+            const endIdx = Math.min(total, Math.ceil((scrollTop + viewH) / ROW_STRIDE) + ROW_OVERSCAN);
+
+            const rangeKey = `${startIdx}_${endIdx}_${total}`;
+            if (!forceSync && rangeKey === lastRangeKey) return;
+            lastRangeKey = rangeKey;
+
+            let spacer = listScroll.querySelector(':scope > .rcb-vspacer');
+            if (!spacer) {
+                mountedRows.clear();
+                listScroll.innerHTML = '';
+                spacer = document.createElement('div');
+                spacer.className = 'rcb-vspacer';
+                listScroll.appendChild(spacer);
+            }
+            spacer.style.height = `${Math.max(0, total * ROW_STRIDE - ROW_GAP)}px`;
+
+            for (const [idx, entry] of mountedRows) {
+                if (idx < startIdx || idx >= endIdx) {
+                    entry.el.remove();
+                    mountedRows.delete(idx);
+                }
+            }
+
+            const newFrag = document.createDocumentFragment();
+            for (let idx = startIdx; idx < endIdx; idx++) {
+                const c = currentFiltered[idx];
+                const y = idx * ROW_STRIDE;
+                let entry = mountedRows.get(idx);
+                if (!entry) {
+                    entry = buildRowEntry(c);
+                    entry.y = y;
+                    entry.el.style.top = `${y}px`;
+                    mountedRows.set(idx, entry);
+                    newFrag.appendChild(entry.el);
+                } else {
+                    if (entry.y !== y) {
+                        entry.y = y;
+                        entry.el.style.top = `${y}px`;
+                    }
+                    if (forceSync) syncRowEntry(entry, c);
+                }
+            }
+            if (newFrag.childNodes.length > 0) {
+                spacer.appendChild(newFrag);
+            }
+        };
+
+        const refreshListData = (resetScroll = false) => {
+            const source = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+            tabBlockedBtn.textContent = `Blocked (${stateData.blocked.length})`;
+            tabAllowedBtn.textContent = `Allowed (${stateData.allowed.length})`;
+            tabBlockedBtn.classList.toggle('rcb-btn-active', activeTab === 'blocked');
+            tabAllowedBtn.classList.toggle('rcb-btn-active', activeTab === 'allowed');
+            addSubmitBtn.textContent = activeTab === 'blocked' ? '+ Block' : '+ Allow';
+            recacheBtn.disabled = source.length === 0;
+
+            const q = searchQuery.trim().toLowerCase();
+            currentFiltered = (typeFilter === 'all' && !q)
+                ? source
+                : source.filter((c) => {
+                    if (typeFilter !== 'all' && c.type !== typeFilter) return false;
+                    if (!q) return true;
+                    const cachedName = getCachedCreatorName(c.type, c.id).toLowerCase();
+                    return String(c.id).includes(q) || cachedName.includes(q);
+                });
+
+            for (const entry of mountedRows.values()) entry.el.remove();
+            mountedRows.clear();
+            lastRangeKey = '';
+
+            if (resetScroll) {
+                listScroll.scrollTop = 0;
+            }
+            renderVisibleRows(true);
+        };
+
+        const updateRowsAfterBatch = () => {
+            if (searchQuery.trim()) {
+                refreshListData(false);
+            } else {
+                syncMountedRowsOnly();
+            }
+        };
+
+        // --- Sequential Fetch Queue (Full List, Runs Only While Modal Is Open) ---
+        const stopFetchQueue = (nextStatus = 'idle', preserveQueue = false) => {
+            if (fetchAbort) {
+                fetchAbort.abort();
+                fetchAbort = null;
+            }
+            fetchState.status = nextStatus;
+            fetchState.retrySec = 0;
+            fetchState.activeBatchKeys.clear();
+            if (!preserveQueue) {
+                fetchState.queuedKeys.clear();
+                fetchState.total = 0;
+                fetchState.isRecache = false;
+            }
+            flushNameCacheNow();
+        };
+
+        const renderFetchBar = () => {
+            const remaining = fetchState.queuedKeys.size;
+            if (fetchState.status === 'idle' || remaining === 0) {
+                fetchSlot.innerHTML = '';
+                return;
+            }
+
+            const done = Math.max(0, fetchState.total - remaining);
+            const modeWord = fetchState.isRecache ? 'Recaching' : 'Fetching';
+
+            let barClass = 'rcb-fetch-bar';
+            let dotClass = 'rcb-dot rcb-dot-pulse';
+            let text = '';
+            let actionLabel = 'Pause';
+            let actionClass = 'rcb-fetch-pause';
+
+            const progress = `${done} / ${fetchState.total} (${remaining} left)`;
+
+            if (fetchState.status === 'fetching') {
+                text = `${modeWord} names: ${progress}`;
+            } else if (fetchState.status === 'waiting') {
+                barClass += ' rcb-fetch-warn';
+                text = fetchState.isRateLimit
+                    ? `Rate limited — retrying in ${fetchState.retrySec}s • ${progress}`
+                    : `Network hiccup — retrying in ${fetchState.retrySec}s • ${progress}`;
+            } else if (fetchState.status === 'paused') {
+                barClass += ' rcb-fetch-paused';
+                dotClass = 'rcb-dot';
+                text = `${fetchState.isRecache ? 'Recache' : 'Name lookup'} paused • ${progress}`;
+                actionLabel = 'Resume';
+                actionClass = 'rcb-fetch-resume';
+            } else if (fetchState.status === 'error') {
+                barClass += ' rcb-fetch-error';
+                dotClass = 'rcb-dot';
+                text = `Paused after repeated rate limits • ${progress}`;
+                actionLabel = 'Retry';
+                actionClass = 'rcb-fetch-resume';
+            }
+
+            fetchSlot.innerHTML = `
+                <div class="${barClass}">
+                    <span class="rcb-fetch-left">
+                        <span class="${dotClass}"></span>
+                        <span>${escapeHtml(text)}</span>
+                    </span>
+                    <button type="button" class="rcb-btn rcb-btn-sm ${actionClass}">${actionLabel}</button>
+                </div>`;
+
+            fetchSlot.querySelector('.rcb-fetch-pause')?.addEventListener('click', () => {
+                userPausedFetch = true;
+                stopFetchQueue('paused', true);
+                renderFetchBar();
+                syncMountedRowsOnly();
+            });
+            fetchSlot.querySelector('.rcb-fetch-resume')?.addEventListener('click', () => {
+                userPausedFetch = false;
+                startFetchQueue({ resume: true });
+            });
+        };
+
+        const startFetchQueue = async ({ forceAll = false, resume = false } = {}) => {
+            const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+            const prevIsRecache = fetchState.isRecache;
+            const prevTotal = fetchState.total;
+            const prevQueuedKeys = resume ? new Set(fetchState.queuedKeys) : null;
+
+            stopFetchQueue('idle', false);
+            if (!backdrop.isConnected) return;
+
+            let targets;
+            if (forceAll) {
+                targets = [...activeList];
+                userPausedFetch = false;
+            } else if (resume && prevQueuedKeys && prevQueuedKeys.size > 0) {
+                targets = activeList.filter((c) => prevQueuedKeys.has(creatorKey(c.type, c.id)));
+            } else {
+                targets = activeList.filter((c) => needsNameFetch(c.type, c.id));
+            }
+
+            if (targets.length === 0) {
+                renderFetchBar();
+                return;
+            }
+
+            const isRecache = forceAll || (resume && prevIsRecache);
+            const total = (resume && prevTotal >= targets.length) ? prevTotal : targets.length;
+
+            if (userPausedFetch && !forceAll) {
+                fetchState.status = 'paused';
+                fetchState.isRecache = isRecache;
+                fetchState.total = total;
+                fetchState.queuedKeys = new Set(targets.map((c) => creatorKey(c.type, c.id)));
+                renderFetchBar();
+                syncMountedRowsOnly();
+                return;
+            }
+
+            const controller = new AbortController();
+            fetchAbort = controller;
+
+            const groupIds = targets.filter((c) => c.type === 'Group').map((c) => c.id);
+            const userIds = targets.filter((c) => c.type === 'User').map((c) => c.id);
+
+            const batches = [];
+            for (let i = 0; i < groupIds.length; i += BATCH_SIZE) {
+                batches.push({ type: 'Group', ids: groupIds.slice(i, i + BATCH_SIZE) });
+            }
+            for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+                batches.push({ type: 'User', ids: userIds.slice(i, i + BATCH_SIZE) });
+            }
+
+            fetchState.status = 'fetching';
+            fetchState.isRecache = isRecache;
+            fetchState.total = total;
+            fetchState.queuedKeys = new Set(targets.map((c) => creatorKey(c.type, c.id)));
+            fetchState.activeBatchKeys = new Set();
+
+            renderFetchBar();
+            syncMountedRowsOnly();
+
+            try {
+                for (let i = 0; i < batches.length; i++) {
+                    if (controller.signal.aborted || !backdrop.isConnected) return;
+
+                    const batch = batches[i];
+                    const batchKeys = batch.ids.map((id) => creatorKey(batch.type, id));
+                    fetchState.status = 'fetching';
+                    fetchState.activeBatchKeys = new Set(batchKeys);
+                    renderFetchBar();
+                    syncMountedRowsOnly();
+
+                    const result = await fetchBatchWithBackoff(
+                        batch.type,
+                        batch.ids,
+                        controller.signal,
+                        (secsLeft, isRateLimit) => {
+                            if (controller.signal.aborted || !backdrop.isConnected) return;
+                            fetchState.status = 'waiting';
+                            fetchState.retrySec = secsLeft;
+                            fetchState.isRateLimit = isRateLimit;
+                            renderFetchBar();
+                            syncMountedRowsOnly();
+                        },
+                    );
+
+                    if (controller.signal.aborted || !backdrop.isConnected) return;
+
+                    if (!result.ok) {
+                        fetchState.status = 'error';
+                        fetchState.activeBatchKeys.clear();
+                        flushNameCacheNow();
+                        renderFetchBar();
+                        syncMountedRowsOnly();
+                        return;
+                    }
+
+                    for (const k of batchKeys) fetchState.queuedKeys.delete(k);
+                    fetchState.activeBatchKeys.clear();
+                    renderFetchBar();
+                    updateRowsAfterBatch();
+
+                    if (i < batches.length - 1) {
+                        await abortableSleep(BATCH_COOLDOWN_MS, controller.signal);
+                    }
+                }
+
+                if (!controller.signal.aborted && backdrop.isConnected) {
+                    const finishedRecache = fetchState.isRecache;
+                    fetchState.status = 'idle';
+                    fetchState.isRecache = false;
+                    fetchState.total = 0;
+                    fetchState.activeBatchKeys.clear();
+                    fetchState.queuedKeys.clear();
+                    fetchAbort = null;
+                    flushNameCacheNow();
+                    renderFetchBar();
+                    updateRowsAfterBatch();
+                    if (finishedRecache) {
+                        showToast(`Finished recaching ${activeTab} creator names`, 'success');
+                    }
+                }
+            } catch (err) {
+                if (err?.name !== 'AbortError' && backdrop.isConnected) {
+                    fetchState.status = 'error';
+                    fetchState.activeBatchKeys.clear();
+                    flushNameCacheNow();
+                    renderFetchBar();
+                    syncMountedRowsOnly();
+                }
+            }
+        };
+
+        const renderImportBanner = () => {
+            if (!pendingImport) {
+                importSlot.innerHTML = '';
+                return;
+            }
+            importSlot.innerHTML = `
+                <div class="rcb-import-banner">
+                    <span>Ready to import <b>${pendingImport.blocked.length}</b> blocked and <b>${pendingImport.allowed.length}</b> allowed creator(s).</span>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="rcb-btn rcb-btn-primary rcb-imp-merge">Merge</button>
+                        <button type="button" class="rcb-btn rcb-btn-danger rcb-imp-replace">Replace</button>
+                        <button type="button" class="rcb-btn rcb-imp-cancel">Cancel</button>
+                    </div>
+                </div>`;
+
+            importSlot.querySelector('.rcb-imp-merge').addEventListener('click', () => {
+                mergeImportData(pendingImport);
+                showToast(`Merged ${pendingImport.blocked.length} blocked & ${pendingImport.allowed.length} allowed`, 'success');
+                pendingImport = null;
+                renderImportBanner();
+                startFetchQueue();
+            });
+            importSlot.querySelector('.rcb-imp-replace').addEventListener('click', () => {
+                saveData(pendingImport);
+                showToast(`Imported ${pendingImport.blocked.length} blocked & ${pendingImport.allowed.length} allowed`, 'success');
+                pendingImport = null;
+                renderImportBanner();
+                startFetchQueue();
+            });
+            importSlot.querySelector('.rcb-imp-cancel').addEventListener('click', () => {
+                pendingImport = null;
+                renderImportBanner();
+            });
+        };
+
+        // Virtual scroll & resize listeners
+        listScroll.addEventListener('scroll', () => {
+            if (listScrollRaf) return;
+            listScrollRaf = requestAnimationFrame(() => {
+                listScrollRaf = null;
+                renderVisibleRows(false);
+            });
+        }, { passive: true });
+
+        const listResizeObserver = new ResizeObserver(() => {
+            renderVisibleRows(false);
+        });
+        listResizeObserver.observe(listScroll);
+
+        const onStateChanged = () => {
+            const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+            const validKeys = new Set(activeList.map((c) => creatorKey(c.type, c.id)));
+            for (const k of Array.from(fetchState.queuedKeys)) {
+                if (!validKeys.has(k)) fetchState.queuedKeys.delete(k);
+            }
+            renderImportBanner();
+            renderFetchBar();
+            refreshListData(false);
+        };
+
+        const closeModal = () => {
+            stopFetchQueue('idle', false);
+            if (listScrollRaf) cancelAnimationFrame(listScrollRaf);
+            listResizeObserver.disconnect();
+            document.removeEventListener('keydown', onEsc, true);
+            stateListeners.delete(onStateChanged);
+            backdrop.remove();
+            activeModal = null;
+        };
+
+        const onEsc = (e) => {
+            if (e.key === 'Escape') closeModal();
+        };
+
+        modal.querySelector('.rcb-mgr-close').addEventListener('click', closeModal);
+        modal.querySelector('.rcb-mgr-export').addEventListener('click', exportBackupJson);
+        recacheBtn.addEventListener('click', () => {
+            const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+            if (activeList.length === 0) return;
+            showToast(`Recaching ${activeList.length} ${activeTab} creator name(s)...`, 'info');
+            startFetchQueue({ forceAll: true });
+        });
+        modal.querySelector('.rcb-mgr-import').addEventListener('click', () => {
+            triggerImportFilePicker((extracted) => {
+                if (stateData.blocked.length === 0 && stateData.allowed.length === 0) {
+                    saveData(extracted);
+                    showToast(`Imported ${extracted.blocked.length} blocked & ${extracted.allowed.length} allowed`, 'success');
+                    startFetchQueue();
+                } else {
+                    pendingImport = extracted;
+                    renderImportBanner();
+                }
+            });
+        });
+
+        tabBlockedBtn.addEventListener('click', () => {
+            if (activeTab === 'blocked') return;
+            activeTab = 'blocked';
+            refreshListData(true);
+            startFetchQueue();
+        });
+        tabAllowedBtn.addEventListener('click', () => {
+            if (activeTab === 'allowed') return;
+            activeTab = 'allowed';
+            refreshListData(true);
+            startFetchQueue();
+        });
+        typeFilterSelect.addEventListener('change', () => {
+            typeFilter = typeFilterSelect.value;
+            refreshListData(true);
+        });
+        searchInput.addEventListener('input', () => {
+            searchQuery = searchInput.value;
+            refreshListData(true);
+        });
+
+        const doManualAdd = () => {
+            const raw = addInput.value.trim();
+            if (!raw) return;
+            let type = addTypeSelect.value;
+            if (/\/(groups|communities)\//i.test(raw)) type = 'Group';
+            else if (/\/users\//i.test(raw)) type = 'User';
+
+            const idMatch = raw.match(/(\d+)/);
+            if (!idMatch) {
+                showToast('Enter a Group/Profile URL or numeric ID', 'error');
+                return;
+            }
+            const id = Number(idMatch[1]);
+            if (activeTab === 'blocked') {
+                setCreatorBlocked(type, id, true);
+                showToast(`Blocked ${type} #${id}`, 'success');
+            } else {
+                setCreatorAllowed(type, id, true);
+                showToast(`Allowed ${type} #${id}`, 'success');
+            }
+            addInput.value = '';
+            if (fetchState.status === 'idle') startFetchQueue();
+        };
+        addSubmitBtn.addEventListener('click', doManualAdd);
+        addInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') doManualAdd();
+        });
+
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) closeModal();
+        });
+        document.addEventListener('keydown', onEsc, true);
+        stateListeners.add(onStateChanged);
+
+        backdrop.cleanup = closeModal;
+        document.body.appendChild(backdrop);
+        activeModal = backdrop;
+
+        renderImportBanner();
+        refreshListData(true);
+        startFetchQueue();
+    }
+
+    function openHeaderDropdown(anchorEl) {
+        if (activePopover) {
+            closePopover();
+            return;
+        }
+
+        const pop = document.createElement('div');
+        pop.className = 'rcb-popover';
+        let confirmingClear = false;
+
+        const renderPop = () => {
+            const paused = hasActiveCreatorFilter();
+            const totalRules = stateData.blocked.length + stateData.allowed.length;
+
+            pop.innerHTML = `
+                <div class="rcb-toggle-row rcb-toggle-enabled" role="switch" aria-checked="${settings.enabled}">
+                    <div class="rcb-toggle-label">
+                        <span class="rcb-toggle-title">Hide Blocked Items</span>
+                        <span class="rcb-toggle-sub">${
+                            !settings.enabled
+                                ? 'Disabled — showing all tiles'
+                                : paused
+                                    ? 'Auto-paused for creator filter'
+                                    : hiddenCountOnPage > 0
+                                        ? `Hiding ${hiddenCountOnPage} tile(s) on this page`
+                                        : 'Active on Catalog (All Creators)'
+                        }</span>
+                    </div>
+                    <span class="rcb-switch ${settings.enabled ? 'rcb-on' : ''}"></span>
+                </div>
+                ${paused && settings.enabled ? `
+                    <div class="rcb-pause-notice">
+                        Paused while viewing a specific creator's store. Reset to <b>All Creators</b> to resume hiding blocked tiles.
+                    </div>
+                ` : ''}
+                <div class="rcb-menu-divider"></div>
+                <button type="button" class="rcb-menu-item rcb-act-manage">
+                    ${ICONS.list}<span>Manage Blocked / Allowed</span>
+                    <span class="rcb-menu-badge">${stateData.blocked.length} / ${stateData.allowed.length}</span>
+                </button>
+                <button type="button" class="rcb-menu-item rcb-act-import">
+                    ${ICONS.upload}<span>Import RoSeal / JSON Backup</span>
+                </button>
+                <button type="button" class="rcb-menu-item rcb-act-export">
+                    ${ICONS.download}<span>Export JSON Backup</span>
+                </button>
+                <div class="rcb-menu-divider"></div>
+                ${confirmingClear ? `
+                    <div class="rcb-confirm-box">
+                        <div>Clear all <b>${stateData.blocked.length}</b> blocked and <b>${stateData.allowed.length}</b> allowed creator(s)?</div>
+                        <div class="rcb-confirm-actions">
+                            <button type="button" class="rcb-btn rcb-clr-cancel" style="flex:1;">Cancel</button>
+                            <button type="button" class="rcb-btn rcb-btn-danger rcb-clr-confirm" style="flex:1;">Clear All</button>
+                        </div>
+                    </div>
+                ` : `
+                    <button type="button" class="rcb-menu-item rcb-menu-danger rcb-act-clear" ${totalRules === 0 ? 'disabled' : ''}>
+                        ${ICONS.trash}<span>Clear Blocked &amp; Allowed...</span>
+                    </button>
+                `}
+            `;
+
+            pop.querySelector('.rcb-toggle-enabled').addEventListener('click', () => {
+                const next = !settings.enabled;
+                saveSettings({ enabled: next });
+                showToast(next ? 'Catalog creator blocking enabled' : 'Catalog creator blocking disabled', 'info');
+                renderPop();
+            });
+
+            pop.querySelector('.rcb-act-manage').addEventListener('click', () => {
+                closePopover();
+                openManagerModal();
+            });
+
+            pop.querySelector('.rcb-act-import').addEventListener('click', () => {
+                closePopover();
+                triggerImportFilePicker((extracted) => {
+                    if (stateData.blocked.length === 0 && stateData.allowed.length === 0) {
+                        saveData(extracted);
+                        showToast(`Imported ${extracted.blocked.length} blocked & ${extracted.allowed.length} allowed`, 'success');
+                    } else {
+                        openManagerModal(extracted);
+                    }
+                });
+            });
+
+            pop.querySelector('.rcb-act-export').addEventListener('click', () => {
+                closePopover();
+                exportBackupJson();
+            });
+
+            if (confirmingClear) {
+                pop.querySelector('.rcb-clr-cancel').addEventListener('click', () => {
+                    confirmingClear = false;
+                    renderPop();
+                });
+                pop.querySelector('.rcb-clr-confirm').addEventListener('click', () => {
+                    saveData({ blocked: [], allowed: [] });
+                    closePopover();
+                    showToast('Cleared all blocked & allowed creators', 'success');
+                });
+            } else {
+                pop.querySelector('.rcb-act-clear')?.addEventListener('click', () => {
+                    confirmingClear = true;
+                    renderPop();
+                    positionPopover(pop, anchorEl);
+                });
+            }
+        };
+
+        renderPop();
+        document.body.appendChild(pop);
+        positionPopover(pop, anchorEl);
+
+        const onOutsideClick = (e) => {
+            if (!pop.contains(e.target) && !anchorEl.contains(e.target)) closePopover();
+        };
+        const onEsc = (e) => {
+            if (e.key === 'Escape') closePopover();
+        };
+        setTimeout(() => {
+            document.addEventListener('mousedown', onOutsideClick, true);
+            document.addEventListener('keydown', onEsc, true);
+        }, 0);
+        pop.cleanup = () => {
+            document.removeEventListener('mousedown', onOutsideClick, true);
+            document.removeEventListener('keydown', onEsc, true);
+        };
+        activePopover = pop;
+    }
+
+    // =========================================================================
+    // 8. CATALOG-ONLY FILTER ENGINE & BUY-ROBUX SLOT BUTTONS (DESKTOP + MOBILE)
+    // =========================================================================
+    function isCatalogBrowsePage() {
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(window.location.pathname);
+    }
+
+    function hasActiveCreatorFilter() {
+        const params = new URLSearchParams(window.location.search);
+        for (const [k, v] of params.entries()) {
+            const lower = k.toLowerCase();
+            if ((lower === 'creatorname' || lower === 'creatortargetid') && v.trim() !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function isBlockingActiveNow() {
+        return isCatalogBrowsePage() && settings.enabled && !hasActiveCreatorFilter();
+    }
+
+    function parseTileCreator(cardEl) {
+        const link = cardEl.querySelector(SELECTORS.catalogCreatorLink);
+        if (!link) return null;
+        const href = link.getAttribute('href') || '';
+        const name = link.textContent?.trim() || '';
+
+        const groupMatch = href.match(/\/(?:groups|communities)\/(\d+)/i);
+        if (groupMatch) {
+            return { type: 'Group', id: Number(groupMatch[1]), name };
+        }
+        const userMatch = href.match(/\/users\/(\d+)/i);
+        if (userMatch) {
+            return { type: 'User', id: Number(userMatch[1]), name };
+        }
+        if (name.toLowerCase() === 'roblox') {
+            return { type: 'User', id: 1, name: 'Roblox' };
+        }
+        return null;
+    }
+
+    function getHideTarget(cardEl) {
+        const parent = cardEl.parentElement;
+        if (parent && parent.tagName === 'LI') return parent;
+        return cardEl;
+    }
+
+    function isMobileHeaderActive() {
+        const searchBar = document.getElementById('search-bar');
+        if (searchBar) return getComputedStyle(searchBar).display === 'none';
+        const mobileSearch = document.querySelector('.mobile-search-container');
+        if (mobileSearch) return getComputedStyle(mobileSearch).display !== 'none';
+        return window.innerWidth <= 991;
+    }
+
+    function syncHeaderLayoutMode() {
+        if (!isCatalogBrowsePage()) {
+            document.body.classList.remove('rcx-mobile-header');
+            return;
+        }
+        document.body.classList.toggle('rcx-mobile-header', isMobileHeaderActive());
+    }
+
+    function getOrCreateCatalogSlot(container, mode) {
+        const cls = mode === 'mobile' ? 'rcx-slot-mobile' : 'rcx-slot-desktop';
+        let slot = container.querySelector(`:scope > .rcx-catalog-slot.${cls}`);
+        if (!slot) {
+            slot = document.createElement('div');
+            slot.className = `rcx-catalog-slot ${cls}`;
+            const buyRobuxBtn = container.querySelector(SELECTORS.buyRobuxBtn);
+            if (buyRobuxBtn) {
+                buyRobuxBtn.insertAdjacentElement('afterend', slot);
+            } else if (mode === 'desktop') {
+                container.prepend(slot);
+            } else {
+                container.appendChild(slot);
+            }
+        }
+        return slot;
+    }
+
+    function makeDropdownButton(extraClass) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `rcb-catalog-dropdown-btn ${extraClass}`;
+        btn.title = 'Blocked & Allowed Catalog Creators';
+        btn.innerHTML =
+            `${ICONS.shield}` +
+            `<span>Blocked<span class="rcb-btn-label-extra"> Creators</span></span>` +
+            `<span class="rcb-pill-status"></span>` +
+            `<span class="rcb-btn-caret">${ICONS.chevronDown}</span>`;
+
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openHeaderDropdown(btn);
+        });
+        return btn;
+    }
+
+    function updateCatalogHeaderButton() {
+        const paused = hasActiveCreatorFilter();
+        const active = settings.enabled && !paused;
+
+        document.querySelectorAll('.rcb-catalog-dropdown-btn').forEach((btn) => {
+            btn.classList.toggle('rcb-btn-hiding', active && hiddenCountOnPage > 0);
+            btn.classList.toggle('rcb-btn-paused', settings.enabled && paused);
+            btn.classList.toggle('rcb-btn-off', !settings.enabled);
+
+            const statusSpan = btn.querySelector('.rcb-pill-status');
+            if (!statusSpan) return;
+
+            statusSpan.classList.toggle('rcb-pill-paused', settings.enabled && paused);
+            if (!settings.enabled) {
+                statusSpan.textContent = '(Off)';
+            } else if (paused) {
+                statusSpan.textContent = '(Paused)';
+            } else if (hiddenCountOnPage > 0) {
+                statusSpan.textContent = `(${hiddenCountOnPage})`;
+            } else {
+                statusSpan.textContent = '';
+            }
+        });
+    }
+
+    function ensureCatalogHeaderButton() {
+        const onCatalog = isCatalogBrowsePage();
+        document.body.classList.toggle('rcx-on-catalog', onCatalog);
+
+        if (!onCatalog) {
+            document.body.classList.remove('rcx-mobile-header');
+            document.querySelectorAll('.rcb-catalog-dropdown-btn').forEach((el) => el.remove());
+            document.querySelectorAll('.rcx-catalog-slot').forEach((s) => {
+                if (s.children.length === 0) s.remove();
+            });
+            return;
+        }
+
+        const desktopContainer = document.querySelector(SELECTORS.buyBtnsContainer);
+        if (desktopContainer) {
+            const slot = getOrCreateCatalogSlot(desktopContainer, 'desktop');
+            if (!slot.querySelector('.rcb-desktop-btn')) {
+                slot.appendChild(makeDropdownButton('rcb-desktop-btn'));
+            }
+        }
+
+        const mobileContainer = document.querySelector(SELECTORS.headingContainer);
+        if (mobileContainer) {
+            const slot = getOrCreateCatalogSlot(mobileContainer, 'mobile');
+            if (!slot.querySelector('.rcb-mobile-btn')) {
+                slot.appendChild(makeDropdownButton('rcb-mobile-btn'));
+            }
+        }
+
+        syncHeaderLayoutMode();
+        updateCatalogHeaderButton();
+    }
+
+    function scanCatalogTiles() {
+        if (!isCatalogBrowsePage()) {
+            hiddenCountOnPage = 0;
+            return;
+        }
+
+        const active = isBlockingActiveNow();
+        let hidden = 0;
+
+        document.querySelectorAll(SELECTORS.catalogItemCard).forEach((card) => {
+            const target = getHideTarget(card);
+            if (!active) {
+                target.classList.remove('rcb-hidden-tile');
+                return;
+            }
+            const info = parseTileCreator(card);
+            if (!info) {
+                target.classList.remove('rcb-hidden-tile');
+                return;
+            }
+            if (info.name) rememberCreatorName(info.type, info.id, info.name);
+
+            const hide = shouldHideCreator(info.type, info.id);
+            target.classList.toggle('rcb-hidden-tile', hide);
+            if (hide) hidden++;
+        });
+
+        hiddenCountOnPage = hidden;
+        updateCatalogHeaderButton();
+    }
+
+    stateListeners.add(() => {
+        if (isCatalogBrowsePage()) {
+            ensureCatalogHeaderButton();
+            scanCatalogTiles();
+        }
+    });
+
+    // =========================================================================
+    // 9. USER PROFILE & GROUP/COMMUNITY 3-DOTS MENU INTEGRATION
+    // =========================================================================
+    function getCreatorPageInfo() {
+        const path = window.location.pathname;
+
+        const groupMatch = path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:groups|communities)\/(\d+)/i);
+        if (groupMatch) {
+            const nameEl =
+                document.querySelector('h1.group-name') ||
+                document.querySelector('.group-title h1') ||
+                document.querySelector('[data-testid="group-name"]') ||
+                document.querySelector('h1');
+            const name = nameEl?.textContent?.trim() || '';
+            const id = Number(groupMatch[1]);
+            if (name) rememberCreatorName('Group', id, name);
+            return { type: 'Group', id, name };
+        }
+
+        const userMatch = path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(\d+)(?:\/profile)?\/?$/i);
+        if (userMatch) {
+            const nameEl =
+                document.querySelector('.profile-header-username') ||
+                document.querySelector('.profile-name') ||
+                document.querySelector('h1');
+            const name = nameEl?.textContent?.trim()?.replace(/^@/, '') || '';
+            const id = Number(userMatch[1]);
+            if (name) rememberCreatorName('User', id, name);
+            return { type: 'User', id, name };
+        }
+
+        return null;
+    }
+
+    function clampPaperToViewport(menuList) {
+        const paper =
+            menuList.closest('.MuiPopover-paper, .MuiMenu-paper, .MuiPaper-root') ||
+            menuList.parentElement;
+        if (!paper) return;
+
+        const adjust = () => {
+            if (!paper.isConnected) return;
+            const margin = 8;
+            const width = paper.offsetWidth || paper.getBoundingClientRect().width;
+            if (!width) return;
+
+            const styleLeft = parseFloat(paper.style.left);
+            const currentLeft = Number.isFinite(styleLeft)
+                ? styleLeft
+                : paper.getBoundingClientRect().left;
+            const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+
+            if (currentLeft > maxLeft) {
+                paper.style.left = `${Math.floor(maxLeft)}px`;
+            }
+            paper.style.maxWidth = `calc(100vw - ${margin * 2}px)`;
+        };
+
+        adjust();
+        requestAnimationFrame(adjust);
+        setTimeout(adjust, 120);
+    }
+
+    function dismissMuiMenu(menuList) {
+        const backdrop = menuList.closest('.MuiModal-root, .MuiPopover-root')?.querySelector('.MuiBackdrop-root');
+        if (backdrop) {
+            backdrop.click();
+            return;
+        }
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    }
+
+    function dismissFoundationMenu(menuEl) {
+        const dialog = menuEl.closest('[role="dialog"]');
+        const target = dialog || menuEl;
+        target.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            keyCode: 27,
+            bubbles: true,
+            cancelable: true,
+        }));
+        requestAnimationFrame(() => {
+            if (dialog?.isConnected && dialog.getAttribute('data-state') === 'open') {
+                const trigger = document.getElementById('user-profile-header-contextual-menu-button');
+                if (trigger?.getAttribute('aria-expanded') === 'true') trigger.click();
+            }
+        });
+    }
+
+    function injectIntoMuiMenu(menuList) {
+        const creator = getCreatorPageInfo();
+        if (!creator) return;
+
+        const sampleItem = menuList.querySelector(SELECTORS.muiMenuItem);
+        if (!sampleItem) return;
+
+        menuList.querySelectorAll('[data-rcb-menu-item]').forEach((el) => el.remove());
+
+        const isBlocked = isCreatorExplicitlyBlocked(creator.type, creator.id);
+        const isAllowed = isCreatorExplicitlyAllowed(creator.type, creator.id);
+        const labelName = creator.name || `${creator.type} #${creator.id}`;
+
+        const makeMenuItem = (kind, text, onClick) => {
+            const li = document.createElement('li');
+            li.className = sampleItem.className;
+            li.setAttribute('role', 'menuitem');
+            li.setAttribute('tabindex', '-1');
+            li.dataset.rcbMenuItem = kind;
+            li.textContent = text;
+            li.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onClick();
+                dismissMuiMenu(menuList);
+            });
+            return li;
+        };
+
+        if (!isAllowed) {
+            menuList.appendChild(
+                makeMenuItem(
+                    'block',
+                    isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items',
+                    () => {
+                        setCreatorBlocked(creator.type, creator.id, !isBlocked);
+                        showToast(
+                            isBlocked
+                                ? `Unblocked catalog items by "${labelName}"`
+                                : `Blocked catalog items by "${labelName}"`,
+                            isBlocked ? 'info' : 'success',
+                        );
+                    },
+                ),
+            );
+        }
+
+        if (!isBlocked) {
+            menuList.appendChild(
+                makeMenuItem(
+                    'allow',
+                    isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items',
+                    () => {
+                        setCreatorAllowed(creator.type, creator.id, !isAllowed);
+                        showToast(
+                            isAllowed
+                                ? `Removed "${labelName}" from Allowed`
+                                : `Allowed catalog items by "${labelName}"`,
+                            isAllowed ? 'info' : 'success',
+                        );
+                    },
+                ),
+            );
+        }
+
+        clampPaperToViewport(menuList);
+    }
+
+    function isProfileContextFoundationMenu(menuEl) {
+        const dialog = menuEl.closest('[role="dialog"]');
+        const trigger = document.getElementById('user-profile-header-contextual-menu-button');
+        if (trigger && dialog?.id && trigger.getAttribute('aria-controls') === dialog.id) {
+            return true;
+        }
+        if (dialog?.getAttribute('aria-label') === 'Contextual menu') {
+            return true;
+        }
+        return Boolean(menuEl.querySelector('a[href*="/inventory"], a[href*="/favorites"]'));
+    }
+
+    function injectIntoFoundationMenu(menuEl) {
+        const creator = getCreatorPageInfo();
+        if (!creator || creator.type !== 'User') return;
+        if (!isProfileContextFoundationMenu(menuEl)) return;
+
+        const groupEl = menuEl.querySelector('[role="group"]') || menuEl;
+        const sampleBtn =
+            groupEl.querySelector('button.foundation-web-menu-item[data-radix-collection-item]') ||
+            groupEl.querySelector(SELECTORS.foundationMenuItem);
+        if (!sampleBtn) return;
+
+        groupEl.querySelectorAll('[data-rcb-menu-item]').forEach((el) => el.remove());
+
+        const isBlocked = isCreatorExplicitlyBlocked(creator.type, creator.id);
+        const isAllowed = isCreatorExplicitlyAllowed(creator.type, creator.id);
+        const labelName = creator.name || `${creator.type} #${creator.id}`;
+
+        const makeMenuItem = (kind, text, onClick) => {
+            const btn = sampleBtn.cloneNode(true);
+            btn.removeAttribute('id');
+            btn.removeAttribute('data-radix-collection-item');
+            btn.setAttribute('tabindex', '-1');
+            btn.dataset.rcbMenuItem = kind;
+
+            const titleSpan = btn.querySelector('.foundation-web-menu-item-title');
+            if (titleSpan) {
+                titleSpan.textContent = text;
+            } else {
+                btn.textContent = text;
+            }
+
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onClick();
+                dismissFoundationMenu(menuEl);
+            });
+            return btn;
+        };
+
+        if (!isAllowed) {
+            groupEl.appendChild(
+                makeMenuItem(
+                    'block',
+                    isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items',
+                    () => {
+                        setCreatorBlocked(creator.type, creator.id, !isBlocked);
+                        showToast(
+                            isBlocked
+                                ? `Unblocked catalog items by "${labelName}"`
+                                : `Blocked catalog items by "${labelName}"`,
+                            isBlocked ? 'info' : 'success',
+                        );
+                    },
+                ),
+            );
+        }
+
+        if (!isBlocked) {
+            groupEl.appendChild(
+                makeMenuItem(
+                    'allow',
+                    isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items',
+                    () => {
+                        setCreatorAllowed(creator.type, creator.id, !isAllowed);
+                        showToast(
+                            isAllowed
+                                ? `Removed "${labelName}" from Allowed`
+                                : `Allowed catalog items by "${labelName}"`,
+                            isAllowed ? 'info' : 'success',
+                        );
+                    },
+                ),
+            );
+        }
+    }
+
+    function injectIntoLegacyMenu(menuList) {
+        const creator = getCreatorPageInfo();
+        if (!creator) return;
+        if (!menuList.querySelector('#report-abuse, #block-user, [ng-click*="report"], [ng-click*="block"]')) return;
+
+        menuList.querySelectorAll('[data-rcb-menu-item]').forEach((el) => el.remove());
+
+        const isBlocked = isCreatorExplicitlyBlocked(creator.type, creator.id);
+        const isAllowed = isCreatorExplicitlyAllowed(creator.type, creator.id);
+        const labelName = creator.name || `${creator.type} #${creator.id}`;
+
+        const makeLegacyItem = (kind, text, onClick) => {
+            const li = document.createElement('li');
+            li.dataset.rcbMenuItem = kind;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = text;
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onClick();
+            });
+            li.appendChild(btn);
+            return li;
+        };
+
+        if (!isAllowed) {
+            menuList.appendChild(
+                makeLegacyItem('block', isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items', () => {
+                    setCreatorBlocked(creator.type, creator.id, !isBlocked);
+                    showToast(
+                        isBlocked
+                            ? `Unblocked catalog items by "${labelName}"`
+                            : `Blocked catalog items by "${labelName}"`,
+                        isBlocked ? 'info' : 'success',
+                    );
+                }),
+            );
+        }
+
+        if (!isBlocked) {
+            menuList.appendChild(
+                makeLegacyItem('allow', isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items', () => {
+                    setCreatorAllowed(creator.type, creator.id, !isAllowed);
+                    showToast(
+                        isAllowed
+                            ? `Removed "${labelName}" from Allowed`
+                            : `Allowed catalog items by "${labelName}"`,
+                        isAllowed ? 'info' : 'success',
+                    );
+                }),
+            );
+        }
+    }
+
+    function scanContextualMenus() {
+        if (!getCreatorPageInfo()) return;
+        document.querySelectorAll(SELECTORS.muiMenuList).forEach((ul) => {
+            if (!ul.querySelector('[data-rcb-menu-item]')) {
+                injectIntoMuiMenu(ul);
+            }
+        });
+        document.querySelectorAll(SELECTORS.foundationMenu).forEach((menu) => {
+            if (!menu.querySelector('[data-rcb-menu-item]')) {
+                injectIntoFoundationMenu(menu);
+            }
+        });
+        document.querySelectorAll(SELECTORS.legacyPopoverMenu).forEach((ul) => {
+            if (!ul.querySelector('[data-rcb-menu-item]')) {
+                injectIntoLegacyMenu(ul);
+            }
+        });
+    }
+
+    // =========================================================================
+    // 10. ROUTE WATCHER, MUTATION OBSERVER & MENU COMMAND
+    // =========================================================================
+    let lastHref = window.location.href;
+    let rafId = null;
+
+    function isOwnUiNode(node) {
+        if (!node || node.nodeType !== 1) return false;
+        return Boolean(node.closest?.(
+            '.rcb-catalog-dropdown-btn, .rcb-popover, .rcb-backdrop, .rcb-toast, [data-rcb-menu-item]',
+        ));
+    }
+
+    function runSync() {
+        checkHref();
+        if (isCatalogBrowsePage()) {
+            ensureCatalogHeaderButton();
+            scanCatalogTiles();
+        } else {
+            ensureCatalogHeaderButton();
+            scanContextualMenus();
+        }
+    }
+
+    function scheduleSync() {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = null;
+            runSync();
+        });
+    }
+
+    function checkHref() {
+        if (window.location.href !== lastHref) {
+            lastHref = window.location.href;
+            closePopover();
+            scheduleSync();
+        }
+    }
+
+    const origPush = history.pushState;
+    history.pushState = function (...args) {
+        const res = origPush.apply(this, args);
+        checkHref();
+        return res;
+    };
+    const origReplace = history.replaceState;
+    history.replaceState = function (...args) {
+        const res = origReplace.apply(this, args);
+        checkHref();
+        return res;
+    };
+    window.addEventListener('popstate', checkHref);
+    window.addEventListener('resize', scheduleSync, { passive: true });
+
+    const observer = new MutationObserver((mutations) => {
+        const onCatalog = isCatalogBrowsePage();
+        const onCreatorPage = Boolean(getCreatorPageInfo());
+        if (!onCatalog && !onCreatorPage) return;
+
+        for (const m of mutations) {
+            if (isOwnUiNode(m.target)) continue;
+            if (m.addedNodes.length > 0 || (onCatalog && m.type === 'attributes')) {
+                scheduleSync();
+                return;
+            }
+        }
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['href'],
+    });
+
+    if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
+    }
+
+    scheduleSync();
+})();
