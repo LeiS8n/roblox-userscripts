@@ -1,0 +1,75 @@
+# Roblox Userscripts
+
+A collection of standalone, privacy-friendly userscripts for the Roblox Catalog, Avatar Editor, Profile pages, Fandom Wiki, and Discord.
+
+All scripts work independently (no external extensions required), support localized Roblox URLs (e.g., `/es/`, `/fr/`, `/zh-hans/`), work on both desktop and mobile browsers, and support automatic updates.
+
+## Installation
+
+1. Install a userscript manager such as [**Violentmonkey**](https://violentmonkey.github.io/) (recommended for desktop and mobile) or [**Tampermonkey**](https://www.tampermonkey.net/).
+2. Click any **Install** link in the table below.
+3. Confirm the installation in your userscript manager. Updates will be fetched automatically from this repository.
+
+## Scripts
+
+| Script | Summary | Install |
+| :--- | :--- | :--- |
+| **Roblox Avatar Item Lists** | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
+| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, and toggle blocks directly from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
+| **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded badges and outer tile borders. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
+| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
+| **Roblox Item Page ID Copier** | Adds a 1-click Copy Asset/Bundle ID button to the header on Roblox item pages. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-page-id-copier.user.js) |
+| **Roblox Owned Indicators** | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| **Roblox Search by Creator** | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+
+## Feature Details
+
+### 1. Roblox Avatar Item Lists
+* Standalone replacement for RoSeal's Avatar Item Lists.
+* **Fast & Scalable:** Virtualized item grid and viewport-driven thumbnail caching so large lists stay smooth.
+* **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, and unlisted tile highlighting on `/my/avatar`.
+* **Quick Access:** Replaces the "Get More" button on `/my/avatar` with a **My Lists** button, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
+* **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
+
+### 2. Roblox Catalog Creator Blocker
+* Hide catalog items from specific Users or Groups on `/catalog` and `/marketplace`.
+* **Auto-Pause:** Automatically pauses hiding when you intentionally filter by a specific creator's store.
+* **Allowed Creators:** Add exceptions that override blocks.
+* **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
+* **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
+
+### 3. Roblox Catalog Duplicate Creator Highlighter
+* Automatically detects when the same creator appears multiple times on a catalog page.
+* Assigns evenly spaced, distinct colors to each duplicate creator with a count pill and matching outer border around their tiles.
+* Right-click (or long-press on mobile) a highlighted creator pill to dismiss its tile borders while keeping the count badge.
+* Automatically disables itself when filtering by a single creator.
+
+### 4. Roblox Embedded Profile Inventory
+* Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
+* Strips redundant inner navigation/headers and blocks frame-busting redirects.
+* Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
+
+### 5. Roblox Item Page ID Copier
+* Adds a native-styled 1-click Copy ID button to the header on `/catalog/<id>` and `/bundles/<id>` pages.
+* Gives instant visual confirmation (green checkmark) when copied.
+
+### 6. Roblox Owned Indicators (Catalog, Wiki & Discord)
+* **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
+* **Roblox Catalog:** Shows green owned checkmarks on tiles and adds a **Hide Owned** toggle button in the Catalog header (desktop & mobile).
+* **Fandom Wiki:** Adds On-Sale (`🟢`), Off-Sale (`🔴`), and Limited (`🟡`) status emojis alongside Owned/Not Owned (`✅`/`❌`) indicators and direct catalog links on wiki category pages listing `Catalog:` items. Start at [**Category:Accessories first available by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year) and open any year/subcategory to see it in action.
+* **Discord Web:** Displays a green owned checkmark next to Roblox catalog/bundle links shared in Discord messages.
+* **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option in the Violentmonkey menu.
+
+### 7. Roblox Search by Creator
+* Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
+* Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
+
+## Privacy & Security
+
+* **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager.
+* **No Third-Party Servers:** Scripts only communicate with official `*.roblox.com` endpoints (and `roblox.fandom.com/api.php` when on the Fandom Wiki).
+* **Minimal Permissions:** No `unsafeWindow`, no cookie reading, and no analytics or tracking.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
