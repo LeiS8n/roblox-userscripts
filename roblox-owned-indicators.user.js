@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators (Catalog, Wiki & Discord)
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.6
+// @version      1.6.1
 // @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, with native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab cache syncing.
 // @author       LeiSatan
 // @license      MIT
@@ -210,21 +210,19 @@
             return null;
         }
 
-        function stripLocalePrefix(pathname) {
-            return pathname.replace(/^\/[a-z]{2}(?:-[a-z]{2,4})?(?=\/|$)/i, '') || '/';
-        }
-
         function isCatalogBrowsePage() {
-            return /^\/(?:catalog|marketplace)\/?$/i.test(stripLocalePrefix(window.location.pathname));
+            return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(window.location.pathname);
         }
 
         function isAutoCacheRoute() {
-            const path = stripLocalePrefix(window.location.pathname).toLowerCase();
-            if (path.startsWith('/my/avatar')) return true;
-            if (path.startsWith('/users/inventory')) return true;
+            const path = window.location.pathname;
+            if (/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?my\/avatar(?:\/|$)/i.test(path)) return true;
+            if (/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/inventory(?:\/|$)/i.test(path)) return true;
 
             const uid = getCurrentUserId();
-            if (uid && path.startsWith(`/users/${uid}/inventory`)) return true;
+            if (uid && new RegExp(`^\\/(?:[a-z]{2}(?:-[a-z]{2,4})?\\/)?users\\/${uid}\\/inventory(?:\\/|$)`, 'i').test(path)) {
+                return true;
+            }
 
             return false;
         }
