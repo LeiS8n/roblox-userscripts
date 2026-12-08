@@ -35,7 +35,7 @@ All scripts work independently (no external extensions required), support locali
 
 * **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, and unlisted tile highlighting on `/my/avatar`.
 
-* **Quick Access:** Replaces the "Get More" button on `/my/avatar` with a **My Lists** button, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
+* **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar`, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
 
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
 
