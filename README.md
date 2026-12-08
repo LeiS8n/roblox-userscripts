@@ -115,8 +115,11 @@ All scripts work independently (no external extensions required), support locali
 
 ## Credits
 
-* Inspired by features from [**RoSeal**](https://www.roseal.live/) (including Avatar Item Lists, Catalog Creator Blocking, Hide Owned Items, and Search by Creator).
-* Built with assistance from Google Gemini.
+Several features and quality-of-life ideas in this collection were inspired by classic Roblox browser extensions:
+
+* [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Search by Creator, and the Catalog Hide Owned toggle.
+* [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
+* **Google Gemini** — Assisted with development and optimization.
 
 ## License
 
