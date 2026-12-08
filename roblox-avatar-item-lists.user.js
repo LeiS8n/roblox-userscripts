@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.5.2
+// @version      2.5.3
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -2452,6 +2452,22 @@
         let lastVisibleSlice = [];
         let scrollRaf = null;
         let metaFetchTimer = null;
+        let avatarRedrawTimer = null;
+
+        const triggerAvatarRedrawNow = () => {
+            if (avatarRedrawTimer) {
+                clearTimeout(avatarRedrawTimer);
+                avatarRedrawTimer = null;
+            }
+            if (!isAvatarPage()) return;
+            document.querySelector('.redraw-avatar .redraw-link, .redraw-link')?.click();
+        };
+
+        const scheduleAvatarRedraw = () => {
+            if (!isAvatarPage()) return;
+            if (avatarRedrawTimer) clearTimeout(avatarRedrawTimer);
+            avatarRedrawTimer = setTimeout(triggerAvatarRedrawNow, 600);
+        };
 
         // Pointer drag-and-drop state
         let dragState = null;
@@ -2854,11 +2870,13 @@
                     if (it.type === 'UserOutfit') {
                         const outfitName = await wearUserOutfit(it.id);
                         await refreshWorn(true);
+                        scheduleAvatarRedraw();
                         showToast(`Applied outfit "${outfitName}"`, 'success');
                     } else {
                         const res = await toggleWearAsset(it.id, latestMeta.assetType);
                         wornAssetIds = new Set(res.assets.map((a) => Number(a.id)));
                         syncAllMountedCards();
+                        scheduleAvatarRedraw();
                         showToast(res.worn ? `Equipped ${latestName}` : `Unequipped ${latestName}`, 'success');
                     }
                 } catch (err) {
@@ -3488,6 +3506,7 @@
         };
 
         const closeModal = () => {
+            if (avatarRedrawTimer) triggerAvatarRedrawNow();
             stopPointerDrag(true);
             stopTrackDrag();
             closePopover();
