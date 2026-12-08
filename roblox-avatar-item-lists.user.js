@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.5
+// @version      2.5.1
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -144,42 +144,6 @@
         .rail-item-page-btn svg {
             width: 18px !important;
             height: 18px !important;
-            flex-shrink: 0 !important;
-        }
-
-        /* Item Details Page Fallback Pill (only if #item-details isn't found) */
-        .rail-floating-pill {
-            display: inline-flex !important;
-            align-items: center !important;
-            gap: 7px !important;
-            padding: 10px 15px !important;
-            border-radius: 999px !important;
-            border: 1px solid var(--rail-border) !important;
-            background: var(--rail-bg) !important;
-            color: var(--rail-text) !important;
-            font-size: 13px !important;
-            font-weight: 700 !important;
-            cursor: pointer !important;
-            box-shadow: var(--rail-shadow) !important;
-            transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
-        }
-        .rail-floating-pill.rail-standalone-pill {
-            position: fixed !important;
-            bottom: 20px !important;
-            right: 20px !important;
-            z-index: 99980 !important;
-        }
-        .rail-floating-pill:hover {
-            background: var(--rail-surface-hover) !important;
-            transform: translateY(-1px) !important;
-        }
-        .rail-floating-pill.rail-is-added {
-            border-color: var(--rail-success) !important;
-            color: var(--rail-success) !important;
-        }
-        .rail-floating-pill svg {
-            width: 17px !important;
-            height: 17px !important;
             flex-shrink: 0 !important;
         }
 
@@ -3733,8 +3697,6 @@
     settingsChangeListeners.add(applyUnlistedHighlightMode);
 
     // --- 9A. Item Details Page (/catalog/<id>) ---
-    let itemFallbackTimer = null;
-
     function updateItemPageButtonState(btn, assetId) {
         const count = countListsContaining(assetId, 'Asset');
         const nextSig = `${assetId}_${count}`;
@@ -3776,7 +3738,6 @@
                 row.appendChild(label);
                 row.appendChild(content);
                 container.appendChild(row);
-                document.querySelectorAll('.rail-item-fallback-pill').forEach((el) => el.remove());
                 return true;
             }
         }
@@ -3785,27 +3746,10 @@
 
     function setupItemPageButton() {
         const assetId = getCatalogAssetIdFromUrl();
-        document.querySelectorAll('.rail-item-info-row, .rail-item-page-btn, .rail-item-fallback-pill').forEach((el) => el.remove());
-        if (itemFallbackTimer) clearTimeout(itemFallbackTimer);
+        document.querySelectorAll('.rail-item-info-row, .rail-item-page-btn').forEach((el) => el.remove());
         if (!assetId) return;
 
-        if (!tryAttachItemPageInline(assetId)) {
-            itemFallbackTimer = setTimeout(() => {
-                if (getCatalogAssetIdFromUrl() !== assetId) return;
-                if (tryAttachItemPageInline(assetId)) return;
-                const pill = document.createElement('button');
-                pill.type = 'button';
-                pill.className = 'rail-floating-pill rail-standalone-pill rail-item-fallback-pill';
-                pill.dataset.railAssetId = String(assetId);
-                updateItemPageButtonState(pill, assetId);
-                pill.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openAddToListPopover(pill, assetId, 'Asset');
-                });
-                document.body.appendChild(pill);
-            }, 1800);
-        }
+        tryAttachItemPageInline(assetId);
     }
 
     // --- 9B. Avatar Editor Page (/my/avatar) ---
@@ -3943,7 +3887,7 @@
     function refreshAllVisibleBadges() {
         const assetId = getCatalogAssetIdFromUrl();
         if (assetId) {
-            document.querySelectorAll('.rail-item-page-btn, .rail-item-fallback-pill').forEach((btn) => {
+            document.querySelectorAll('.rail-item-page-btn').forEach((btn) => {
                 updateItemPageButtonState(btn, assetId);
             });
         }
@@ -3968,7 +3912,7 @@
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-floating-pill, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost',
+            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost',
         ));
     }
 
