@@ -14,16 +14,16 @@ All scripts work independently (no external extensions required), support locali
 
 ## Scripts
 
-| Script | Summary | Install |
-| ----- | ----- | ----- |
-| **Roblox Avatar Item Lists** | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
-| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, and toggle blocks directly from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
-| **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded badges and outer tile borders. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
-| **Roblox Catalog Performance Optimizer** | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
-| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| **Roblox Item Page ID Copier** | Adds a 1-click Copy Asset/Bundle ID button to the header on Roblox item pages. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-page-id-copier.user.js) |
-| **Roblox Owned Indicators** | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| **Roblox Search by Creator** | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| Script | Summary | Install | 
+| ----- | ----- | ----- | 
+| **Roblox Avatar Item Lists** | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) | 
+| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, and toggle blocks directly from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) | 
+| **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) | 
+| **Roblox Catalog Performance Optimizer** | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) | 
+| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) | 
+| **Roblox Item Page ID Copier** | Adds a 1-click Copy Asset/Bundle ID button to the header on Roblox item pages. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-page-id-copier.user.js) | 
+| **Roblox Owned Indicators** | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) | 
+| **Roblox Search by Creator** | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) | 
 
 ## Feature Details
 
@@ -55,9 +55,9 @@ All scripts work independently (no external extensions required), support locali
 
 * Automatically detects when the same creator appears multiple times on a catalog page.
 
-* Assigns evenly spaced, distinct colors to each duplicate creator with a count pill and matching outer border around their tiles.
+* Assigns evenly spaced, distinct colors to each duplicate creator with a count bubble, matching colored creator name, and a tilted gradient highlight behind their tiles.
 
-* Right-click (or long-press on mobile) a highlighted creator pill to dismiss its tile borders while keeping the count badge.
+* Right-click (or long-press on mobile) a highlighted creator name to dismiss its tile gradient highlight while keeping the count bubble and colored name intact.
 
 * Automatically disables itself when filtering by a single creator.
 
@@ -115,7 +115,8 @@ All scripts work independently (no external extensions required), support locali
 
 ## Credits
 
-Built with assistance from Google Gemini.
+* Inspired by features from [**RoSeal**](https://www.roseal.live/) (including Avatar Item Lists, Catalog Creator Blocking, Hide Owned Items, and Search by Creator).
+* Built with assistance from Google Gemini.
 
 ## License
 
