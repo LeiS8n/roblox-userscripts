@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.5.1
+// @version      2.5.2
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -2692,15 +2692,11 @@
             const key = `${it.type}_${it.id}`;
             const meta = metaCache[key] || {};
             const isWorn = it.type === 'Asset' && wornAssetIds.has(it.id);
-            const isAsset = it.type === 'Asset';
             const displayName = meta.name || `${it.type === 'UserOutfit' ? 'Outfit' : 'Asset'} #${it.id}`;
             const thumbUrl = meta.thumb || '';
 
-            let titleDirty = false;
-
             if (entry.isWorn !== isWorn) {
                 entry.isWorn = isWorn;
-                titleDirty = true;
                 entry.el.classList.toggle('rail-worn', isWorn);
                 const thumbBox = entry.el.querySelector('.rail-card-thumb');
                 const existingBadge = thumbBox?.querySelector('.rail-worn-badge');
@@ -2717,13 +2713,9 @@
 
             if (entry.name !== displayName) {
                 entry.name = displayName;
-                titleDirty = true;
+                entry.el.title = displayName;
                 const cap = entry.el.querySelector('.rail-card-caption');
                 if (cap) cap.textContent = displayName;
-            }
-
-            if (titleDirty) {
-                entry.el.title = `${displayName}\nClick to ${isWorn ? 'unequip' : 'equip'}${isAsset ? ' • Middle-click to open page' : ''}`;
             }
 
             if (entry.thumb !== thumbUrl) {
@@ -2798,7 +2790,7 @@
 
             const card = document.createElement('div');
             card.className = `rail-card ${isWorn ? 'rail-worn' : ''}`;
-            card.title = `${displayName}\nClick to ${isWorn ? 'unequip' : 'equip'}${isAsset ? ' • Middle-click to open page' : ''}`;
+            card.title = displayName;
 
             const innerHtml = `
                 <div class="rail-card-thumb">
