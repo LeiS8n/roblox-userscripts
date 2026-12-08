@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.4
-// @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, Get More button hijack on /my/avatar, and 1-click RoSeal backup import.
+// @version      2.5
+// @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js
@@ -183,32 +183,21 @@
             flex-shrink: 0 !important;
         }
 
-        /* Avatar Page Hijacked "Get More" Slot */
-        .rail-hidden-get-more {
-            display: none !important;
+        /* Avatar Page "My Lists" Button (Under Avatar Preview) */
+        .rail-avatar-lists-btn {
+            width: 100% !important;
+            margin: 8px 0 6px !important;
+            min-height: 28px !important;
+            height: auto !important;
+            padding-top: 4px !important;
+            padding-bottom: 4px !important;
+            text-decoration: none !important;
+            box-sizing: border-box !important;
         }
         .rail-avatar-lists-btn svg {
-            width: 17px !important;
-            height: 17px !important;
+            width: 15px !important;
+            height: 15px !important;
             flex-shrink: 0 !important;
-        }
-        .rail-avatar-lists-btn-fallback {
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            gap: 6px !important;
-            height: 40px !important;
-            padding: 0 14px !important;
-            border-radius: 8px !important;
-            border: 1px solid var(--rail-border) !important;
-            background: var(--rail-accent) !important;
-            color: #ffffff !important;
-            font-size: 14px !important;
-            font-weight: 600 !important;
-            cursor: pointer !important;
-        }
-        .rail-avatar-lists-btn-fallback:hover {
-            background: var(--rail-accent-hover) !important;
         }
 
         /* Avatar Page Tile Hover Button (top-left, hover-only on desktop) */
@@ -3820,81 +3809,51 @@
     }
 
     // --- 9B. Avatar Editor Page (/my/avatar) ---
-    function findGetMoreAnchors() {
-        return Array.from(document.querySelectorAll(
-            'a.foundation-web-button[href*="/catalog"], a[href="https://www.roblox.com/catalog"], a[href="/catalog"]',
-        )).filter((a) => {
-            if (a.closest('#header, #navigation, .rbx-header, nav, .left-col-list, .rail-backdrop, .rail-popover')) {
-                return false;
-            }
-            const href = a.getAttribute('href') || '';
-            return /^(?:https?:\/\/[^/]+)?\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?catalog\/?(?:\?.*)?$/i.test(href);
-        });
+    function findAvatarPreviewWrapper() {
+        const leftWrapper = document.querySelector('.left-wrapper-placeholder .left-wrapper, .left-wrapper');
+        if (leftWrapper) return leftWrapper;
+        const redraw = document.querySelector('.redraw-avatar');
+        if (redraw?.parentElement) return redraw.parentElement;
+        return null;
     }
 
-    function cleanupAvatarGetMoreHijack() {
+    function cleanupAvatarListsButton() {
         document.querySelectorAll('.rail-avatar-lists-btn').forEach((el) => el.remove());
-        document.querySelectorAll('.rail-hidden-get-more').forEach((el) => {
-            el.classList.remove('rail-hidden-get-more');
-            delete el.dataset.railHijacked;
-        });
     }
 
-    function tryAttachAvatarGetMoreButton() {
+    function tryAttachAvatarListsButton() {
         if (!isAvatarPage()) return false;
-        const anchors = findGetMoreAnchors();
-        if (anchors.length === 0) return false;
+        const wrapper = findAvatarPreviewWrapper();
+        if (!wrapper) return false;
 
-        let attached = false;
-        for (const a of anchors) {
-            const parent = a.parentElement;
-            if (!parent) continue;
-
-            // Hide sibling "Explore the marketplace to find more clothes!" span(s) safely
-            Array.from(parent.children).forEach((child) => {
-                if (child !== a && child.tagName === 'SPAN' && !child.classList.contains('rail-avatar-lists-btn')) {
-                    child.classList.add('rail-hidden-get-more');
-                }
-            });
-
-            // Copy Foundation button classes before hiding the original "Get More" link
-            const baseClass = a.className
-                .split(/\s+/)
-                .filter((c) => c && c !== 'rail-hidden-get-more')
-                .join(' ');
-
-            a.classList.add('rail-hidden-get-more');
-            a.dataset.railHijacked = '1';
-
-            if (!parent.querySelector(':scope > .rail-avatar-lists-btn')) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = baseClass
-                    ? `${baseClass} rail-avatar-lists-btn`
-                    : 'rail-avatar-lists-btn rail-avatar-lists-btn-fallback';
-                btn.title = 'Open Avatar Item Lists';
-
-                const stateLayer = a.querySelector('[data-testid="foundation-web-state-layer"]');
-                if (stateLayer) {
-                    btn.appendChild(stateLayer.cloneNode(true));
-                }
-
-                const inner = document.createElement('span');
-                inner.className = 'flex items-center min-width-0 gap-small';
-                inner.innerHTML = `${ICONS.lists}<span class="padding-y-xsmall text-truncate-end text-no-wrap">My Lists</span>`;
-                btn.appendChild(inner);
-
-                btn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openListsManager();
-                });
-
-                a.insertAdjacentElement('afterend', btn);
-            }
-            attached = true;
+        if (wrapper.querySelector(':scope > .rail-avatar-lists-btn')) {
+            return true;
         }
-        return attached;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'foundation-web-button relative clip group/interactable focus-visible:outline-focus disabled:outline-none cursor-pointer flex items-center justify-center stroke-none padding-y-none select-none radius-small text-label-small height-600 padding-x-small bg-action-standard content-action-standard rail-avatar-lists-btn';
+        btn.title = 'Open Avatar Item Lists';
+        btn.innerHTML =
+            '<div aria-hidden="true" data-testid="foundation-web-state-layer" class="absolute inset-[0] transition-colors group-hover/interactable:bg-[var(--color-state-hover)] group-active/interactable:bg-[var(--color-state-press)] group-disabled/interactable:bg-none"></div>' +
+            `<span class="flex items-center min-width-0 gap-xsmall">${ICONS.lists}<span class="padding-y-xsmall text-truncate-end text-no-wrap">My Lists</span></span>`;
+
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openListsManager();
+        });
+
+        const advancedBtn = wrapper.querySelector(':scope > .rovalra-advanced-avatar-btn');
+        const redrawRow = wrapper.querySelector(':scope > .redraw-avatar');
+        if (advancedBtn) {
+            advancedBtn.insertAdjacentElement('afterend', btn);
+        } else if (redrawRow) {
+            redrawRow.insertAdjacentElement('afterend', btn);
+        } else {
+            wrapper.appendChild(btn);
+        }
+        return true;
     }
 
     function extractAvatarCardInfo(card) {
@@ -3971,11 +3930,11 @@
     function setupAvatarPageControls() {
         applyUnlistedHighlightMode();
         if (!isAvatarPage()) {
-            cleanupAvatarGetMoreHijack();
+            cleanupAvatarListsButton();
             return;
         }
 
-        tryAttachAvatarGetMoreButton();
+        tryAttachAvatarListsButton();
 
         const selector = SELECTORS.avatarPageCards.join(', ');
         document.querySelectorAll(selector).forEach(updateAvatarTileButton);
@@ -4031,7 +3990,7 @@
             if (needsAvatarAttachCheck) {
                 needsAvatarAttachCheck = false;
                 if (isAvatarPage()) {
-                    tryAttachAvatarGetMoreButton();
+                    tryAttachAvatarListsButton();
                 }
             }
 
@@ -4108,8 +4067,8 @@
                 for (const node of m.addedNodes) {
                     if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
                     if (
-                        node.matches?.('a.foundation-web-button[href*="/catalog"]') ||
-                        node.querySelector?.('a.foundation-web-button[href*="/catalog"]')
+                        node.matches?.('.left-wrapper, .left-wrapper-placeholder, .redraw-avatar') ||
+                        node.querySelector?.('.left-wrapper, .redraw-avatar')
                     ) {
                         needsAvatarAttachCheck = true;
                         queuedAny = true;
