@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.2.1
+// @version      1.3
 // @description  Highlights duplicate creators with matching outer borders around duplicate items, spaces out colors, resets cleanly on filter/route changes, and dismisses tile borders via right-click/long-press.
 // @author       LeiSatan
 // @license      MIT
@@ -171,7 +171,40 @@
         el.removeAttribute('data-count');
     }
 
+    const RESULTS_ROOT_SELECTOR = '#react-items-container';
+    const CARD_SELECTOR = '.item-card, .item-card-container';
+    const BATCH_DELAY_MS = 60;
+
+    const pendingCards = new Set();
+    let batchTimer = null;
+
+    function isHiddenTile(card) {
+        const wrap = card.closest?.('.catalog-item-container') || card;
+        const li = wrap.parentElement?.tagName === 'LI' ? wrap.parentElement : null;
+        return (
+            wrap.classList.contains('rcb-hidden-tile') ||
+            wrap.classList.contains('rwci-hidden-tile') ||
+            Boolean(li && (li.classList.contains('rcb-hidden-tile') || li.classList.contains('rwci-hidden-tile')))
+        );
+    }
+
+    function scheduleBatch() {
+        if (batchTimer) return;
+        batchTimer = setTimeout(flushPendingCards, BATCH_DELAY_MS);
+    }
+
+    function queueAllExistingCards() {
+        const root = document.querySelector(RESULTS_ROOT_SELECTOR) || document;
+        root.querySelectorAll(CARD_SELECTOR).forEach(card => pendingCards.add(card));
+        if (pendingCards.size > 0) scheduleBatch();
+    }
+
     function resetStateAndRescan() {
+        if (batchTimer) {
+            clearTimeout(batchTimer);
+            batchTimer = null;
+        }
+        pendingCards.clear();
         creatorRegistry.clear();
         creatorColors.clear();
         dismissedTileBorders.clear();
@@ -189,7 +222,7 @@
 
         isDisabledRoute = isDisabledCatalogRoute(window.location.href);
         if (!isDisabledRoute) {
-            document.querySelectorAll('.item-card, .item-card-container').forEach(scanForDuplicates);
+            queueAllExistingCards();
         }
     }
 
@@ -223,8 +256,8 @@
             || card.querySelector('.item-card-caption a[href*="/users/"], .item-card-caption a[href*="/groups/"], .item-card-caption a[href*="/communities/"]');
     }
 
-    function scanForDuplicates(card) {
-        if (isDisabledRoute) return;
+    function registerCard(card, dirtyCreators) {
+        if (isDisabledRoute || !card || !card.isConnected || isHiddenTile(card)) return;
 
         const creatorEl = findCreatorElement(card);
         if (!creatorEl || creatorEl.dataset.counted) return;
@@ -237,15 +270,39 @@
         const tileEl = creatorEl.closest('.item-card-container, .item-card') || card;
         const wrapEl = tileEl.closest('.catalog-item-container') || tileEl.parentElement;
 
-        // Prune detached DOM nodes so counts stay accurate to visible cards
-        const existing = (creatorRegistry.get(cleanName) || []).filter(entry => entry.creatorEl.isConnected);
+        // Prune detached or hidden nodes so counts reflect visible cards only
+        const existing = (creatorRegistry.get(cleanName) || []).filter(
+            entry => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl)
+        );
         existing.push({ creatorEl, tileEl, wrapEl });
         creatorRegistry.set(cleanName, existing);
+        dirtyCreators.add(cleanName);
+    }
 
-        if (existing.length > 1) {
-            const colors = getCreatorColor(cleanName);
-            const hideBorder = dismissedTileBorders.has(cleanName);
-            existing.forEach(entry => applyHighlight(entry, existing.length, colors, hideBorder));
+    function flushPendingCards() {
+        batchTimer = null;
+        if (isDisabledRoute) {
+            pendingCards.clear();
+            return;
+        }
+
+        const dirtyCreators = new Set();
+        for (const card of pendingCards) {
+            registerCard(card, dirtyCreators);
+        }
+        pendingCards.clear();
+
+        for (const cleanName of dirtyCreators) {
+            const existing = (creatorRegistry.get(cleanName) || []).filter(
+                entry => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl)
+            );
+            creatorRegistry.set(cleanName, existing);
+
+            if (existing.length > 1) {
+                const colors = getCreatorColor(cleanName);
+                const hideBorder = dismissedTileBorders.has(cleanName);
+                existing.forEach(entry => applyHighlight(entry, existing.length, colors, hideBorder));
+            }
         }
     }
 
@@ -263,26 +320,70 @@
         entries.forEach(clearTileBorder);
     });
 
+    // Recalculate visible duplicate counts when Hide Blocked or Hide Owned is toggled
+    document.addEventListener('click', (e) => {
+        if (isDisabledRoute) return;
+        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm')) {
+            resetStateAndRescan();
+        }
+    });
+
     // ==========================================
     // 4. DOM OBSERVERS (INFINITE SCROLL)
     // ==========================================
     const observer = new MutationObserver((mutations) => {
+        handleUrlChange();
         if (isDisabledRoute) return;
 
+        let queued = false;
         for (const mutation of mutations) {
+            if (mutation.addedNodes.length === 0) continue;
+
+            const targetInResults =
+                mutation.target.id === 'react-items-container' ||
+                Boolean(mutation.target.closest?.(RESULTS_ROOT_SELECTOR));
+
             for (const node of mutation.addedNodes) {
-                if (node.nodeType === 1) {
-                    if (node.matches?.('.item-card, .item-card-container')) {
-                        scanForDuplicates(node);
+                if (node.nodeType !== 1) continue;
+
+                if (!targetInResults) {
+                    const resultsRoot = node.id === 'react-items-container'
+                        ? node
+                        : node.querySelector?.(RESULTS_ROOT_SELECTOR);
+                    if (resultsRoot) {
+                        resultsRoot.querySelectorAll(CARD_SELECTOR).forEach(card => {
+                            pendingCards.add(card);
+                            queued = true;
+                        });
                     }
-                    node.querySelectorAll?.('.item-card, .item-card-container').forEach(scanForDuplicates);
+                    continue;
                 }
+
+                if (node.matches?.(CARD_SELECTOR)) {
+                    pendingCards.add(node);
+                    queued = true;
+                    continue;
+                }
+
+                const enclosingCard = node.closest?.(CARD_SELECTOR);
+                if (enclosingCard) {
+                    pendingCards.add(enclosingCard);
+                    queued = true;
+                    continue;
+                }
+
+                node.querySelectorAll?.(CARD_SELECTOR).forEach(card => {
+                    pendingCards.add(card);
+                    queued = true;
+                });
             }
         }
+
+        if (queued) scheduleBatch();
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
     if (!isDisabledRoute) {
-        document.querySelectorAll('.item-card, .item-card-container').forEach(scanForDuplicates);
+        queueAllExistingCards();
     }
 })();
