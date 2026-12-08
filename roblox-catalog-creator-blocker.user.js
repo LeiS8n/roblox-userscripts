@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      1.6
+// @version      1.7
 // @description  Hide catalog items from blocked creators or groups, manage allowed creators, and toggle blocking directly from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -2057,11 +2057,22 @@
         });
     }
 
-    function ensureCatalogHeaderButton() {
+    let desktopBtnRef = null;
+    let mobileBtnRef = null;
+    const hiddenTargets = new Set();
+    const pendingCards = new Set();
+
+    function areHeaderButtonsMounted() {
+        return Boolean(desktopBtnRef?.isConnected && mobileBtnRef?.isConnected);
+    }
+
+    function ensureCatalogHeaderButton(forceLayoutSync = false) {
         const onCatalog = isCatalogBrowsePage();
         document.body.classList.toggle('rcx-on-catalog', onCatalog);
 
         if (!onCatalog) {
+            desktopBtnRef = null;
+            mobileBtnRef = null;
             document.body.classList.remove('rcx-mobile-header');
             document.querySelectorAll('.rcb-catalog-dropdown-btn').forEach((el) => el.remove());
             document.querySelectorAll('.rcx-catalog-slot').forEach((s) => {
@@ -2070,60 +2081,120 @@
             return;
         }
 
+        let injected = false;
+
         const desktopContainer = document.querySelector(SELECTORS.buyBtnsContainer);
         if (desktopContainer) {
             const slot = getOrCreateCatalogSlot(desktopContainer, 'desktop');
-            if (!slot.querySelector('.rcb-desktop-btn')) {
-                slot.appendChild(makeDropdownButton('rcb-desktop-btn'));
+            let btn = slot.querySelector('.rcb-desktop-btn');
+            if (!btn) {
+                btn = makeDropdownButton('rcb-desktop-btn');
+                slot.appendChild(btn);
+                injected = true;
             }
+            desktopBtnRef = btn;
+        } else {
+            desktopBtnRef = null;
         }
 
         const mobileContainer = document.querySelector(SELECTORS.headingContainer);
         if (mobileContainer) {
             const slot = getOrCreateCatalogSlot(mobileContainer, 'mobile');
-            if (!slot.querySelector('.rcb-mobile-btn')) {
-                slot.appendChild(makeDropdownButton('rcb-mobile-btn'));
+            let btn = slot.querySelector('.rcb-mobile-btn');
+            if (!btn) {
+                btn = makeDropdownButton('rcb-mobile-btn');
+                slot.appendChild(btn);
+                injected = true;
             }
+            mobileBtnRef = btn;
+        } else {
+            mobileBtnRef = null;
         }
 
-        syncHeaderLayoutMode();
-        updateCatalogHeaderButton();
+        if (forceLayoutSync || injected) {
+            syncHeaderLayoutMode();
+            updateCatalogHeaderButton();
+        }
+    }
+
+    function syncHiddenCount(forceButtonUpdate = false) {
+        for (const target of hiddenTargets) {
+            if (!target.isConnected) hiddenTargets.delete(target);
+        }
+        const nextCount = hiddenTargets.size;
+        if (forceButtonUpdate || nextCount !== hiddenCountOnPage) {
+            hiddenCountOnPage = nextCount;
+            updateCatalogHeaderButton();
+        }
+    }
+
+    function processCatalogCard(card, active) {
+        if (!card || !card.isConnected) return;
+        const target = getHideTarget(card);
+        if (!active) {
+            target.classList.remove('rcb-hidden-tile');
+            hiddenTargets.delete(target);
+            return;
+        }
+        const info = parseTileCreator(card);
+        if (!info) {
+            target.classList.remove('rcb-hidden-tile');
+            hiddenTargets.delete(target);
+            delete card.dataset.rcbParsed;
+            return;
+        }
+        card.dataset.rcbParsed = '1';
+        if (info.name) rememberCreatorName(info.type, info.id, info.name);
+
+        const hide = shouldHideCreator(info.type, info.id);
+        target.classList.toggle('rcb-hidden-tile', hide);
+        if (hide) {
+            hiddenTargets.add(target);
+        } else {
+            hiddenTargets.delete(target);
+        }
     }
 
     function scanCatalogTiles() {
+        pendingCards.clear();
         if (!isCatalogBrowsePage()) {
+            hiddenTargets.clear();
             hiddenCountOnPage = 0;
             return;
         }
 
         const active = isBlockingActiveNow();
-        let hidden = 0;
+        hiddenTargets.clear();
 
         document.querySelectorAll(SELECTORS.catalogItemCard).forEach((card) => {
-            const target = getHideTarget(card);
-            if (!active) {
-                target.classList.remove('rcb-hidden-tile');
-                return;
-            }
-            const info = parseTileCreator(card);
-            if (!info) {
-                target.classList.remove('rcb-hidden-tile');
-                return;
-            }
-            if (info.name) rememberCreatorName(info.type, info.id, info.name);
-
-            const hide = shouldHideCreator(info.type, info.id);
-            target.classList.toggle('rcb-hidden-tile', hide);
-            if (hide) hidden++;
+            processCatalogCard(card, active);
         });
 
-        hiddenCountOnPage = hidden;
-        updateCatalogHeaderButton();
+        syncHiddenCount(true);
+    }
+
+    function processPendingCards() {
+        if (!isCatalogBrowsePage()) {
+            pendingCards.clear();
+            return;
+        }
+
+        const active = isBlockingActiveNow();
+        if (!active && hiddenTargets.size === 0) {
+            pendingCards.clear();
+            return;
+        }
+
+        for (const card of pendingCards) {
+            processCatalogCard(card, active);
+        }
+        pendingCards.clear();
+        syncHiddenCount(false);
     }
 
     stateListeners.add(() => {
         if (isCatalogBrowsePage()) {
-            ensureCatalogHeaderButton();
+            ensureCatalogHeaderButton(false);
             scanCatalogTiles();
         }
     });
@@ -2454,6 +2525,13 @@
     // =========================================================================
     let lastHref = window.location.href;
     let rafId = null;
+    let needsFullScan = false;
+    let needsHeaderEnsure = false;
+    let needsLayoutSync = false;
+    let needsHiddenPrune = false;
+    let needsMenuScan = false;
+
+    const MENU_HINT_SELECTOR = `${SELECTORS.muiMenuList}, ${SELECTORS.foundationMenu}, ${SELECTORS.legacyPopoverMenu}, [role="menu"], [role="dialog"], .MuiPopover-root, .MuiModal-root, .popover`;
 
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
@@ -2462,22 +2540,98 @@
         ));
     }
 
-    function runSync() {
-        checkHref();
+    function isCreatorPagePath() {
+        const path = window.location.pathname;
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:(?:groups|communities)\/\d+|users\/\d+(?:\/profile)?\/?$)/i.test(path);
+    }
+
+    function collectCatalogCardsFromNode(node) {
+        if (!node || node.nodeType !== 1) return false;
+        if (node.matches?.(SELECTORS.catalogItemCard)) {
+            pendingCards.add(node);
+            return true;
+        }
+        const enclosingCard = node.closest?.(SELECTORS.catalogItemCard);
+        if (enclosingCard) {
+            if (
+                !enclosingCard.dataset.rcbParsed ||
+                node.matches?.(SELECTORS.catalogCreatorLink) ||
+                node.querySelector?.(SELECTORS.catalogCreatorLink)
+            ) {
+                pendingCards.add(enclosingCard);
+                return true;
+            }
+            return false;
+        }
+        if (node.querySelectorAll) {
+            const cards = node.querySelectorAll(SELECTORS.catalogItemCard);
+            if (cards.length > 0) {
+                for (const card of cards) pendingCards.add(card);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function nodeMayContainMenu(node) {
+        if (!node || node.nodeType !== 1) return false;
+        if (
+            node.matches?.(MENU_HINT_SELECTOR) ||
+            node.closest?.(`${SELECTORS.muiMenuList}, ${SELECTORS.foundationMenu}, ${SELECTORS.legacyPopoverMenu}`)
+        ) {
+            return true;
+        }
+        return Boolean(node.querySelector?.(MENU_HINT_SELECTOR));
+    }
+
+    function flushScheduledWork() {
+        const doFull = needsFullScan;
+        const doHeader = needsHeaderEnsure;
+        const doLayout = needsLayoutSync;
+        const doPrune = needsHiddenPrune;
+        const doMenus = needsMenuScan;
+
+        needsFullScan = false;
+        needsHeaderEnsure = false;
+        needsLayoutSync = false;
+        needsHiddenPrune = false;
+        needsMenuScan = false;
+
         if (isCatalogBrowsePage()) {
-            ensureCatalogHeaderButton();
-            scanCatalogTiles();
+            if (doHeader || doLayout) {
+                ensureCatalogHeaderButton(doLayout);
+            }
+            if (doFull) {
+                scanCatalogTiles();
+            } else if (pendingCards.size > 0) {
+                processPendingCards();
+            } else if (doPrune) {
+                syncHiddenCount(false);
+            }
         } else {
-            ensureCatalogHeaderButton();
-            scanContextualMenus();
+            if (doHeader || doFull) {
+                ensureCatalogHeaderButton(false);
+                hiddenTargets.clear();
+                pendingCards.clear();
+                hiddenCountOnPage = 0;
+            }
+            if (doMenus || doFull) {
+                scanContextualMenus();
+            }
         }
     }
 
-    function scheduleSync() {
+    function scheduleWork({ full = false, header = false, layout = false, prune = false, menus = false } = {}) {
+        if (full) needsFullScan = true;
+        if (header) needsHeaderEnsure = true;
+        if (layout) needsLayoutSync = true;
+        if (prune) needsHiddenPrune = true;
+        if (menus) needsMenuScan = true;
+
         if (rafId) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
-            runSync();
+            flushScheduledWork();
         });
     }
 
@@ -2485,7 +2639,7 @@
         if (window.location.href !== lastHref) {
             lastHref = window.location.href;
             closePopover();
-            scheduleSync();
+            scheduleWork({ full: true, header: true, layout: true, menus: true });
         }
     }
 
@@ -2502,19 +2656,89 @@
         return res;
     };
     window.addEventListener('popstate', checkHref);
-    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('resize', () => {
+        if (isCatalogBrowsePage()) {
+            scheduleWork({ header: true, layout: true });
+        }
+    }, { passive: true });
 
     const observer = new MutationObserver((mutations) => {
+        checkHref();
         const onCatalog = isCatalogBrowsePage();
-        const onCreatorPage = Boolean(getCreatorPageInfo());
+        const onCreatorPage = !onCatalog && isCreatorPagePath();
         if (!onCatalog && !onCreatorPage) return;
 
-        for (const m of mutations) {
-            if (isOwnUiNode(m.target)) continue;
-            if (m.addedNodes.length > 0 || (onCatalog && m.type === 'attributes')) {
-                scheduleSync();
-                return;
+        let queueCards = false;
+        let queueHeader = false;
+        let queuePrune = false;
+        let queueMenus = false;
+
+        if (onCatalog) {
+            const needButtons = !areHeaderButtonsMounted();
+            for (const m of mutations) {
+                if (isOwnUiNode(m.target)) continue;
+
+                if (m.type === 'attributes') {
+                    if (m.target.matches?.(SELECTORS.catalogCreatorLink)) {
+                        const card = m.target.closest(SELECTORS.catalogItemCard);
+                        if (card) {
+                            pendingCards.add(card);
+                            queueCards = true;
+                        }
+                    }
+                    continue;
+                }
+
+                if (m.removedNodes.length > 0 && hiddenTargets.size > 0) {
+                    queuePrune = true;
+                }
+
+                if (m.addedNodes.length > 0) {
+                    if (
+                        needButtons &&
+                        !queueHeader &&
+                        m.target.matches?.(`${SELECTORS.buyBtnsContainer}, ${SELECTORS.headingContainer}`)
+                    ) {
+                        queueHeader = true;
+                    }
+
+                    for (const node of m.addedNodes) {
+                        if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
+                        if (collectCatalogCardsFromNode(node)) {
+                            queueCards = true;
+                        }
+                        if (
+                            needButtons &&
+                            !queueHeader &&
+                            !m.target.closest?.(SELECTORS.catalogItemCard) &&
+                            (
+                                node.matches?.('.catalog-header, .buy-btns-container, .heading-container, a.buy-robux') ||
+                                (!node.matches?.(SELECTORS.catalogItemCard) &&
+                                    node.tagName !== 'LI' &&
+                                    Boolean(node.querySelector?.('.buy-btns-container, .heading-container')))
+                            )
+                        ) {
+                            queueHeader = true;
+                        }
+                    }
+                }
             }
+        } else if (onCreatorPage) {
+            for (const m of mutations) {
+                if (m.type !== 'childList' || m.addedNodes.length === 0 || isOwnUiNode(m.target)) continue;
+                for (const node of m.addedNodes) {
+                    if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
+                    if (nodeMayContainMenu(node)) {
+                        queueMenus = true;
+                        break;
+                    }
+                }
+                if (queueMenus) break;
+            }
+        }
+
+        if (queueCards || queueHeader || queuePrune || queueMenus) {
+            scheduleWork({ header: queueHeader, prune: queuePrune, menus: queueMenus });
         }
     });
 
@@ -2529,5 +2753,5 @@
         GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
     }
 
-    scheduleSync();
+    scheduleWork({ full: true, header: true, layout: true, menus: true });
 })();
