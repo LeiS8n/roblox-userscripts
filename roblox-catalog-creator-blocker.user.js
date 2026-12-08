@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      1.7
+// @version      1.8
 // @description  Hide catalog items from blocked creators or groups, manage allowed creators, and toggle blocking directly from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -81,6 +81,9 @@
             --rcb-success: #02b757;
             --rcb-warn: #f59e0b;
             --rcb-danger: #e5484d;
+            --rcb-action-block: #f05a5f;
+            --rcb-action-allow: #19c96c;
+            --rcb-action-undo: #6e92ff;
             --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
         }
         body.light-theme {
@@ -90,6 +93,9 @@
             --rcb-border: rgba(0, 0, 0, 0.14);
             --rcb-text: #1b1d21;
             --rcb-muted: #60656f;
+            --rcb-action-block: #d6363c;
+            --rcb-action-allow: #029346;
+            --rcb-action-undo: #2751e0;
             --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
         }
 
@@ -679,8 +685,52 @@
             box-sizing: border-box !important;
             animation: rcb-toast-in 0.18s ease !important;
         }
-        .rcb-toast.rcb-toast-success { border-color: var(--rcb-success) !important; }
-        .rcb-toast.rcb-toast-error { border-color: var(--rcb-danger) !important; }
+        .rcb-toast.rcb-toast-success,
+        .rcb-toast.rcb-toast-allow { border-color: var(--rcb-success) !important; }
+        .rcb-toast.rcb-toast-error,
+        .rcb-toast.rcb-toast-block { border-color: var(--rcb-danger) !important; }
+        .rcb-toast.rcb-toast-undo { border-color: var(--rcb-accent) !important; }
+
+        /* Action Colors: Manager Buttons & 3-Dots Menus */
+        .rcb-btn-block {
+            background: var(--rcb-danger) !important;
+            border-color: var(--rcb-danger) !important;
+            color: #ffffff !important;
+        }
+        .rcb-btn-block:hover:not(:disabled) {
+            filter: brightness(1.1) !important;
+        }
+        .rcb-btn-allow {
+            background: var(--rcb-success) !important;
+            border-color: var(--rcb-success) !important;
+            color: #ffffff !important;
+        }
+        .rcb-btn-allow:hover:not(:disabled) {
+            filter: brightness(1.08) !important;
+        }
+        .rcb-btn-undo {
+            border-color: rgba(110, 146, 255, 0.45) !important;
+            color: var(--rcb-action-undo) !important;
+        }
+        .rcb-btn-undo:hover:not(:disabled) {
+            background: rgba(51, 95, 255, 0.16) !important;
+            border-color: var(--rcb-action-undo) !important;
+        }
+        [data-rcb-menu-item="block"],
+        [data-rcb-menu-item="block"] * {
+            color: var(--rcb-action-block) !important;
+            font-weight: 600 !important;
+        }
+        [data-rcb-menu-item="allow"],
+        [data-rcb-menu-item="allow"] * {
+            color: var(--rcb-action-allow) !important;
+            font-weight: 600 !important;
+        }
+        [data-rcb-menu-item="undo"],
+        [data-rcb-menu-item="undo"] * {
+            color: var(--rcb-action-undo) !important;
+            font-weight: 600 !important;
+        }
         @keyframes rcb-toast-in {
             from { opacity: 0; transform: translate(-50%, -8px); }
             to { opacity: 1; transform: translate(-50%, 0); }
@@ -1059,10 +1109,17 @@
     // 6. TOAST NOTIFICATIONS
     // =========================================================================
     let toastTimer = null;
+    const TOAST_CLASSES = {
+        success: 'rcb-toast-success',
+        error: 'rcb-toast-error',
+        block: 'rcb-toast-block',
+        allow: 'rcb-toast-allow',
+        undo: 'rcb-toast-undo',
+    };
     function showToast(message, type = 'info') {
         document.querySelectorAll('.rcb-toast').forEach((el) => el.remove());
         const toast = document.createElement('div');
-        toast.className = `rcb-toast ${type === 'success' ? 'rcb-toast-success' : type === 'error' ? 'rcb-toast-error' : ''}`;
+        toast.className = `rcb-toast ${TOAST_CLASSES[type] || ''}`;
         toast.textContent = message;
         document.body.appendChild(toast);
 
@@ -1278,17 +1335,17 @@
                         : ''
                 }</span>
                 <a class="rcb-icon-btn" href="${profileUrl}" target="_blank" rel="noopener noreferrer" title="Open ${c.type} Page">${ICONS.extLink}</a>
-                <button type="button" class="rcb-btn rcb-remove-btn">${activeTab === 'blocked' ? 'Unblock' : 'Unallow'}</button>
+                <button type="button" class="rcb-btn rcb-btn-undo rcb-remove-btn">${activeTab === 'blocked' ? 'Unblock' : 'Unallow'}</button>
             `;
 
             row.querySelector('.rcb-remove-btn').addEventListener('click', () => {
                 const latestName = getCachedCreatorName(c.type, c.id) || `${c.type} #${c.id}`;
                 if (activeTab === 'blocked') {
                     setCreatorBlocked(c.type, c.id, false);
-                    showToast(`Unblocked "${latestName}"`, 'info');
+                    showToast(`Unblocked "${latestName}"`, 'undo');
                 } else {
                     setCreatorAllowed(c.type, c.id, false);
-                    showToast(`Removed "${latestName}" from Allowed`, 'info');
+                    showToast(`Removed "${latestName}" from Allowed`, 'undo');
                 }
             });
 
@@ -1399,9 +1456,12 @@
             const source = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
             tabBlockedBtn.textContent = `Blocked (${stateData.blocked.length})`;
             tabAllowedBtn.textContent = `Allowed (${stateData.allowed.length})`;
-            tabBlockedBtn.classList.toggle('rcb-btn-active', activeTab === 'blocked');
-            tabAllowedBtn.classList.toggle('rcb-btn-active', activeTab === 'allowed');
+            tabBlockedBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked');
+            tabAllowedBtn.classList.toggle('rcb-btn-allow', activeTab === 'allowed');
             addSubmitBtn.textContent = activeTab === 'blocked' ? '+ Block' : '+ Allow';
+            addSubmitBtn.classList.remove('rcb-btn-primary');
+            addSubmitBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked');
+            addSubmitBtn.classList.toggle('rcb-btn-allow', activeTab === 'allowed');
             recacheBtn.disabled = source.length === 0;
 
             const q = searchQuery.trim().toLowerCase();
@@ -1772,10 +1832,10 @@
             const id = Number(idMatch[1]);
             if (activeTab === 'blocked') {
                 setCreatorBlocked(type, id, true);
-                showToast(`Blocked ${type} #${id}`, 'success');
+                showToast(`Blocked ${type} #${id}`, 'block');
             } else {
                 setCreatorAllowed(type, id, true);
-                showToast(`Allowed ${type} #${id}`, 'success');
+                showToast(`Allowed ${type} #${id}`, 'allow');
             }
             addInput.value = '';
             if (fetchState.status === 'idle') startFetchQueue();
@@ -2321,7 +2381,7 @@
         if (!isAllowed) {
             menuList.appendChild(
                 makeMenuItem(
-                    'block',
+                    isBlocked ? 'undo' : 'block',
                     isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items',
                     () => {
                         setCreatorBlocked(creator.type, creator.id, !isBlocked);
@@ -2329,7 +2389,7 @@
                             isBlocked
                                 ? `Unblocked catalog items by "${labelName}"`
                                 : `Blocked catalog items by "${labelName}"`,
-                            isBlocked ? 'info' : 'success',
+                            isBlocked ? 'undo' : 'block',
                         );
                     },
                 ),
@@ -2339,7 +2399,7 @@
         if (!isBlocked) {
             menuList.appendChild(
                 makeMenuItem(
-                    'allow',
+                    isAllowed ? 'undo' : 'allow',
                     isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items',
                     () => {
                         setCreatorAllowed(creator.type, creator.id, !isAllowed);
@@ -2347,7 +2407,7 @@
                             isAllowed
                                 ? `Removed "${labelName}" from Allowed`
                                 : `Allowed catalog items by "${labelName}"`,
-                            isAllowed ? 'info' : 'success',
+                            isAllowed ? 'undo' : 'allow',
                         );
                     },
                 ),
@@ -2412,7 +2472,7 @@
         if (!isAllowed) {
             groupEl.appendChild(
                 makeMenuItem(
-                    'block',
+                    isBlocked ? 'undo' : 'block',
                     isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items',
                     () => {
                         setCreatorBlocked(creator.type, creator.id, !isBlocked);
@@ -2420,7 +2480,7 @@
                             isBlocked
                                 ? `Unblocked catalog items by "${labelName}"`
                                 : `Blocked catalog items by "${labelName}"`,
-                            isBlocked ? 'info' : 'success',
+                            isBlocked ? 'undo' : 'block',
                         );
                     },
                 ),
@@ -2430,7 +2490,7 @@
         if (!isBlocked) {
             groupEl.appendChild(
                 makeMenuItem(
-                    'allow',
+                    isAllowed ? 'undo' : 'allow',
                     isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items',
                     () => {
                         setCreatorAllowed(creator.type, creator.id, !isAllowed);
@@ -2438,7 +2498,7 @@
                             isAllowed
                                 ? `Removed "${labelName}" from Allowed`
                                 : `Allowed catalog items by "${labelName}"`,
-                            isAllowed ? 'info' : 'success',
+                            isAllowed ? 'undo' : 'allow',
                         );
                     },
                 ),
@@ -2474,13 +2534,13 @@
 
         if (!isAllowed) {
             menuList.appendChild(
-                makeLegacyItem('block', isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items', () => {
+                makeLegacyItem(isBlocked ? 'undo' : 'block', isBlocked ? 'Unblock Catalog Items' : 'Block Catalog Items', () => {
                     setCreatorBlocked(creator.type, creator.id, !isBlocked);
                     showToast(
                         isBlocked
                             ? `Unblocked catalog items by "${labelName}"`
                             : `Blocked catalog items by "${labelName}"`,
-                        isBlocked ? 'info' : 'success',
+                        isBlocked ? 'undo' : 'block',
                     );
                 }),
             );
@@ -2488,13 +2548,13 @@
 
         if (!isBlocked) {
             menuList.appendChild(
-                makeLegacyItem('allow', isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items', () => {
+                makeLegacyItem(isAllowed ? 'undo' : 'allow', isAllowed ? 'Unallow Catalog Items' : 'Allow Catalog Items', () => {
                     setCreatorAllowed(creator.type, creator.id, !isAllowed);
                     showToast(
                         isAllowed
                             ? `Removed "${labelName}" from Allowed`
                             : `Allowed catalog items by "${labelName}"`,
-                        isAllowed ? 'info' : 'success',
+                        isAllowed ? 'undo' : 'allow',
                     );
                 }),
             );
