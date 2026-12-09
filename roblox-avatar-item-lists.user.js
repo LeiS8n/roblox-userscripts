@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.6
+// @version      2.7
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -307,7 +307,41 @@
         .rail-popover-sub {
             font-size: 12px !important;
             color: var(--rail-muted) !important;
-            margin: 0 0 10px 0 !important;
+            margin: 0 0 8px 0 !important;
+        }
+        .rail-popover-search-wrap {
+            margin-bottom: 8px !important;
+        }
+        .rail-popover-search-wrap .rail-input {
+            width: 100% !important;
+        }
+        .rail-recent-section {
+            margin-bottom: 8px !important;
+            padding-bottom: 8px !important;
+            border-bottom: 1px solid var(--rail-border) !important;
+        }
+        .rail-recent-label {
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.04em !important;
+            color: var(--rail-muted) !important;
+            padding: 0 4px 4px !important;
+        }
+        .rail-sidebar-search-wrap {
+            padding: 8px 10px 0 !important;
+            flex-shrink: 0 !important;
+        }
+        .rail-sidebar-search-wrap .rail-input {
+            width: 100% !important;
+        }
+        .rail-sidebar-recent-label {
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.04em !important;
+            color: var(--rail-muted) !important;
+            padding: 6px 14px 2px !important;
         }
         .rail-popover-list {
             list-style: none !important;
@@ -1302,6 +1336,7 @@
                 collapsedGroups: Array.isArray(parsed.collapsedGroups)
                     ? parsed.collapsedGroups.filter((id) => typeof id === 'string')
                     : [],
+                lastUsedListId: typeof parsed.lastUsedListId === 'string' ? parsed.lastUsedListId : null,
             };
         } catch {
             return {
@@ -1309,6 +1344,7 @@
                 highlightUnlisted: false,
                 groupCollapseMode: 'remember',
                 collapsedGroups: [],
+                lastUsedListId: null,
             };
         }
     }
@@ -1326,6 +1362,7 @@
             collapsedGroups: Array.isArray(merged.collapsedGroups)
                 ? [...new Set(merged.collapsedGroups.filter((id) => typeof id === 'string'))]
                 : [],
+            lastUsedListId: typeof merged.lastUsedListId === 'string' ? merged.lastUsedListId : null,
         };
         GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
         settingsChangeListeners.forEach((fn) => fn(settings));
@@ -1499,6 +1536,7 @@
             added = false;
         }
         saveData(clone, 'items');
+        if (added) saveSettings({ lastUsedListId: listId });
         return added;
     }
 
@@ -1520,6 +1558,7 @@
             if (grp) {
                 grp.items.push(newList);
                 saveData(clone, 'structure');
+                if (initialItem) saveSettings({ lastUsedListId: newList.id });
                 return newList;
             }
         }
@@ -1536,6 +1575,7 @@
         }
 
         saveData(clone, 'structure');
+        if (initialItem) saveSettings({ lastUsedListId: newList.id });
         return newList;
     }
 
@@ -2119,19 +2159,75 @@
         pop.dataset.railTargetKey = `${itemType}_${numId}`;
 
         const collapsedGroups = getInitialCollapsedSet();
+        let listSearch = '';
 
-        const renderPopover = () => {
-            const prevListEl = pop.querySelector('.rail-popover-list');
+        pop.innerHTML = `
+            <div class="rail-popover-header">
+                <h4 class="rail-popover-title">Add to List</h4>
+                <div style="display:flex;align-items:center;gap:2px;">
+                    <button type="button" class="rail-icon-btn rail-pop-open-mgr" title="Open All Lists">${ICONS.lists}</button>
+                    <button type="button" class="rail-icon-btn rail-pop-close" title="Close">${ICONS.close}</button>
+                </div>
+            </div>
+            <p class="rail-popover-sub">${itemType === 'UserOutfit' ? 'Outfit' : 'Asset'} #${numId}</p>
+            <div class="rail-popover-search-wrap">
+                <input type="search" class="rail-input rail-popover-search" placeholder="Search lists...">
+            </div>
+            <div class="rail-popover-body"></div>
+            <div class="rail-popover-create">
+                <div style="font-size:12px;font-weight:700;">Create New List</div>
+                <div class="rail-popover-create-row">
+                    <input type="text" class="rail-input rail-new-list-input" placeholder="List name..." maxlength="${MAX_NAME_LENGTH}">
+                    <button type="button" class="rail-btn rail-btn-primary rail-create-list-btn">Add</button>
+                </div>
+            </div>
+        `;
+
+        const popBody = pop.querySelector('.rail-popover-body');
+        const popSearchInput = pop.querySelector('.rail-popover-search');
+        const newListInput = pop.querySelector('.rail-new-list-input');
+
+        pop.querySelector('.rail-pop-open-mgr').addEventListener('click', () => {
+            closePopover();
+            openListsManager();
+        });
+        pop.querySelector('.rail-pop-close').addEventListener('click', closePopover);
+
+        const renderPopoverBody = () => {
+            const prevListEl = popBody.querySelector('.rail-popover-list');
             const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
-            const prevInputEl = pop.querySelector('.rail-new-list-input');
-            const prevDraftName = prevInputEl ? prevInputEl.value : '';
 
+            const q = listSearch.trim().toLowerCase();
             const groupIds = getAllGroupIds();
             const hasGroups = groupIds.length > 0;
             const allCollapsed = hasGroups && groupIds.every((id) => collapsedGroups.has(id));
             const isDefaultCollapsed = settings.groupCollapseMode === 'collapsed';
 
-            const toolbarHtml = hasGroups ? `
+            const renderListRow = (l) => {
+                const isAdded = l.items.some((it) => it.id === numId && it.type === itemType);
+                return `
+                    <li>
+                        <button type="button" class="rail-popover-row ${isAdded ? 'rail-checked' : ''}" data-rail-list-id="${escapeHtml(l.id)}">
+                            <span class="rail-popover-row-name">${escapeHtml(l.name)}</span>
+                            <span class="rail-popover-row-count">${l.items.length}</span>
+                            ${isAdded ? ICONS.boxChecked : ICONS.box}
+                        </button>
+                    </li>`;
+            };
+
+            let recentHtml = '';
+            if (!q && settings.lastUsedListId) {
+                const recentEntry = getAllListsFlat().find((x) => x.list.id === settings.lastUsedListId);
+                if (recentEntry) {
+                    recentHtml = `
+                        <div class="rail-recent-section">
+                            <div class="rail-recent-label">Recently Added</div>
+                            <ul class="rail-popover-list" style="max-height:none;">${renderListRow(recentEntry.list)}</ul>
+                        </div>`;
+                }
+            }
+
+            const toolbarHtml = hasGroups && !q ? `
                 <div class="rail-group-toolbar rail-popover-toolbar">
                     <button type="button" class="rail-mini-btn ${isDefaultCollapsed ? 'rail-btn-active' : ''} rail-toggle-collapse-mode" title="${
                         isDefaultCollapsed
@@ -2145,22 +2241,15 @@
             if (stateData.lists.length === 0) {
                 listHtml.push('<div style="font-size:12.5px;color:var(--rail-muted);padding:8px 2px;">No lists yet. Create one below or import your RoSeal backup in Data.</div>');
             } else {
-                const renderListRow = (l) => {
-                    const isAdded = l.items.some((it) => it.id === numId && it.type === itemType);
-                    return `
-                        <li>
-                            <button type="button" class="rail-popover-row ${isAdded ? 'rail-checked' : ''}" data-rail-list-id="${escapeHtml(l.id)}">
-                                <span class="rail-popover-row-name">${escapeHtml(l.name)}</span>
-                                <span class="rail-popover-row-count">${l.items.length}</span>
-                                ${isAdded ? ICONS.boxChecked : ICONS.box}
-                            </button>
-                        </li>`;
-                };
-
                 for (const entry of stateData.lists) {
                     if (entry.type === 'Group') {
-                        const isCollapsed = collapsedGroups.has(entry.id);
-                        const checkedInGroup = entry.items.filter((l) =>
+                        const visibleLists = q
+                            ? entry.items.filter((l) => l.name.toLowerCase().includes(q))
+                            : entry.items;
+                        if (q && visibleLists.length === 0) continue;
+
+                        const isCollapsed = !q && collapsedGroups.has(entry.id);
+                        const checkedInGroup = visibleLists.filter((l) =>
                             l.items.some((it) => it.id === numId && it.type === itemType),
                         ).length;
                         listHtml.push(`
@@ -2170,52 +2259,32 @@
                                     <span class="rail-popover-group-name">${escapeHtml(entry.isDefault ? 'Unsorted' : (entry.name || 'Unnamed'))}</span>
                                     ${checkedInGroup > 0
                                         ? `<span class="rail-popover-group-badge rail-badge-checked" title="In ${checkedInGroup} list(s) here">✓ ${checkedInGroup}</span>`
-                                        : `<span class="rail-popover-group-badge">${entry.items.length}</span>`}
+                                        : `<span class="rail-popover-group-badge">${visibleLists.length}</span>`}
                                 </button>
                                 <ul class="rail-popover-group-items">
-                                    ${entry.items.map(renderListRow).join('')}
+                                    ${visibleLists.map(renderListRow).join('')}
                                 </ul>
                             </li>`);
                     } else {
+                        if (q && !entry.name.toLowerCase().includes(q)) continue;
                         listHtml.push(renderListRow(entry));
                     }
                 }
+                if (q && listHtml.length === 0) {
+                    listHtml.push('<div style="font-size:12.5px;color:var(--rail-muted);padding:8px 2px;">No lists match your search.</div>');
+                }
             }
 
-            pop.innerHTML = `
-                <div class="rail-popover-header">
-                    <h4 class="rail-popover-title">Add to List</h4>
-                    <div style="display:flex;align-items:center;gap:2px;">
-                        <button type="button" class="rail-icon-btn rail-pop-open-mgr" title="Open All Lists">${ICONS.lists}</button>
-                        <button type="button" class="rail-icon-btn rail-pop-close" title="Close">${ICONS.close}</button>
-                    </div>
-                </div>
-                <p class="rail-popover-sub">${itemType === 'UserOutfit' ? 'Outfit' : 'Asset'} #${numId}</p>
+            popBody.innerHTML = `
+                ${recentHtml}
                 ${toolbarHtml}
-                <ul class="rail-popover-list">${listHtml.join('')}</ul>
-                <div class="rail-popover-create">
-                    <div style="font-size:12px;font-weight:700;">Create New List</div>
-                    <div class="rail-popover-create-row">
-                        <input type="text" class="rail-input rail-new-list-input" placeholder="List name..." maxlength="${MAX_NAME_LENGTH}">
-                        <button type="button" class="rail-btn rail-btn-primary rail-create-list-btn">Add</button>
-                    </div>
-                </div>
+                <ul class="rail-popover-list rail-popover-main-list">${listHtml.join('')}</ul>
             `;
 
-            const nextListEl = pop.querySelector('.rail-popover-list');
-            if (nextListEl) nextListEl.scrollTop = prevScrollTop;
+            const nextListEl = popBody.querySelector('.rail-popover-main-list');
+            if (nextListEl && !q) nextListEl.scrollTop = prevScrollTop;
 
-            const input = pop.querySelector('.rail-new-list-input');
-            if (input && prevDraftName) input.value = prevDraftName;
-
-            pop.querySelector('.rail-pop-open-mgr').addEventListener('click', () => {
-                closePopover();
-                openListsManager();
-            });
-
-            pop.querySelector('.rail-pop-close').addEventListener('click', closePopover);
-
-            pop.querySelector('.rail-toggle-collapse-mode')?.addEventListener('click', () => {
+            popBody.querySelector('.rail-toggle-collapse-mode')?.addEventListener('click', () => {
                 const nextMode = settings.groupCollapseMode === 'collapsed' ? 'remember' : 'collapsed';
                 saveSettings({ groupCollapseMode: nextMode });
                 collapsedGroups.clear();
@@ -2226,10 +2295,10 @@
                     getInitialCollapsedSet().forEach((id) => collapsedGroups.add(id));
                     showToast('Groups will remember expand/collapse state', 'info');
                 }
-                renderPopover();
+                renderPopoverBody();
             });
 
-            pop.querySelector('.rail-toggle-all-groups')?.addEventListener('click', () => {
+            popBody.querySelector('.rail-toggle-all-groups')?.addEventListener('click', () => {
                 const ids = getAllGroupIds();
                 const shouldExpand = ids.every((id) => collapsedGroups.has(id));
                 collapsedGroups.clear();
@@ -2239,10 +2308,10 @@
                 if (settings.groupCollapseMode === 'remember') {
                     saveSettings({ collapsedGroups: Array.from(collapsedGroups) });
                 }
-                renderPopover();
+                renderPopoverBody();
             });
 
-            pop.querySelectorAll('[data-rail-toggle-group]').forEach((btn) => {
+            popBody.querySelectorAll('[data-rail-toggle-group]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     const gid = btn.dataset.railToggleGroup;
                     if (collapsedGroups.has(gid)) {
@@ -2253,34 +2322,17 @@
                     if (settings.groupCollapseMode === 'remember') {
                         saveSettings({ collapsedGroups: Array.from(collapsedGroups) });
                     }
-                    renderPopover();
+                    renderPopoverBody();
                 });
             });
 
-            pop.querySelectorAll('.rail-popover-row').forEach((btn) => {
+            popBody.querySelectorAll('.rail-popover-row').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     const added = toggleItemInList(btn.dataset.railListId, numId, itemType);
                     const lName = btn.querySelector('.rail-popover-row-name').textContent;
                     showToast(added ? `Added to "${lName}"` : `Removed from "${lName}"`, added ? 'success' : 'info');
-                    renderPopover();
+                    renderPopoverBody();
                 });
-            });
-
-            const createBtn = pop.querySelector('.rail-create-list-btn');
-            const doCreate = () => {
-                const val = input.value.trim();
-                if (!val) return;
-                input.value = '';
-                createList(val, { id: numId, type: itemType });
-                showToast(`Created "${val}" & added item`, 'success');
-                renderPopover();
-            };
-            createBtn.addEventListener('click', doCreate);
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    doCreate();
-                }
             });
 
             if (pop.isConnected) {
@@ -2291,7 +2343,28 @@
             }
         };
 
-        renderPopover();
+        popSearchInput.addEventListener('input', (e) => {
+            listSearch = e.target.value;
+            renderPopoverBody();
+        });
+
+        const doCreate = () => {
+            const val = newListInput.value.trim();
+            if (!val) return;
+            newListInput.value = '';
+            createList(val, { id: numId, type: itemType });
+            showToast(`Created "${val}" & added item`, 'success');
+            renderPopoverBody();
+        };
+        pop.querySelector('.rail-create-list-btn').addEventListener('click', doCreate);
+        newListInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                doCreate();
+            }
+        });
+
+        renderPopoverBody();
         document.body.appendChild(pop);
         positionPopover(pop, anchorEl);
         bindPopoverDismiss(pop, anchorEl);
@@ -2476,6 +2549,7 @@
 
         let selectedListId = getAllListsFlat()[0]?.list.id || '__ALL__';
         let searchQuery = '';
+        let sidebarSearch = '';
         let organizeMode = false;
         let wornAssetIds = new Set();
         let pendingImport = null;
@@ -2544,6 +2618,9 @@
             <div class="rail-import-banner-slot"></div>
             <div class="rail-modal-body">
                 <aside class="rail-sidebar">
+                    <div class="rail-sidebar-search-wrap">
+                        <input type="search" class="rail-input rail-sidebar-search" placeholder="Search lists...">
+                    </div>
                     <div class="rail-sidebar-toolbar-slot"></div>
                     <div class="rail-sidebar-body">
                         <div class="rail-sidebar-scroll"></div>
@@ -2572,6 +2649,11 @@
 
         const sidebarEl = modal.querySelector('.rail-sidebar');
         const sidebarToolbarSlot = modal.querySelector('.rail-sidebar-toolbar-slot');
+        const sidebarSearchInput = modal.querySelector('.rail-sidebar-search');
+        sidebarSearchInput.addEventListener('input', (e) => {
+            sidebarSearch = e.target.value;
+            renderSidebar();
+        });
         const sidebarScroll = modal.querySelector('.rail-sidebar-scroll');
         const sidebarTrack = modal.querySelector('.rail-sidebar-track');
         const sidebarThumb = modal.querySelector('.rail-sidebar-thumb');
@@ -3392,22 +3474,44 @@
                     </div>`;
             };
 
+            const q = sidebarSearch.trim().toLowerCase();
             const parts = [];
             if (organizeMode) {
                 parts.push('<div class="rail-org-hint">Drag lists or group headers (use your scroll wheel while dragging). Click headers to collapse. Press Esc to cancel.</div>');
             }
 
-            parts.push(`
-                <div class="rail-nav-item ${selectedListId === '__ALL__' ? 'rail-active' : ''}" data-rail-select="__ALL__">
-                    <span class="rail-nav-name">All Listed Items</span>
-                    <span class="rail-nav-badge">${uniqueAllCount}</span>
-                </div>`);
+            if (!q) {
+                parts.push(`
+                    <div class="rail-nav-item ${selectedListId === '__ALL__' ? 'rail-active' : ''}" data-rail-select="__ALL__">
+                        <span class="rail-nav-name">All Listed Items</span>
+                        <span class="rail-nav-badge">${uniqueAllCount}</span>
+                    </div>`);
 
+                if (!organizeMode && settings.lastUsedListId) {
+                    const recentEntry = allFlat.find((x) => x.list.id === settings.lastUsedListId);
+                    if (recentEntry) {
+                        parts.push('<div class="rail-sidebar-recent-label">Recently Added</div>');
+                        parts.push(`
+                            <div class="rail-nav-item ${selectedListId === recentEntry.list.id ? 'rail-active' : ''}" data-rail-select="${escapeHtml(recentEntry.list.id)}">
+                                <span class="rail-nav-name">${escapeHtml(recentEntry.list.name)}</span>
+                                <span class="rail-nav-badge">${recentEntry.list.items.length}</span>
+                            </div>`);
+                    }
+                }
+            }
+
+            let matchCount = 0;
             for (const entry of stateData.lists) {
                 if (entry.type === 'Group') {
+                    const visibleItems = q
+                        ? entry.items.filter((sub) => sub.name.toLowerCase().includes(q))
+                        : entry.items;
+                    if (q && visibleItems.length === 0) continue;
+                    matchCount += visibleItems.length;
+
                     const gName = entry.isDefault ? 'Unsorted' : (entry.name || 'Unnamed');
-                    const isCollapsed = collapsedGroupIds.has(entry.id);
-                    const hasActive = entry.items.some((sub) => sub.id === selectedListId);
+                    const isCollapsed = !q && collapsedGroupIds.has(entry.id);
+                    const hasActive = visibleItems.some((sub) => sub.id === selectedListId);
                     const gGrip = organizeMode ? `<span class="rail-drag-handle" title="Drag to reorder group">${ICONS.grip}</span>` : '';
                     const gRight = organizeMode
                         ? `<span class="rail-org-controls" style="margin-left:auto;">
@@ -3415,11 +3519,11 @@
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-act-ren" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Rename Group">${ICONS.edit}</button>` : ''}
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-del rail-act-del-node" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Ungroup">${ICONS.close}</button>` : ''}
                            </span>`
-                        : `<span class="rail-nav-group-count">${entry.items.length}</span>`;
+                        : `<span class="rail-nav-group-count">${visibleItems.length}</span>`;
 
-                    const childrenHtml = entry.items.length > 0
-                        ? entry.items.map((sub) => buildSidebarRow(sub, entry)).join('')
-                        : (organizeMode
+                    const childrenHtml = visibleItems.length > 0
+                        ? visibleItems.map((sub) => buildSidebarRow(sub, entry)).join('')
+                        : (organizeMode && !q
                             ? `<div class="rail-empty-group-drop" data-rail-empty-group="${escapeHtml(entry.id)}" data-rail-group-name="${escapeHtml(gName)}">Drop list here</div>`
                             : '');
 
@@ -3439,8 +3543,14 @@
                             </div>
                         </div>`);
                 } else {
+                    if (q && !entry.name.toLowerCase().includes(q)) continue;
+                    matchCount++;
                     parts.push(buildSidebarRow(entry, null));
                 }
+            }
+
+            if (q && matchCount === 0) {
+                parts.push('<div style="font-size:12.5px;color:var(--rail-muted);padding:12px 14px;">No lists match your search.</div>');
             }
 
             sidebarScroll.innerHTML = parts.join('');
