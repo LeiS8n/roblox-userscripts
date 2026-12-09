@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.5.3
+// @version      2.6
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -149,19 +149,57 @@
 
         /* Avatar Page "My Lists" Button (Under Avatar Preview) */
         .rail-avatar-lists-btn {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 7px !important;
             width: 100% !important;
-            margin: 8px 0 6px !important;
-            min-height: 28px !important;
-            height: auto !important;
-            padding-top: 4px !important;
-            padding-bottom: 4px !important;
+            height: 36px !important;
+            margin: 8px 0 4px !important;
+            padding: 0 12px !important;
+            border-radius: 8px !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            background: var(--rail-accent) !important;
+            color: #ffffff !important;
+            font-family: inherit !important;
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
             text-decoration: none !important;
+            cursor: pointer !important;
+            box-shadow: 0 2px 8px rgba(51, 95, 255, 0.28) !important;
             box-sizing: border-box !important;
+            transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease !important;
+        }
+        .rail-avatar-lists-btn:hover {
+            background: var(--rail-accent-hover) !important;
+            box-shadow: 0 4px 12px rgba(51, 95, 255, 0.38) !important;
+            transform: translateY(-1px) !important;
+        }
+        .rail-avatar-lists-btn:active {
+            transform: translateY(0) !important;
         }
         .rail-avatar-lists-btn svg {
-            width: 15px !important;
-            height: 15px !important;
+            width: 16px !important;
+            height: 16px !important;
             flex-shrink: 0 !important;
+        }
+        .rail-avatar-lists-count {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            min-width: 20px !important;
+            height: 19px !important;
+            padding: 0 6px !important;
+            border-radius: 999px !important;
+            background: rgba(0, 0, 0, 0.24) !important;
+            color: #ffffff !important;
+            font-size: 11px !important;
+            font-weight: 800 !important;
+            line-height: 1 !important;
+        }
+        .rail-avatar-lists-count:empty {
+            display: none !important;
         }
 
         /* Avatar Page Tile Hover Button (top-left, hover-only on desktop) */
@@ -3776,22 +3814,31 @@
         document.querySelectorAll('.rail-avatar-lists-btn').forEach((el) => el.remove());
     }
 
+    function updateAvatarListsButtonBadge(btn = document.querySelector('.rail-avatar-lists-btn')) {
+        if (!btn) return;
+        const badge = btn.querySelector('.rail-avatar-lists-count');
+        if (!badge) return;
+        const listCount = getAllListsFlat().length;
+        badge.textContent = listCount > 0 ? String(listCount) : '';
+    }
+
     function tryAttachAvatarListsButton() {
         if (!isAvatarPage()) return false;
         const wrapper = findAvatarPreviewWrapper();
         if (!wrapper) return false;
 
-        if (wrapper.querySelector(':scope > .rail-avatar-lists-btn')) {
+        const existing = wrapper.querySelector(':scope > .rail-avatar-lists-btn');
+        if (existing) {
+            updateAvatarListsButtonBadge(existing);
             return true;
         }
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'foundation-web-button relative clip group/interactable focus-visible:outline-focus disabled:outline-none cursor-pointer flex items-center justify-center stroke-none padding-y-none select-none radius-small text-label-small height-600 padding-x-small bg-action-standard content-action-standard rail-avatar-lists-btn';
+        btn.className = 'rail-avatar-lists-btn';
         btn.title = 'Open Avatar Item Lists';
-        btn.innerHTML =
-            '<div aria-hidden="true" data-testid="foundation-web-state-layer" class="absolute inset-[0] transition-colors group-hover/interactable:bg-[var(--color-state-hover)] group-active/interactable:bg-[var(--color-state-press)] group-disabled/interactable:bg-none"></div>' +
-            `<span class="flex items-center min-width-0 gap-xsmall">${ICONS.lists}<span class="padding-y-xsmall text-truncate-end text-no-wrap">My Lists</span></span>`;
+        btn.innerHTML = `${ICONS.lists}<span>My Lists</span><span class="rail-avatar-lists-count"></span>`;
+        updateAvatarListsButtonBadge(btn);
 
         btn.addEventListener('click', (e) => {
             e.preventDefault();
@@ -3903,6 +3950,7 @@
             });
         }
         if (isAvatarPage()) {
+            updateAvatarListsButtonBadge();
             const selector = SELECTORS.avatarPageCards.join(', ');
             document.querySelectorAll(selector).forEach(updateAvatarTileButton);
         }
