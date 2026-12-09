@@ -105,6 +105,19 @@ All scripts work independently (no external extensions required), support locali
 
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
 
+## Presets & Shared Lists
+
+Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8n/roblox-userscripts/tree/main/presets) folder if you want to try a premade setup:
+
+* **Premade Block List** — [`roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-blocked-creators.json)
+  * A ready-to-use block list for **Roblox Catalog Creator Blocker** if you want a head start filtering out unwanted creators.
+  * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed...**.
+* **My Owned Item Lists** — [`roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-item-lists.json)
+  * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
+  * Import via **My Lists → Data → Import JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists...**.
+
+> **How to download:** Click a file above, then click the **Download raw file** button in the top-right corner of the file viewer before importing it into the script.
+
 ## Privacy & Security
 
 * **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager.
