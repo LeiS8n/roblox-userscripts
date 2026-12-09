@@ -17,7 +17,7 @@ All scripts work independently (no external extensions required), support locali
 | Script | Summary | Install | 
 | ----- | ----- | ----- | 
 | **Roblox Avatar Item Lists** | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) | 
-| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
+| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) | 
 | **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) | 
 | **Roblox Catalog Performance Optimizer** | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) | 
 | **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) | 
@@ -36,6 +36,8 @@ All scripts work independently (no external extensions required), support locali
 * **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, and unlisted tile highlighting on `/my/avatar`.
 
 * **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar`, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
+
+* **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
 
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
 
