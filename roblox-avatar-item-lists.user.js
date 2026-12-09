@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.7
+// @version      2.7.1
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -2187,6 +2187,51 @@
         const popSearchInput = pop.querySelector('.rail-popover-search');
         const newListInput = pop.querySelector('.rail-new-list-input');
 
+        const positionPopover = () => {
+            if (!pop.isConnected || !anchorEl?.isConnected) return;
+            const margin = 12;
+            const gap = 10;
+            const avoidEl = anchorEl.closest('.item-card-container, .item-card, .rail-card') || anchorEl;
+            const avoid = avoidEl.getBoundingClientRect();
+            const popRect = pop.getBoundingClientRect();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const clamp = (val, min, max) => Math.min(Math.max(val, min), Math.max(min, max));
+
+            let left;
+            let top;
+
+            if (avoid.right + gap + popRect.width <= vw - margin) {
+                // 1. Right of item
+                left = avoid.right + gap;
+                top = clamp(avoid.top, margin, vh - popRect.height - margin);
+            } else if (avoid.left - gap - popRect.width >= margin) {
+                // 2. Left of item
+                left = avoid.left - gap - popRect.width;
+                top = clamp(avoid.top, margin, vh - popRect.height - margin);
+            } else if (avoid.bottom + gap + popRect.height <= vh - margin) {
+                // 3. Below item
+                left = clamp(avoid.left, margin, vw - popRect.width - margin);
+                top = avoid.bottom + gap;
+            } else if (avoid.top - gap - popRect.height >= margin) {
+                // 4. Above item
+                left = clamp(avoid.left, margin, vw - popRect.width - margin);
+                top = avoid.top - gap - popRect.height;
+            } else {
+                // 5. Fallback (e.g., narrow mobile screen): keep fully visible
+                left = clamp(avoid.left, margin, vw - popRect.width - margin);
+                const preferAbove = avoid.top > vh - avoid.bottom;
+                top = clamp(
+                    preferAbove ? avoid.top - gap - popRect.height : avoid.bottom + gap,
+                    margin,
+                    vh - popRect.height - margin,
+                );
+            }
+
+            pop.style.left = `${Math.round(left)}px`;
+            pop.style.top = `${Math.round(top)}px`;
+        };
+
         pop.querySelector('.rail-pop-open-mgr').addEventListener('click', () => {
             closePopover();
             openListsManager();
@@ -2335,12 +2380,7 @@
                 });
             });
 
-            if (pop.isConnected) {
-                const popRect = pop.getBoundingClientRect();
-                if (popRect.bottom > window.innerHeight - 12) {
-                    pop.style.top = `${Math.max(12, window.innerHeight - popRect.height - 12)}px`;
-                }
-            }
+            positionPopover();
         };
 
         popSearchInput.addEventListener('input', (e) => {
@@ -2366,6 +2406,7 @@
 
         renderPopoverBody();
         document.body.appendChild(pop);
+        positionPopover();
         positionPopover(pop, anchorEl);
         bindPopoverDismiss(pop, anchorEl);
         activePopover = pop;
