@@ -52,7 +52,10 @@ All scripts work independently (no external extensions required), support locali
 
 * **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
 
-* **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
+* **Blocked Creator Indicators:** Displays a red shield badge on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles when blocking is toggled off, plus a **Blocked** pill next to the creator's name on item and bundle pages.
+
+* **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default
+* ).
 
 * **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
 
