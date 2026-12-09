@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      1.0
+// @version      1.0.1
 // @description  Adds a Notify button on Roblox item & bundle pages to copy the item thumbnail and formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -49,9 +49,9 @@
         {
             id: 'addons',
             label: 'Addons',
-            sub: 'Includes [Original](<Empty>)',
+            sub: 'Includes Addon for [](<>)',
             build: ({ name, url, price }) =>
-                `# [${name}](<${url}>)\n# :robuxmodern: ${price}\n[Original](<Empty>)\n`,
+                `# [${name}](<${url}>)\n# :robuxmodern: ${price}\nAddon for [](<>)\n`,
         },
     ];
 
