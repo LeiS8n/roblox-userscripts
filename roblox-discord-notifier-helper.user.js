@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      1.1
+// @version      1.1.1
 // @description  Adds a Notify button on Roblox item & bundle pages to copy formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -257,7 +257,10 @@
                 text += node.textContent;
             }
         }
-        return (text.trim() || h1.textContent.trim()).replace(/\s+/g, ' ');
+        return (text.trim() || h1.textContent.trim())
+            .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0E\uFE0F\u20E3]/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
 
     function extractNonPlusPrice() {
