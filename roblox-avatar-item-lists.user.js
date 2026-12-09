@@ -2201,13 +2201,13 @@
             let left;
             let top;
 
-            if (avoid.right + gap + popRect.width <= vw - margin) {
-                // 1. Right of item
-                left = avoid.right + gap;
-                top = clamp(avoid.top, margin, vh - popRect.height - margin);
-            } else if (avoid.left - gap - popRect.width >= margin) {
-                // 2. Left of item
+            if (avoid.left - gap - popRect.width >= margin) {
+                // 1. Left of item
                 left = avoid.left - gap - popRect.width;
+                top = clamp(avoid.top, margin, vh - popRect.height - margin);
+            } else if (avoid.right + gap + popRect.width <= vw - margin) {
+                // 2. Right of item
+                left = avoid.right + gap;
                 top = clamp(avoid.top, margin, vh - popRect.height - margin);
             } else if (avoid.bottom + gap + popRect.height <= vh - margin) {
                 // 3. Below item
