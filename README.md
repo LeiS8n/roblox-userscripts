@@ -20,7 +20,8 @@ All scripts work independently (no external extensions required), support locali
 | **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) | 
 | **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) | 
 | **Roblox Catalog Performance Optimizer** | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) | 
-| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) | 
+| **Roblox Discord Notifier Helper** | Adds a Notify button on item & bundle pages to copy the item thumbnail and formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) | 
+| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
 | **Roblox Item Page ID Copier** | Adds a 1-click Copy Asset/Bundle ID button to the header on Roblox item pages. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-page-id-copier.user.js) | 
 | **Roblox Owned Indicators** | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) | 
 | **Roblox Search by Creator** | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) | 
@@ -77,7 +78,15 @@ All scripts work independently (no external extensions required), support locali
 
 * **Clean Controls:** Includes reload-free toggles in your userscript manager menu.
 
-### 5. Roblox Embedded Profile Inventory
+### 5. Roblox Discord Notifier Helper
+
+* Adds a **Notify** row with a **Copy Notify** button inside the item details section on `/catalog/<id>` and `/bundles/<id>` pages.
+
+* **Channel Templates:** One-click formatting for **Ripoffs**, **Notable**, and **Addons** with clean item links, non-Plus original prices (left blank if off-sale), and a trailing blank line ready for a custom note.
+
+* **Thumbnail + Text Clipboard:** Automatically converts and copies the item thumbnail as a PNG first, then copies the formatted text so both are saved in your clipboard history (plus a **Copy Thumbnail Only** option).
+
+### 6. Roblox Embedded Profile Inventory
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 
@@ -85,13 +94,13 @@ All scripts work independently (no external extensions required), support locali
 
 * Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
 
-### 6. Roblox Item Page ID Copier
+### 7. Roblox Item Page ID Copier
 
 * Adds a native-styled 1-click Copy ID button to the header on `/catalog/<id>` and `/bundles/<id>` pages.
 
 * Gives instant visual confirmation (green checkmark) when copied.
 
-### 7. Roblox Owned Indicators (Catalog, Wiki & Discord)
+### 8. Roblox Owned Indicators (Catalog, Wiki & Discord)
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
 
@@ -103,7 +112,7 @@ All scripts work independently (no external extensions required), support locali
 
 * **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option in the Violentmonkey menu.
 
-### 8. Roblox Search by Creator
+### 9. Roblox Search by Creator
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 
@@ -126,7 +135,7 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
 
 * **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager.
 
-* **No Third-Party Servers:** Scripts only communicate with official `*.roblox.com` endpoints (and `roblox.fandom.com/api.php` when on the Fandom Wiki).
+* **No Third-Party Servers:** Scripts only communicate with official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when on the Fandom Wiki).
 
 * **Minimal Permissions:** No `unsafeWindow`, no cookie reading, and no analytics or tracking.
 
