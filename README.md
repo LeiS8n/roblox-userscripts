@@ -51,6 +51,8 @@ All scripts work independently (no external extensions required), support locali
 
 * **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
 
+* **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
+
 * **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
 
 ### 3. Roblox Catalog Duplicate Creator Highlighter
