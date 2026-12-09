@@ -1,14 +1,13 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      1.9
-// @description  Hide catalog items from blocked creators or groups, manage allowed creators, and toggle blocking directly from Catalog headers and User/Group 3-dots menus.
+// @version      2.0
+// @description  Hide catalog items from blocked creators or groups, show blocked creator indicators on inventories/favorites/item pages, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js
 // @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js
 // @match        *://*.roblox.com/*
-// @noframes
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -39,12 +38,18 @@
     const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
     const ROW_OVERSCAN = 6;
 
+    const IS_IN_IFRAME = window.top !== window.self;
+
     const SELECTORS = {
         headingContainer: '.catalog-header .heading-container',
         buyBtnsContainer: '.buy-btns-container',
         buyRobuxBtn: 'a.buy-robux',
         catalogItemCard: '.catalog-item-container',
+        inventoryItemCard: '.item-card-container',
+        itemCardThumb: '.item-card-thumb-container, .thumbnail-2d-container',
         catalogCreatorLink: 'a.creator-name',
+        anyCreatorLink: 'a.creator-name, .item-card-creator a[href*="/users/"], .item-card-creator a[href*="/groups/"], .item-card-creator a[href*="/communities/"]',
+        itemPageCreatorContainer: '.item-details-creator-container',
         muiMenuList: 'ul.MuiMenu-list[role="menu"]',
         muiMenuItem: 'li.contextual-menu-actions-menu-item[role="menuitem"]',
         foundationMenu: '.foundation-web-menu[role="menu"]',
@@ -105,6 +110,57 @@
         /* Hidden catalog tile */
         .rcb-hidden-tile {
             display: none !important;
+        }
+
+        /* Blocked creator badge on item tiles (top-left, clear of owned checkmarks) */
+        .rcb-badge-host {
+            position: relative !important;
+        }
+        .rcb-blocked-badge {
+            position: absolute !important;
+            top: 6px !important;
+            left: 6px !important;
+            z-index: 6 !important;
+            width: 22px !important;
+            height: 22px !important;
+            border-radius: 50% !important;
+            background: var(--rcb-danger) !important;
+            color: #ffffff !important;
+            border: 1.5px solid rgba(0, 0, 0, 0.35) !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            pointer-events: none !important;
+            box-sizing: border-box !important;
+        }
+        .rcb-blocked-badge svg {
+            width: 13px !important;
+            height: 13px !important;
+            display: block !important;
+        }
+
+        /* Blocked creator pill on item & bundle pages */
+        .rcb-item-page-badge {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            margin-left: 6px !important;
+            padding: 2px 7px !important;
+            border-radius: 999px !important;
+            background: rgba(229, 72, 77, 0.16) !important;
+            border: 1px solid rgba(229, 72, 77, 0.5) !important;
+            color: var(--rcb-action-block) !important;
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            line-height: 1.2 !important;
+            vertical-align: middle !important;
+            white-space: nowrap !important;
+        }
+        .rcb-item-page-badge svg {
+            width: 12px !important;
+            height: 12px !important;
+            flex-shrink: 0 !important;
         }
 
         /* Shared Catalog Header Slot (Desktop + Mobile) */
@@ -2252,8 +2308,45 @@
         return isCatalogBrowsePage() && settings.enabled && !hasActiveCreatorFilter();
     }
 
-    function parseTileCreator(cardEl) {
-        const link = cardEl.querySelector(SELECTORS.catalogCreatorLink);
+    let cachedLoggedInUserId = null;
+    function getLoggedInUserId() {
+        if (cachedLoggedInUserId !== null) return cachedLoggedInUserId;
+        const metaId = document.querySelector('meta[name="user-data"]')?.dataset?.userid;
+        const numMeta = Number(metaId);
+        if (Number.isFinite(numMeta) && numMeta > 0) {
+            cachedLoggedInUserId = numMeta;
+            return cachedLoggedInUserId;
+        }
+        const winId = Number(window.Roblox?.CurrentUser?.userId);
+        if (Number.isFinite(winId) && winId > 0) {
+            cachedLoggedInUserId = winId;
+            return cachedLoggedInUserId;
+        }
+        return null;
+    }
+
+    function isOtherUserInventoryPage() {
+        const match = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(\d+)\/inventory(?:\/|$)/i);
+        if (!match) return false;
+        const pageUserId = Number(match[1]);
+        const myUserId = getLoggedInUserId();
+        return myUserId === null || pageUserId !== myUserId;
+    }
+
+    function isFavoritesPage() {
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/\d+\/favorites(?:\/|$)/i.test(window.location.pathname);
+    }
+
+    function isBadgeListPage() {
+        return isOtherUserInventoryPage() || isFavoritesPage();
+    }
+
+    function isItemDetailsPage() {
+        if (IS_IN_IFRAME) return false;
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|bundles)\/\d+/i.test(window.location.pathname);
+    }
+
+    function parseCreatorFromLink(link) {
         if (!link) return null;
         const href = link.getAttribute('href') || '';
         const name = link.textContent?.trim() || '';
@@ -2270,6 +2363,38 @@
             return { type: 'User', id: 1, name: 'Roblox' };
         }
         return null;
+    }
+
+    function parseTileCreator(cardEl) {
+        const link = cardEl.querySelector(SELECTORS.anyCreatorLink);
+        return parseCreatorFromLink(link);
+    }
+
+    function setTileBlockedBadge(cardEl, show, creatorInfo = null) {
+        if (!cardEl || !cardEl.isConnected) return;
+        const existing = cardEl.querySelector('.rcb-blocked-badge');
+        if (!show) {
+            if (existing) existing.remove();
+            return;
+        }
+        const host = cardEl.querySelector(SELECTORS.itemCardThumb) || cardEl;
+        if (getComputedStyle(host).position === 'static') {
+            host.classList.add('rcb-badge-host');
+        }
+        const label = creatorInfo?.name
+            ? `Blocked creator: ${creatorInfo.name}`
+            : 'Blocked creator';
+        if (existing) {
+            if (existing.parentElement !== host) host.appendChild(existing);
+            if (existing.getAttribute('title') !== label) existing.setAttribute('title', label);
+            return;
+        }
+        const badge = document.createElement('span');
+        badge.className = 'rcb-blocked-badge';
+        badge.setAttribute('title', label);
+        badge.setAttribute('aria-label', label);
+        badge.innerHTML = ICONS.shield;
+        host.appendChild(badge);
     }
 
     function getHideTarget(cardEl) {
@@ -2430,27 +2555,35 @@
     function processCatalogCard(card, active) {
         if (!card || !card.isConnected) return;
         const target = getHideTarget(card);
-        if (!active) {
-            target.classList.remove('rcb-hidden-tile');
-            hiddenTargets.delete(target);
-            return;
-        }
         const info = parseTileCreator(card);
+
         if (!info) {
             target.classList.remove('rcb-hidden-tile');
             hiddenTargets.delete(target);
+            setTileBlockedBadge(card, false);
             delete card.dataset.rcbParsed;
             return;
         }
+
         card.dataset.rcbParsed = '1';
         if (info.name) rememberCreatorName(info.type, info.id, info.name);
         if (isCreatorExplicitlyBlocked(info.type, info.id)) {
             markCreatorSeen(info.type, info.id);
         }
 
-        const hide = shouldHideCreator(info.type, info.id);
-        target.classList.toggle('rcb-hidden-tile', hide);
-        if (hide) {
+        const isBlocked = shouldHideCreator(info.type, info.id);
+
+        if (!active) {
+            target.classList.remove('rcb-hidden-tile');
+            hiddenTargets.delete(target);
+            // Show badge on Catalog only when blocking is toggled Off
+            setTileBlockedBadge(card, !settings.enabled && isBlocked, info);
+            return;
+        }
+
+        setTileBlockedBadge(card, false);
+        target.classList.toggle('rcb-hidden-tile', isBlocked);
+        if (isBlocked) {
             hiddenTargets.add(target);
         } else {
             hiddenTargets.delete(target);
@@ -2482,11 +2615,6 @@
         }
 
         const active = isBlockingActiveNow();
-        if (!active && hiddenTargets.size === 0) {
-            pendingCards.clear();
-            return;
-        }
-
         for (const card of pendingCards) {
             processCatalogCard(card, active);
         }
@@ -2494,10 +2622,78 @@
         syncHiddenCount(false);
     }
 
+    function processBadgeCard(card) {
+        if (!card || !card.isConnected) return;
+        const info = parseTileCreator(card);
+        if (!info) {
+            setTileBlockedBadge(card, false);
+            delete card.dataset.rcbParsed;
+            return;
+        }
+        card.dataset.rcbParsed = '1';
+        if (info.name) rememberCreatorName(info.type, info.id, info.name);
+        setTileBlockedBadge(card, shouldHideCreator(info.type, info.id), info);
+    }
+
+    function scanBadgeListTiles() {
+        pendingCards.clear();
+        if (!isBadgeListPage()) return;
+        document.querySelectorAll(SELECTORS.inventoryItemCard).forEach((card) => {
+            processBadgeCard(card);
+        });
+    }
+
+    function processPendingBadgeCards() {
+        if (!isBadgeListPage()) {
+            pendingCards.clear();
+            return;
+        }
+        for (const card of pendingCards) {
+            processBadgeCard(card);
+        }
+        pendingCards.clear();
+    }
+
+    function updateItemPageCreatorBadge() {
+        if (!isItemDetailsPage()) return;
+        const container = document.querySelector(SELECTORS.itemPageCreatorContainer);
+        if (!container) return;
+
+        const link =
+            container.querySelector('a.text-name') ||
+            container.querySelector('a[href*="/users/"], a[href*="/groups/"], a[href*="/communities/"]');
+        const info = parseCreatorFromLink(link);
+        const existing = container.querySelector('.rcb-item-page-badge');
+
+        if (!info || !shouldHideCreator(info.type, info.id)) {
+            if (existing) existing.remove();
+            return;
+        }
+
+        if (info.name) rememberCreatorName(info.type, info.id, info.name);
+        if (existing) return;
+
+        const pill = document.createElement('span');
+        pill.className = 'rcb-item-page-badge';
+        pill.title = 'Blocked creator — items hidden on Catalog';
+        pill.innerHTML = `${ICONS.shield}<span>Blocked</span>`;
+
+        const searchBtn = container.querySelector('#rsbc-search-by-creator-btn');
+        if (searchBtn) {
+            searchBtn.insertAdjacentElement('beforebegin', pill);
+        } else {
+            container.appendChild(pill);
+        }
+    }
+
     stateListeners.add(() => {
-        if (isCatalogBrowsePage()) {
+        if (!IS_IN_IFRAME && isCatalogBrowsePage()) {
             ensureCatalogHeaderButton(false);
             scanCatalogTiles();
+        } else if (isBadgeListPage()) {
+            scanBadgeListTiles();
+        } else if (isItemDetailsPage()) {
+            updateItemPageCreatorBadge();
         }
     });
 
@@ -2834,13 +3030,14 @@
     let needsLayoutSync = false;
     let needsHiddenPrune = false;
     let needsMenuScan = false;
+    let needsItemBadge = false;
 
     const MENU_HINT_SELECTOR = `${SELECTORS.muiMenuList}, ${SELECTORS.foundationMenu}, ${SELECTORS.legacyPopoverMenu}, [role="menu"], [role="dialog"], .MuiPopover-root, .MuiModal-root, .popover`;
 
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rcb-catalog-dropdown-btn, .rcb-popover, .rcb-backdrop, .rcb-toast, [data-rcb-menu-item]',
+            '.rcb-catalog-dropdown-btn, .rcb-popover, .rcb-backdrop, .rcb-toast, .rcb-blocked-badge, .rcb-item-page-badge, [data-rcb-menu-item]',
         ));
     }
 
@@ -2849,18 +3046,18 @@
         return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:(?:groups|communities)\/\d+|users\/\d+(?:\/profile)?\/?$)/i.test(path);
     }
 
-    function collectCatalogCardsFromNode(node) {
+    function collectCardsFromNode(node, cardSelector) {
         if (!node || node.nodeType !== 1) return false;
-        if (node.matches?.(SELECTORS.catalogItemCard)) {
+        if (node.matches?.(cardSelector)) {
             pendingCards.add(node);
             return true;
         }
-        const enclosingCard = node.closest?.(SELECTORS.catalogItemCard);
+        const enclosingCard = node.closest?.(cardSelector);
         if (enclosingCard) {
             if (
                 !enclosingCard.dataset.rcbParsed ||
-                node.matches?.(SELECTORS.catalogCreatorLink) ||
-                node.querySelector?.(SELECTORS.catalogCreatorLink)
+                node.matches?.(SELECTORS.anyCreatorLink) ||
+                node.querySelector?.(SELECTORS.anyCreatorLink)
             ) {
                 pendingCards.add(enclosingCard);
                 return true;
@@ -2868,7 +3065,7 @@
             return false;
         }
         if (node.querySelectorAll) {
-            const cards = node.querySelectorAll(SELECTORS.catalogItemCard);
+            const cards = node.querySelectorAll(cardSelector);
             if (cards.length > 0) {
                 for (const card of cards) pendingCards.add(card);
                 return true;
@@ -2894,12 +3091,24 @@
         const doLayout = needsLayoutSync;
         const doPrune = needsHiddenPrune;
         const doMenus = needsMenuScan;
+        const doItemBadge = needsItemBadge;
 
         needsFullScan = false;
         needsHeaderEnsure = false;
         needsLayoutSync = false;
         needsHiddenPrune = false;
         needsMenuScan = false;
+        needsItemBadge = false;
+
+        if (IS_IN_IFRAME) {
+            if (isBadgeListPage()) {
+                if (doFull) scanBadgeListTiles();
+                else if (pendingCards.size > 0) processPendingBadgeCards();
+            } else {
+                pendingCards.clear();
+            }
+            return;
+        }
 
         if (isCatalogBrowsePage()) {
             if (doHeader || doLayout) {
@@ -2916,8 +3125,16 @@
             if (doHeader || doFull) {
                 ensureCatalogHeaderButton(false);
                 hiddenTargets.clear();
-                pendingCards.clear();
                 hiddenCountOnPage = 0;
+            }
+            if (isBadgeListPage()) {
+                if (doFull) scanBadgeListTiles();
+                else if (pendingCards.size > 0) processPendingBadgeCards();
+            } else {
+                pendingCards.clear();
+            }
+            if (isItemDetailsPage() && (doFull || doItemBadge)) {
+                updateItemPageCreatorBadge();
             }
             if (doMenus || doFull) {
                 scanContextualMenus();
@@ -2925,12 +3142,13 @@
         }
     }
 
-    function scheduleWork({ full = false, header = false, layout = false, prune = false, menus = false } = {}) {
+    function scheduleWork({ full = false, header = false, layout = false, prune = false, menus = false, itemBadge = false } = {}) {
         if (full) needsFullScan = true;
         if (header) needsHeaderEnsure = true;
         if (layout) needsLayoutSync = true;
         if (prune) needsHiddenPrune = true;
         if (menus) needsMenuScan = true;
+        if (itemBadge) needsItemBadge = true;
 
         if (rafId) return;
         rafId = requestAnimationFrame(() => {
@@ -2968,14 +3186,17 @@
 
     const observer = new MutationObserver((mutations) => {
         checkHref();
-        const onCatalog = isCatalogBrowsePage();
-        const onCreatorPage = !onCatalog && isCreatorPagePath();
-        if (!onCatalog && !onCreatorPage) return;
+        const onCatalog = !IS_IN_IFRAME && isCatalogBrowsePage();
+        const onBadgeList = isBadgeListPage();
+        const onItemPage = !IS_IN_IFRAME && isItemDetailsPage();
+        const onCreatorPage = !IS_IN_IFRAME && !onCatalog && isCreatorPagePath();
+        if (!onCatalog && !onBadgeList && !onItemPage && !onCreatorPage) return;
 
         let queueCards = false;
         let queueHeader = false;
         let queuePrune = false;
         let queueMenus = false;
+        let queueItemBadge = false;
 
         if (onCatalog) {
             const needButtons = !areHeaderButtonsMounted();
@@ -2983,7 +3204,7 @@
                 if (isOwnUiNode(m.target)) continue;
 
                 if (m.type === 'attributes') {
-                    if (m.target.matches?.(SELECTORS.catalogCreatorLink)) {
+                    if (m.target.matches?.(SELECTORS.anyCreatorLink)) {
                         const card = m.target.closest(SELECTORS.catalogItemCard);
                         if (card) {
                             pendingCards.add(card);
@@ -3008,7 +3229,7 @@
 
                     for (const node of m.addedNodes) {
                         if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
-                        if (collectCatalogCardsFromNode(node)) {
+                        if (collectCardsFromNode(node, SELECTORS.catalogItemCard)) {
                             queueCards = true;
                         }
                         if (
@@ -3027,6 +3248,50 @@
                     }
                 }
             }
+        } else if (onBadgeList) {
+            for (const m of mutations) {
+                if (isOwnUiNode(m.target)) continue;
+                if (m.type === 'attributes') {
+                    if (m.target.matches?.(SELECTORS.anyCreatorLink)) {
+                        const card = m.target.closest(SELECTORS.inventoryItemCard);
+                        if (card) {
+                            pendingCards.add(card);
+                            queueCards = true;
+                        }
+                    }
+                    continue;
+                }
+                if (m.addedNodes.length > 0) {
+                    for (const node of m.addedNodes) {
+                        if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
+                        if (collectCardsFromNode(node, SELECTORS.inventoryItemCard)) {
+                            queueCards = true;
+                        }
+                    }
+                }
+            }
+        } else if (onItemPage) {
+            for (const m of mutations) {
+                if (isOwnUiNode(m.target)) continue;
+                if (
+                    m.target.matches?.(SELECTORS.itemPageCreatorContainer) ||
+                    m.target.closest?.(SELECTORS.itemPageCreatorContainer)
+                ) {
+                    queueItemBadge = true;
+                    break;
+                }
+                for (const node of m.addedNodes) {
+                    if (node.nodeType !== 1 || isOwnUiNode(node)) continue;
+                    if (
+                        node.matches?.(SELECTORS.itemPageCreatorContainer) ||
+                        node.querySelector?.(SELECTORS.itemPageCreatorContainer)
+                    ) {
+                        queueItemBadge = true;
+                        break;
+                    }
+                }
+                if (queueItemBadge) break;
+            }
         } else if (onCreatorPage) {
             for (const m of mutations) {
                 if (m.type !== 'childList' || m.addedNodes.length === 0 || isOwnUiNode(m.target)) continue;
@@ -3041,8 +3306,13 @@
             }
         }
 
-        if (queueCards || queueHeader || queuePrune || queueMenus) {
-            scheduleWork({ header: queueHeader, prune: queuePrune, menus: queueMenus });
+        if (queueCards || queueHeader || queuePrune || queueMenus || queueItemBadge) {
+            scheduleWork({
+                header: queueHeader,
+                prune: queuePrune,
+                menus: queueMenus,
+                itemBadge: queueItemBadge,
+            });
         }
     });
 
@@ -3053,10 +3323,12 @@
         attributeFilter: ['href'],
     });
 
-    if (typeof GM_registerMenuCommand === 'function') {
-        GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
+    if (!IS_IN_IFRAME) {
+        if (typeof GM_registerMenuCommand === 'function') {
+            GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
+        }
+        pruneStaleBlockedCreators(true);
     }
 
-    pruneStaleBlockedCreators(true);
-    scheduleWork({ full: true, header: true, layout: true, menus: true });
+    scheduleWork({ full: true, header: !IS_IN_IFRAME, layout: !IS_IN_IFRAME, menus: !IS_IN_IFRAME, itemBadge: !IS_IN_IFRAME });
 })();
