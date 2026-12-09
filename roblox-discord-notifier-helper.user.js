@@ -1,18 +1,15 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      1.0.1
-// @description  Adds a Notify button on Roblox item & bundle pages to copy the item thumbnail and formatted Discord notifier templates (Ripoffs, Notable, Addons).
+// @version      1.1
+// @description  Adds a Notify button on Roblox item & bundle pages to copy formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js
 // @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js
 // @match        *://*.roblox.com/*
 // @noframes
-// @connect      tr.rbxcdn.com
-// @connect      rbxcdn.com
 // @grant        GM_addStyle
-// @grant        GM_xmlhttpRequest
 // @grant        GM_setClipboard
 // @run-at       document-idle
 // ==/UserScript==
@@ -23,11 +20,8 @@
     // =========================================================================
     // 1. CONFIG & ICONS
     // =========================================================================
-    const CLIPBOARD_HISTORY_DELAY_MS = 400;
-
     const ICONS = {
         bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
-        image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
     };
 
@@ -198,34 +192,6 @@
             font-size: 11px !important;
             color: var(--rdnh-muted) !important;
         }
-        .rdnh-divider {
-            height: 1px !important;
-            background: var(--rdnh-border) !important;
-            margin: 8px 2px !important;
-        }
-        .rdnh-thumb-btn {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            gap: 6px !important;
-            width: 100% !important;
-            padding: 7px 10px !important;
-            border-radius: 7px !important;
-            border: 1px solid var(--rdnh-border) !important;
-            background: transparent !important;
-            color: var(--rdnh-text) !important;
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            cursor: pointer !important;
-            box-sizing: border-box !important;
-        }
-        .rdnh-thumb-btn:hover:not(:disabled) {
-            background: var(--rdnh-surface-hover) !important;
-        }
-        .rdnh-thumb-btn svg {
-            width: 14px !important;
-            height: 14px !important;
-        }
 
         .rdnh-toast {
             position: fixed !important;
@@ -317,83 +283,9 @@
         return '';
     }
 
-    function extractThumbnailUrl() {
-        const img =
-            document.querySelector('#item-thumbnail-container-frontend .thumbnail-holder img') ||
-            document.querySelector('.item-details-thumbnail-container .thumbnail-holder img');
-        const src = img?.currentSrc || img?.getAttribute('src') || '';
-        return /^https?:\/\//i.test(src) ? src : '';
-    }
-
     // =========================================================================
-    // 4. THUMBNAIL + TEXT CLIPBOARD PIPELINE
+    // 4. CLIPBOARD HELPER
     // =========================================================================
-    function fetchBlobViaGM(url) {
-        return new Promise((resolve, reject) => {
-            GM_xmlhttpRequest({
-                method: 'GET',
-                url,
-                responseType: 'blob',
-                onload: (res) => {
-                    if (res.status >= 200 && res.status < 300 && res.response) {
-                        resolve(res.response);
-                    } else {
-                        reject(new Error(`HTTP ${res.status}`));
-                    }
-                },
-                onerror: () => reject(new Error('Network error')),
-            });
-        });
-    }
-
-    function blobToPng(blob) {
-        return new Promise((resolve, reject) => {
-            if (blob.type === 'image/png') {
-                resolve(blob);
-                return;
-            }
-            const objUrl = URL.createObjectURL(blob);
-            const img = new Image();
-            img.onload = () => {
-                try {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = img.naturalWidth || 420;
-                    canvas.height = img.naturalHeight || 420;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0);
-                    canvas.toBlob((pngBlob) => {
-                        URL.revokeObjectURL(objUrl);
-                        if (pngBlob) resolve(pngBlob);
-                        else reject(new Error('PNG conversion failed'));
-                    }, 'image/png');
-                } catch (err) {
-                    URL.revokeObjectURL(objUrl);
-                    reject(err);
-                }
-            };
-            img.onerror = () => {
-                URL.revokeObjectURL(objUrl);
-                reject(new Error('Image decode failed'));
-            };
-            img.src = objUrl;
-        });
-    }
-
-    async function copyThumbnailToClipboard() {
-        const thumbUrl = extractThumbnailUrl();
-        if (!thumbUrl) return false;
-        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return false;
-
-        try {
-            const rawBlob = await fetchBlobViaGM(thumbUrl);
-            const pngBlob = await blobToPng(rawBlob);
-            await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
-            return true;
-        } catch {
-            return false;
-        }
-    }
-
     async function copyTextToClipboard(text) {
         if (typeof GM_setClipboard === 'function') {
             GM_setClipboard(text, 'text');
@@ -406,8 +298,6 @@
         return false;
     }
 
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
     async function runNotifyCopy(template) {
         const identity = getPageItemIdentity();
         if (!identity) return;
@@ -416,18 +306,11 @@
         const price = extractNonPlusPrice();
         const formatted = template.build({ name, url: identity.url, price });
 
-        const thumbCopied = await copyThumbnailToClipboard();
-        if (thumbCopied) {
-            await sleep(CLIPBOARD_HISTORY_DELAY_MS);
-        }
-
-        await copyTextToClipboard(formatted);
-
-        if (thumbCopied) {
-            showToast(`Copied thumbnail & ${template.label} format!`, 'success');
-        } else {
-            showToast(`Copied ${template.label} format (thumbnail copy unsupported on this browser)`, 'info');
-        }
+        const ok = await copyTextToClipboard(formatted);
+        showToast(
+            ok ? `Copied ${template.label} format!` : 'Failed to copy to clipboard',
+            ok ? 'success' : 'error',
+        );
     }
 
     // =========================================================================
@@ -487,8 +370,6 @@
                     </button>
                 `).join('')}
             </div>
-            <div class="rdnh-divider"></div>
-            <button type="button" class="rdnh-thumb-btn">${ICONS.image}<span>Copy Thumbnail Only</span></button>
         `;
 
         pop.querySelector('.rdnh-close-btn').addEventListener('click', closePopover);
@@ -504,16 +385,6 @@
                     closePopover();
                 }
             });
-        });
-
-        pop.querySelector('.rdnh-thumb-btn').addEventListener('click', async () => {
-            pop.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-            try {
-                const ok = await copyThumbnailToClipboard();
-                showToast(ok ? 'Copied item thumbnail!' : 'Could not copy thumbnail on this browser', ok ? 'success' : 'error');
-            } finally {
-                closePopover();
-            }
         });
 
         document.body.appendChild(pop);
