@@ -33,7 +33,7 @@ All scripts work independently (no external extensions required), support locali
 
 * **Fast & Scalable:** Virtualized item grid and viewport-driven thumbnail caching so large lists stay smooth.
 
-* **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, and unlisted tile highlighting on `/my/avatar`.
+* **Organization:** Collapsible groups, A–Z sorting, instant list name search, a **Recently Added** shortcut, smooth scroll-wheel drag-and-drop reordering, and unlisted tile highlighting on `/my/avatar`.
 
 * **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar`, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
 
