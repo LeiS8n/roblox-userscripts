@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      1.8
+// @version      1.9
 // @description  Hide catalog items from blocked creators or groups, manage allowed creators, and toggle blocking directly from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -26,6 +26,9 @@
     const DATA_KEY = 'roblox_catalog_creator_blocker_data_v1';
     const SETTINGS_KEY = 'roblox_catalog_creator_blocker_settings_v1';
     const NAME_CACHE_KEY = 'roblox_catalog_creator_blocker_names_v1';
+    const SEEN_KEY = 'roblox_catalog_creator_blocker_seen_v1';
+    const DEFAULT_AUTO_PRUNE_DAYS = 30;
+    const SEEN_TOUCH_INTERVAL_MS = 10 * 60 * 1000;
     const BATCH_SIZE = 100;
     const BATCH_COOLDOWN_MS = 650;
     const RETRY_BACKOFF_MS = [4000, 8000, 15000, 25000, 40000];
@@ -513,6 +516,49 @@
             border-bottom: 1px solid var(--rcb-border) !important;
             flex-shrink: 0 !important;
         }
+        .rcb-prune-bar {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+            padding: 8px 16px !important;
+            background: var(--rcb-surface) !important;
+            border-bottom: 1px solid var(--rcb-border) !important;
+            font-size: 12.5px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcb-prune-toggle {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            font-weight: 600 !important;
+            color: var(--rcb-text) !important;
+        }
+        .rcb-prune-days-wrap {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            color: var(--rcb-muted) !important;
+            font-size: 12px !important;
+        }
+        .rcb-prune-days-wrap.rcb-disabled {
+            opacity: 0.45 !important;
+        }
+        .rcb-prune-days {
+            width: 62px !important;
+            padding: 3px 7px !important;
+            text-align: center !important;
+            font-size: 12px !important;
+        }
+        .rcb-creator-seen {
+            font-size: 11px !important;
+            color: var(--rcb-muted) !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+        }
 
         /* Fetch Queue Status Bar */
         .rcb-fetch-bar {
@@ -829,29 +875,124 @@
         }
     }
 
+    function clampPruneDays(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 1) return DEFAULT_AUTO_PRUNE_DAYS;
+        return Math.min(365, Math.floor(num));
+    }
+
     function loadSettings() {
         try {
             const raw = GM_getValue(SETTINGS_KEY, null);
             const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
             return {
                 enabled: parsed.enabled !== false, // default true
+                autoPruneEnabled: Boolean(parsed.autoPruneEnabled),
+                autoPruneDays: clampPruneDays(parsed.autoPruneDays),
             };
         } catch {
-            return { enabled: true };
+            return {
+                enabled: true,
+                autoPruneEnabled: false,
+                autoPruneDays: DEFAULT_AUTO_PRUNE_DAYS,
+            };
+        }
+    }
+
+    function loadSeenMap() {
+        try {
+            const parsed = JSON.parse(GM_getValue(SEEN_KEY, '{}'));
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
         }
     }
 
     let stateData = loadData();
     let settings = loadSettings();
+    let lastSeenMap = loadSeenMap();
     let blockedSet = new Set();
     let allowedSet = new Set();
     const stateListeners = new Set();
+
+    let seenSaveTimer = null;
+    let seenDirty = false;
+
+    function flushSeenMapNow() {
+        if (seenSaveTimer) {
+            clearTimeout(seenSaveTimer);
+            seenSaveTimer = null;
+        }
+        if (seenDirty) {
+            seenDirty = false;
+            GM_setValue(SEEN_KEY, JSON.stringify(lastSeenMap));
+        }
+    }
+
+    function scheduleSeenSave(delayMs = 2500) {
+        seenDirty = true;
+        if (seenSaveTimer) return;
+        seenSaveTimer = setTimeout(flushSeenMapNow, delayMs);
+    }
+
+    window.addEventListener('pagehide', flushSeenMapNow);
+
+    function syncSeenWithBlocked(blockedList, saveImmediately = false) {
+        const now = Date.now();
+        const activeKeys = new Set();
+        let changed = false;
+
+        for (const c of blockedList) {
+            const k = creatorKey(c.type, c.id);
+            activeKeys.add(k);
+            if (!Number.isFinite(lastSeenMap[k])) {
+                lastSeenMap[k] = now;
+                changed = true;
+            }
+        }
+
+        for (const k of Object.keys(lastSeenMap)) {
+            if (!activeKeys.has(k)) {
+                delete lastSeenMap[k];
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            if (saveImmediately) {
+                seenDirty = true;
+                flushSeenMapNow();
+            } else {
+                scheduleSeenSave();
+            }
+        }
+    }
+
+    function markCreatorSeen(type, id) {
+        const k = creatorKey(type, id);
+        if (!blockedSet.has(k)) return;
+        const now = Date.now();
+        const prev = Number(lastSeenMap[k]);
+        if (Number.isFinite(prev) && now - prev < SEEN_TOUCH_INTERVAL_MS) return;
+        lastSeenMap[k] = now;
+        scheduleSeenSave();
+    }
+
+    function formatLastSeen(type, id) {
+        const ts = Number(lastSeenMap[creatorKey(type, id)]);
+        if (!Number.isFinite(ts)) return 'Seen today';
+        const diffDays = Math.floor((Date.now() - ts) / 86400000);
+        if (diffDays <= 0) return 'Seen today';
+        if (diffDays === 1) return 'Seen 1d ago';
+        return `Seen ${diffDays}d ago`;
+    }
 
     function rebuildSets() {
         blockedSet = new Set(stateData.blocked.map((c) => creatorKey(c.type, c.id)));
         allowedSet = new Set(stateData.allowed.map((c) => creatorKey(c.type, c.id)));
     }
     rebuildSets();
+    syncSeenWithBlocked(stateData.blocked, true);
 
     function notifyStateListeners() {
         stateListeners.forEach((fn) => fn());
@@ -863,6 +1004,7 @@
             allowed: dedupeCreators(next.allowed),
         };
         rebuildSets();
+        syncSeenWithBlocked(stateData.blocked, true);
         GM_setValue(DATA_KEY, JSON.stringify(stateData));
         notifyStateListeners();
     }
@@ -872,20 +1014,50 @@
             ...settings,
             ...partial,
             enabled: partial.enabled !== undefined ? Boolean(partial.enabled) : settings.enabled,
+            autoPruneEnabled: partial.autoPruneEnabled !== undefined
+                ? Boolean(partial.autoPruneEnabled)
+                : settings.autoPruneEnabled,
+            autoPruneDays: partial.autoPruneDays !== undefined
+                ? clampPruneDays(partial.autoPruneDays)
+                : settings.autoPruneDays,
         };
         GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
         notifyStateListeners();
+    }
+
+    function pruneStaleBlockedCreators(notify = true) {
+        if (!settings.autoPruneEnabled || stateData.blocked.length === 0) return 0;
+        syncSeenWithBlocked(stateData.blocked, true);
+
+        const cutoff = Date.now() - settings.autoPruneDays * 86400000;
+        const kept = stateData.blocked.filter((c) => {
+            const ts = Number(lastSeenMap[creatorKey(c.type, c.id)]);
+            return !Number.isFinite(ts) || ts >= cutoff;
+        });
+
+        const removed = stateData.blocked.length - kept.length;
+        if (removed > 0) {
+            saveData({ blocked: kept, allowed: stateData.allowed });
+            if (notify) {
+                showToast(`Auto-removed ${removed} blocked creator(s) unseen for ${settings.autoPruneDays}+ day(s)`, 'undo');
+            }
+        }
+        return removed;
     }
 
     if (typeof GM_addValueChangeListener === 'function') {
         GM_addValueChangeListener(DATA_KEY, () => {
             stateData = loadData();
             rebuildSets();
+            syncSeenWithBlocked(stateData.blocked, false);
             notifyStateListeners();
         });
         GM_addValueChangeListener(SETTINGS_KEY, () => {
             settings = loadSettings();
             notifyStateListeners();
+        });
+        GM_addValueChangeListener(SEEN_KEY, () => {
+            lastSeenMap = loadSeenMap();
         });
     }
 
@@ -1258,6 +1430,17 @@
                 <input type="text" class="rcb-input rcb-add-input" style="flex:1;" placeholder="Paste Group/Profile URL or numeric ID...">
                 <button type="button" class="rcb-btn rcb-btn-primary rcb-add-submit">+ Add</button>
             </div>
+            <div class="rcb-prune-bar">
+                <div class="rcb-prune-toggle" role="switch" aria-checked="false" title="Automatically unblock creators that haven't appeared on the catalog in the set number of days">
+                    <span class="rcb-switch rcb-prune-switch"></span>
+                    <span>Auto-remove unseen blocked creators</span>
+                </div>
+                <div class="rcb-prune-days-wrap">
+                    <span>after</span>
+                    <input type="number" class="rcb-input rcb-prune-days" min="1" max="365" step="1">
+                    <span>days</span>
+                </div>
+            </div>
             <div class="rcb-fetch-slot"></div>
             <div class="rcb-list-scroll"></div>
         `;
@@ -1273,6 +1456,60 @@
         const addInput = modal.querySelector('.rcb-add-input');
         const addSubmitBtn = modal.querySelector('.rcb-add-submit');
         const listScroll = modal.querySelector('.rcb-list-scroll');
+        const pruneBar = modal.querySelector('.rcb-prune-bar');
+        const pruneToggle = modal.querySelector('.rcb-prune-toggle');
+        const pruneSwitch = modal.querySelector('.rcb-prune-switch');
+        const pruneDaysWrap = modal.querySelector('.rcb-prune-days-wrap');
+        const pruneDaysInput = modal.querySelector('.rcb-prune-days');
+
+        const syncPruneControls = () => {
+            pruneBar.style.display = activeTab === 'blocked' ? '' : 'none';
+            pruneToggle.setAttribute('aria-checked', String(settings.autoPruneEnabled));
+            pruneSwitch.classList.toggle('rcb-on', settings.autoPruneEnabled);
+            pruneDaysWrap.classList.toggle('rcb-disabled', !settings.autoPruneEnabled);
+            pruneDaysInput.disabled = !settings.autoPruneEnabled;
+            if (document.activeElement !== pruneDaysInput) {
+                pruneDaysInput.value = String(settings.autoPruneDays);
+            }
+        };
+
+        pruneToggle.addEventListener('click', () => {
+            const next = !settings.autoPruneEnabled;
+            saveSettings({ autoPruneEnabled: next });
+            if (next) {
+                const removed = pruneStaleBlockedCreators(false);
+                showToast(
+                    removed > 0
+                        ? `Auto-remove enabled — removed ${removed} unseen creator(s)`
+                        : `Auto-remove enabled (${settings.autoPruneDays} days)`,
+                    'info',
+                );
+            } else {
+                showToast('Auto-remove unseen creators disabled', 'info');
+            }
+        });
+
+        const commitPruneDays = () => {
+            const nextDays = clampPruneDays(pruneDaysInput.value);
+            pruneDaysInput.value = String(nextDays);
+            if (nextDays === settings.autoPruneDays) return;
+            saveSettings({ autoPruneDays: nextDays });
+            const removed = pruneStaleBlockedCreators(false);
+            showToast(
+                removed > 0
+                    ? `Updated to ${nextDays}d — removed ${removed} unseen creator(s)`
+                    : `Auto-remove threshold set to ${nextDays} day(s)`,
+                'info',
+            );
+        };
+        pruneDaysInput.addEventListener('change', commitPruneDays);
+        pruneDaysInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commitPruneDays();
+                pruneDaysInput.blur();
+            }
+        });
 
         // --- Row Status Helper & Virtualized Row Builder ---
         const getRowStatusInfo = (c, name) => {
@@ -1326,6 +1563,7 @@
                     <a class="rcb-creator-name" href="${profileUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayName)}</a>
                     <div class="rcb-creator-meta">
                         <span class="rcb-creator-id">ID: ${c.id}</span>
+                        ${activeTab === 'blocked' ? `<span class="rcb-creator-seen">• ${escapeHtml(formatLastSeen(c.type, c.id))}</span>` : ''}
                         <span class="rcb-row-status-slot">${status.html}</span>
                     </div>
                 </div>
@@ -1463,6 +1701,7 @@
             addSubmitBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked');
             addSubmitBtn.classList.toggle('rcb-btn-allow', activeTab === 'allowed');
             recacheBtn.disabled = source.length === 0;
+            syncPruneControls();
 
             const q = searchQuery.trim().toLowerCase();
             currentFiltered = (typeFilter === 'all' && !q)
@@ -2205,6 +2444,9 @@
         }
         card.dataset.rcbParsed = '1';
         if (info.name) rememberCreatorName(info.type, info.id, info.name);
+        if (isCreatorExplicitlyBlocked(info.type, info.id)) {
+            markCreatorSeen(info.type, info.id);
+        }
 
         const hide = shouldHideCreator(info.type, info.id);
         target.classList.toggle('rcb-hidden-tile', hide);
@@ -2275,6 +2517,7 @@
             const name = nameEl?.textContent?.trim() || '';
             const id = Number(groupMatch[1]);
             if (name) rememberCreatorName('Group', id, name);
+            if (isCreatorExplicitlyBlocked('Group', id)) markCreatorSeen('Group', id);
             return { type: 'Group', id, name };
         }
 
@@ -2287,6 +2530,7 @@
             const name = nameEl?.textContent?.trim()?.replace(/^@/, '') || '';
             const id = Number(userMatch[1]);
             if (name) rememberCreatorName('User', id, name);
+            if (isCreatorExplicitlyBlocked('User', id)) markCreatorSeen('User', id);
             return { type: 'User', id, name };
         }
 
@@ -2813,5 +3057,6 @@
         GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
     }
 
+    pruneStaleBlockedCreators(true);
     scheduleWork({ full: true, header: true, layout: true, menus: true });
 })();
