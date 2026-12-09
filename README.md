@@ -111,10 +111,10 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
 
 * **Premade Block List** — [`roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-blocked-creators.json)
   * A ready-to-use block list for **Roblox Catalog Creator Blocker** if you want a head start filtering out unwanted creators.
-  * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed...**.
+  * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed**.
 * **My Owned Item Lists** — [`roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-item-lists.json)
   * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
-  * Import via **My Lists → Data → Import JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists...**.
+  * Import via **My Lists → Data → Import JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
 
 > **How to download:** Click a file above, then click the **Download raw file** button in the top-right corner of the file viewer before importing it into the script.
 
