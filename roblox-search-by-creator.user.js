@@ -124,13 +124,16 @@
         return `https://www.roblox.com/catalog?${params.toString()}`;
     }
 
-    async function resolveSearchUrl(itemType, itemId, domFallback) {
+    async function resolveSearchInfo(itemType, itemId, domFallback) {
         const details = await fetchItemDetails(itemType, itemId);
         const creatorName = details?.creatorName || domFallback?.creatorName;
         const creatorType = details?.creatorType || domFallback?.creatorType;
         if (!creatorName || !creatorType) return null;
 
-        return buildMarketplaceUrl({ creatorName, creatorType });
+        return {
+            creatorName,
+            url: buildMarketplaceUrl({ creatorName, creatorType }),
+        };
     }
 
     // =========================================================================
@@ -251,9 +254,12 @@
         needsLayoutCheck = false;
         syncHeaderLayoutMode(header, btn);
 
-        resolveSearchUrl(info.itemType, info.itemId, domFallback).then((url) => {
+        resolveSearchInfo(info.itemType, info.itemId, domFallback).then((resolved) => {
             if (!btn.isConnected || btn.dataset.rsbcKey !== itemKey) return;
-            if (url) btn.href = url;
+            if (resolved?.url) btn.href = resolved.url;
+            if (resolved?.creatorName) {
+                btn.title = `Search Accessories by ${resolved.creatorName} (Recently Created)`;
+            }
         });
     }
 
