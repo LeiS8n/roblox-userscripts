@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.7.2
-// @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
+// @version      2.8
+// @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js
@@ -84,6 +84,7 @@
         upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
         download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
         refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+        starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.34 8.34 2 9.27l5 4.87L5.82 21 12 17.77 18.18 21l-.59-3.43"/><path d="M18.42 12.76 22 9.27l-6.91-1L12 2l-1.44 2.91"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
     };
 
     // =========================================================================
@@ -1289,6 +1290,128 @@
             to { opacity: 1; transform: translate(-50%, 0); }
         }
 
+        /* Unfavorite Select Mode (Avatar Page + My Lists Modal) */
+        body.rail-unfav-mode .rail-tile-btn,
+        body.rail-unfav-mode .rail-card-actions {
+            display: none !important;
+        }
+        body.rail-unfav-mode #avatar-web-app .item-card-container {
+            cursor: pointer !important;
+        }
+        .rail-unfav-selected-thumb {
+            position: relative !important;
+        }
+        .rail-unfav-selected-thumb::before {
+            content: '' !important;
+            position: absolute !important;
+            inset: 0 !important;
+            z-index: 27 !important;
+            border: 3px solid var(--rail-danger) !important;
+            border-radius: 8px !important;
+            background: rgba(229, 72, 77, 0.18) !important;
+            pointer-events: none !important;
+            box-sizing: border-box !important;
+        }
+        .rail-card.rail-unfav-selected {
+            border-color: var(--rail-danger) !important;
+            box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.45) !important;
+        }
+        .rail-card.rail-unfav-selected .rail-card-thumb::after {
+            content: '' !important;
+            position: absolute !important;
+            inset: 0 !important;
+            background: rgba(229, 72, 77, 0.16) !important;
+            pointer-events: none !important;
+        }
+        .rail-unfav-badge {
+            position: absolute !important;
+            top: 6px !important;
+            right: 6px !important;
+            z-index: 28 !important;
+            width: 24px !important;
+            height: 24px !important;
+            border-radius: 50% !important;
+            background: var(--rail-danger) !important;
+            color: #ffffff !important;
+            border: 2px solid rgba(255, 255, 255, 0.9) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            pointer-events: none !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+            box-sizing: border-box !important;
+        }
+        .rail-unfav-badge svg {
+            width: 13px !important;
+            height: 13px !important;
+            display: block !important;
+        }
+        .rail-unfav-flash {
+            position: absolute !important;
+            bottom: 6px !important;
+            right: 6px !important;
+            z-index: 29 !important;
+            padding: 3px 7px !important;
+            border-radius: 999px !important;
+            background: rgba(2, 183, 87, 0.95) !important;
+            color: #ffffff !important;
+            font-size: 10.5px !important;
+            font-weight: 800 !important;
+            line-height: 1.2 !important;
+            pointer-events: none !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+            white-space: nowrap !important;
+        }
+        .rail-unfav-flash.rail-flash-muted {
+            background: rgba(75, 85, 99, 0.95) !important;
+        }
+        .rail-unfav-flash.rail-flash-error {
+            background: rgba(229, 72, 77, 0.95) !important;
+        }
+
+        /* Floating Unfavorite Mode Action Bar */
+        .rail-unfav-bar {
+            position: fixed !important;
+            bottom: 14px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 100030 !important;
+            max-width: calc(100vw - 20px) !important;
+            padding: 9px 12px !important;
+            border-radius: 12px !important;
+            background: var(--rail-bg) !important;
+            color: var(--rail-text) !important;
+            border: 1.5px solid var(--rail-danger) !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 8px !important;
+            font-family: inherit !important;
+            box-sizing: border-box !important;
+        }
+        .rail-unfav-bar-info {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            margin-right: 4px !important;
+            white-space: nowrap !important;
+        }
+        .rail-unfav-bar-info svg {
+            width: 16px !important;
+            height: 16px !important;
+            color: var(--rail-danger) !important;
+            flex-shrink: 0 !important;
+        }
+        .rail-unfav-bar-actions {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+
         @media (max-width: 720px) {
             .rail-modal {
                 height: 92vh !important;
@@ -2102,6 +2225,346 @@
     }
 
     // =========================================================================
+    // 6B. UNFAVORITE MODE (SHARED ACROSS /my/avatar & MY LISTS MODAL)
+    // =========================================================================
+    let unfavoriteMode = false;
+    let unfavRunning = false;
+    let unfavCancelRequested = false;
+    let unfavProgress = { done: 0, total: 0 };
+    let unfavBarEl = null;
+    let cachedLoggedInUserId = null;
+
+    const unfavSelectedMap = new Map(); // "Asset_123" | "Bundle_123" -> { id, type, name }
+    const unfavUiListeners = new Set();
+
+    async function getLoggedInUserId() {
+        if (cachedLoggedInUserId) return cachedLoggedInUserId;
+
+        const metaId = Number(document.querySelector('meta[name="user-data"]')?.getAttribute('data-userid'));
+        if (Number.isFinite(metaId) && metaId > 0) {
+            cachedLoggedInUserId = metaId;
+            return cachedLoggedInUserId;
+        }
+
+        const winId = Number(window.Roblox?.CurrentUser?.userId);
+        if (Number.isFinite(winId) && winId > 0) {
+            cachedLoggedInUserId = winId;
+            return cachedLoggedInUserId;
+        }
+
+        const res = await rbxFetch('https://users.roblox.com/v1/users/authenticated');
+        if (res.ok) {
+            const data = await res.json().catch(() => null);
+            const apiId = Number(data?.id);
+            if (Number.isFinite(apiId) && apiId > 0) {
+                cachedLoggedInUserId = apiId;
+                return cachedLoggedInUserId;
+            }
+        }
+        return null;
+    }
+
+    function extractUnfavTargetFromAvatarCard(card) {
+        const bundleLink = card.querySelector('a[href*="/bundles/"]');
+        if (bundleLink) {
+            const m = (bundleLink.getAttribute('href') || '').match(/\/bundles\/(\d+)/i);
+            if (m) {
+                const name = card.querySelector('.item-card-name')?.textContent?.trim() || `Bundle #${m[1]}`;
+                return { id: Number(m[1]), type: 'Bundle', name };
+            }
+        }
+
+        const thumb = card.querySelector('.item-card-thumb, [data-thumbnail-target-id]');
+        if (thumb && (thumb.getAttribute('data-thumbnail-type') || '').toLowerCase() === 'bundle') {
+            const bid = Number(thumb.getAttribute('data-thumbnail-target-id'));
+            if (Number.isFinite(bid) && bid > 0) {
+                const name = card.querySelector('.item-card-name')?.textContent?.trim() || `Bundle #${bid}`;
+                return { id: bid, type: 'Bundle', name };
+            }
+        }
+
+        const info = extractAvatarCardInfo(card);
+        if (!info) return null;
+        if (info.type === 'UserOutfit') return { id: info.id, type: 'UserOutfit', name: '' };
+
+        const name = card.querySelector('.item-card-name')?.textContent?.trim() || `Asset #${info.id}`;
+        return { id: info.id, type: 'Asset', name };
+    }
+
+    function syncAvatarCardUnfavState(card) {
+        if (!card || !card.isConnected) return;
+        const host = card.querySelector('.item-card-thumb-container') || card;
+        const target = extractUnfavTargetFromAvatarCard(card);
+        const key = target && target.type !== 'UserOutfit' ? `${target.type}_${target.id}` : '';
+
+        if (key) {
+            host.dataset.railUnfavKey = key;
+        } else {
+            delete host.dataset.railUnfavKey;
+        }
+
+        const selected = Boolean(unfavoriteMode && key && unfavSelectedMap.has(key));
+        host.classList.toggle('rail-unfav-selected-thumb', selected);
+
+        let badge = host.querySelector(':scope > .rail-unfav-badge');
+        if (selected) {
+            if (!badge) {
+                if (getComputedStyle(host).position === 'static') {
+                    host.style.position = 'relative';
+                }
+                badge = document.createElement('span');
+                badge.className = 'rail-unfav-badge';
+                badge.title = 'Selected to unfavorite';
+                badge.innerHTML = ICONS.check;
+                host.appendChild(badge);
+            }
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+
+    function syncAvatarPageUnfavHighlights() {
+        const selector = SELECTORS.avatarPageCards.join(', ');
+        document.querySelectorAll(selector).forEach(syncAvatarCardUnfavState);
+    }
+
+    function flashTileUnfavStatus(key, text, variant = 'success') {
+        const hosts = new Set();
+        document.querySelectorAll(`[data-rail-unfav-key="${CSS.escape(key)}"]`).forEach((el) => hosts.add(el));
+        document.querySelectorAll(`.rail-card[data-rail-card-key="${CSS.escape(key)}"] .rail-card-thumb`).forEach((el) => hosts.add(el));
+
+        hosts.forEach((host) => {
+            host.querySelectorAll(':scope > .rail-unfav-flash').forEach((el) => el.remove());
+            if (getComputedStyle(host).position === 'static') {
+                host.style.position = 'relative';
+            }
+            const pill = document.createElement('span');
+            pill.className = `rail-unfav-flash ${variant === 'muted' ? 'rail-flash-muted' : variant === 'error' ? 'rail-flash-error' : ''}`;
+            pill.textContent = text;
+            host.appendChild(pill);
+            setTimeout(() => pill.remove(), 2400);
+        });
+    }
+
+    function renderUnfavBar() {
+        if (!unfavoriteMode || !isAvatarPage()) {
+            if (unfavBarEl) {
+                unfavBarEl.remove();
+                unfavBarEl = null;
+            }
+            return;
+        }
+
+        if (!unfavBarEl) {
+            unfavBarEl = document.createElement('div');
+            unfavBarEl.className = 'rail-unfav-bar';
+            document.body.appendChild(unfavBarEl);
+        }
+
+        const count = unfavSelectedMap.size;
+        const infoText = unfavRunning
+            ? `Unfavoriting ${unfavProgress.done} / ${unfavProgress.total}...`
+            : `${count} selected`;
+
+        unfavBarEl.innerHTML = `
+            <span class="rail-unfav-bar-info">${ICONS.starOff}<span>${escapeHtml(infoText)}</span></span>
+            <span class="rail-unfav-bar-actions">
+                ${unfavRunning
+                    ? '<button type="button" class="rail-btn rail-btn-danger rail-unfav-cancel">Cancel</button>'
+                    : `<button type="button" class="rail-btn rail-btn-danger rail-unfav-run" ${count === 0 ? 'disabled' : ''}>Unfavorite${count > 0 ? ` (${count})` : ''}</button>`}
+                <button type="button" class="rail-btn rail-unfav-clear" ${unfavRunning || count === 0 ? 'disabled' : ''}>Clear</button>
+                <button type="button" class="rail-btn rail-unfav-exit" ${unfavRunning ? 'disabled' : ''}>Exit</button>
+            </span>
+        `;
+
+        unfavBarEl.querySelector('.rail-unfav-run')?.addEventListener('click', runUnfavoriteQueue);
+        unfavBarEl.querySelector('.rail-unfav-cancel')?.addEventListener('click', () => {
+            unfavCancelRequested = true;
+            showToast('Stopping after current item...', 'info');
+        });
+        unfavBarEl.querySelector('.rail-unfav-clear')?.addEventListener('click', () => {
+            if (unfavRunning) return;
+            unfavSelectedMap.clear();
+            syncAllUnfavViews();
+        });
+        unfavBarEl.querySelector('.rail-unfav-exit')?.addEventListener('click', () => {
+            setUnfavoriteMode(false);
+        });
+    }
+
+    function syncAllUnfavViews() {
+        document.body.classList.toggle('rail-unfav-mode', Boolean(unfavoriteMode && isAvatarPage()));
+        syncAvatarPageUnfavHighlights();
+        renderUnfavBar();
+        unfavUiListeners.forEach((fn) => fn());
+    }
+
+    function toggleUnfavSelection(target) {
+        if (!target || target.type === 'UserOutfit' || unfavRunning) return;
+        const key = `${target.type}_${target.id}`;
+        if (unfavSelectedMap.has(key)) {
+            unfavSelectedMap.delete(key);
+        } else {
+            unfavSelectedMap.set(key, target);
+        }
+        syncAllUnfavViews();
+    }
+
+    function setUnfavoriteMode(enabled, { silent = false } = {}) {
+        const next = Boolean(enabled && isAvatarPage());
+        if (!next && unfavRunning) {
+            unfavCancelRequested = true;
+        }
+        unfavoriteMode = next;
+        if (!next) {
+            unfavSelectedMap.clear();
+            unfavRunning = false;
+            unfavCancelRequested = false;
+        } else {
+            closePopover();
+        }
+        syncAllUnfavViews();
+        if (!silent) {
+            showToast(
+                next ? 'Unfavorite Mode ON — tap items to select' : 'Exited Unfavorite Mode',
+                'info',
+            );
+        }
+    }
+
+    async function unfavoriteSingleItem(userId, item) {
+        const segment = item.type === 'Bundle' ? 'bundles' : 'assets';
+        const url = `https://catalog.roblox.com/v1/favorites/users/${userId}/${segment}/${item.id}/favorite`;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                const res = await rbxFetch(url, { method: 'DELETE' });
+                if (res.ok) return { status: 'unfavorited' };
+
+                if (res.status === 429 && attempt < 2) {
+                    const waitMs = attempt === 0 ? 2500 : 5000;
+                    await new Promise((r) => setTimeout(r, waitMs));
+                    if (unfavCancelRequested) return { status: 'canceled' };
+                    continue;
+                }
+
+                const errBody = await res.json().catch(() => null);
+                const firstErr = Array.isArray(errBody?.errors) ? errBody.errors[0] : null;
+                const errCode = Number(firstErr?.code);
+                const errMsg = String(firstErr?.message || '');
+
+                if (
+                    res.status === 409 ||
+                    (res.status === 400 && (errCode === 6 || /not\s*favorit|does not exist|doesn't exist/i.test(errMsg)))
+                ) {
+                    return { status: 'not_favorited' };
+                }
+
+                return { status: 'error', httpStatus: res.status, message: errMsg };
+            } catch (err) {
+                if (attempt < 2) {
+                    await new Promise((r) => setTimeout(r, 1200));
+                    if (unfavCancelRequested) return { status: 'canceled' };
+                    continue;
+                }
+                return { status: 'error', message: err?.message || 'Network error' };
+            }
+        }
+        return { status: 'error', message: 'Rate limited' };
+    }
+
+    async function runUnfavoriteQueue() {
+        if (unfavRunning || unfavSelectedMap.size === 0) return;
+
+        const userId = await getLoggedInUserId();
+        if (!userId) {
+            showToast('Could not detect your Roblox user ID — are you logged in?', 'error');
+            return;
+        }
+
+        const queue = Array.from(unfavSelectedMap.entries());
+        unfavRunning = true;
+        unfavCancelRequested = false;
+        unfavProgress = { done: 0, total: queue.length };
+        syncAllUnfavViews();
+
+        let unfavoritedCount = 0;
+        let notFavCount = 0;
+        let failedCount = 0;
+
+        for (let i = 0; i < queue.length; i++) {
+            if (unfavCancelRequested) break;
+
+            const [key, item] = queue[i];
+            const result = await unfavoriteSingleItem(userId, item);
+            if (result.status === 'canceled') break;
+
+            unfavProgress.done = i + 1;
+
+            if (result.status === 'unfavorited') {
+                unfavoritedCount++;
+                unfavSelectedMap.delete(key);
+                flashTileUnfavStatus(key, 'Unfavorited', 'success');
+            } else if (result.status === 'not_favorited') {
+                notFavCount++;
+                unfavSelectedMap.delete(key);
+                flashTileUnfavStatus(key, "Not fav'd", 'muted');
+            } else {
+                failedCount++;
+                flashTileUnfavStatus(key, 'Failed', 'error');
+            }
+
+            syncAllUnfavViews();
+
+            if (i < queue.length - 1 && !unfavCancelRequested) {
+                await new Promise((r) => setTimeout(r, 550));
+            }
+        }
+
+        const wasCanceled = unfavCancelRequested;
+        unfavRunning = false;
+        unfavCancelRequested = false;
+        syncAllUnfavViews();
+
+        const summary = [];
+        if (unfavoritedCount > 0) summary.push(`Unfavorited ${unfavoritedCount}`);
+        if (notFavCount > 0) summary.push(`${notFavCount} weren't favorited`);
+        if (failedCount > 0) summary.push(`${failedCount} failed (still selected)`);
+        if (wasCanceled) summary.push('Canceled');
+
+        showToast(
+            summary.length ? summary.join(' • ') : 'No items processed',
+            failedCount > 0 ? 'error' : 'success',
+        );
+    }
+
+    // Capture-phase click interceptor for /my/avatar tiles while Unfavorite Mode is active
+    document.addEventListener('click', (e) => {
+        if (!unfavoriteMode || !isAvatarPage()) return;
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.target.closest?.('.rail-unfav-bar, .rail-backdrop, .rail-popover, .rail-avatar-lists-btn')) return;
+
+        const selector = SELECTORS.avatarPageCards.join(', ');
+        const card = e.target.closest?.(selector);
+        if (!card) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        if (unfavRunning) return;
+
+        const target = extractUnfavTargetFromAvatarCard(card);
+        if (!target) return;
+        if (target.type === 'UserOutfit') {
+            showToast('Outfits cannot be unfavorited', 'info');
+            return;
+        }
+
+        toggleUnfavSelection(target);
+    }, true);
+
+    // =========================================================================
     // 7. POPOVERS (ADD-TO-LIST, CACHE SETTINGS & DATA DROPDOWN)
     // =========================================================================
     let activePopover = null;
@@ -2652,6 +3115,7 @@
                 <input type="search" class="rail-input rail-search-input" style="max-width:210px;" placeholder="Filter items or ID...">
                 <button type="button" class="rail-btn rail-toggle-org">${ICONS.edit} Organize</button>
                 <button type="button" class="rail-btn rail-toggle-unlisted ${settings.highlightUnlisted ? 'rail-btn-warn-active' : ''}" title="Highlight tiles on /my/avatar that aren't in any list">${ICONS.highlight} Unlisted</button>
+                ${isAvatarPage() ? `<button type="button" class="rail-btn rail-toggle-unfav ${unfavoriteMode ? 'rail-btn-danger' : ''}" title="Select tiles on /my/avatar or in My Lists to batch unfavorite">${ICONS.starOff} Unfavorite</button>` : ''}
                 <button type="button" class="rail-btn rail-btn-cache" title="Configure thumbnail recache days & refresh">${ICONS.clock} <span class="rail-cache-label">${escapeHtml(formatCacheLabel())}</span></button>
                 <button type="button" class="rail-btn rail-btn-data" title="Import, Export, or Clear All Lists">${ICONS.database} Data ${ICONS.chevronDown}</button>
                 <button type="button" class="rail-icon-btn rail-modal-close" title="Close">${ICONS.close}</button>
@@ -2797,6 +3261,7 @@
         const importBannerSlot = modal.querySelector('.rail-import-banner-slot');
         const orgToggleBtn = modal.querySelector('.rail-toggle-org');
         const unlistedToggleBtn = modal.querySelector('.rail-toggle-unlisted');
+        const unfavToggleBtn = modal.querySelector('.rail-toggle-unfav');
         const cacheBtn = modal.querySelector('.rail-btn-cache');
         const cacheLabelEl = modal.querySelector('.rail-cache-label');
         const dataBtn = modal.querySelector('.rail-btn-data');
@@ -2863,14 +3328,31 @@
         };
 
         // --- Virtual Grid Renderer (keyed card reuse — zero scroll flicker) ---
-        const mountedCards = new Map(); // index -> { el, key, thumb, name, isWorn, x, y, w, h }
+        const mountedCards = new Map(); // index -> { el, key, thumb, name, isWorn, isUnfavSelected, x, y, w, h }
 
         const syncCardElement = (entry, it) => {
             const key = `${it.type}_${it.id}`;
             const meta = metaCache[key] || {};
             const isWorn = it.type === 'Asset' && wornAssetIds.has(it.id);
+            const isUnfavSelected = Boolean(unfavoriteMode && it.type === 'Asset' && unfavSelectedMap.has(key));
             const displayName = meta.name || `${it.type === 'UserOutfit' ? 'Outfit' : 'Asset'} #${it.id}`;
             const thumbUrl = meta.thumb || '';
+
+            if (entry.isUnfavSelected !== isUnfavSelected) {
+                entry.isUnfavSelected = isUnfavSelected;
+                entry.el.classList.toggle('rail-unfav-selected', isUnfavSelected);
+                const thumbBox = entry.el.querySelector('.rail-card-thumb');
+                const existingUnfavBadge = thumbBox?.querySelector('.rail-unfav-badge');
+                if (isUnfavSelected && !existingUnfavBadge && thumbBox) {
+                    const badge = document.createElement('span');
+                    badge.className = 'rail-unfav-badge';
+                    badge.title = 'Selected to unfavorite';
+                    badge.innerHTML = ICONS.check;
+                    thumbBox.appendChild(badge);
+                } else if (!isUnfavSelected && existingUnfavBadge) {
+                    existingUnfavBadge.remove();
+                }
+            }
 
             if (entry.isWorn !== isWorn) {
                 entry.isWorn = isWorn;
@@ -2960,13 +3442,15 @@
             const key = `${it.type}_${it.id}`;
             const meta = metaCache[key] || {};
             const isWorn = it.type === 'Asset' && wornAssetIds.has(it.id);
+            const isUnfavSelected = Boolean(unfavoriteMode && it.type === 'Asset' && unfavSelectedMap.has(key));
             const isAsset = it.type === 'Asset';
             const displayName = meta.name || `${it.type === 'UserOutfit' ? 'Outfit' : 'Asset'} #${it.id}`;
             const thumbUrl = meta.thumb || '';
             const catalogUrl = isAsset ? `https://www.roblox.com/catalog/${it.id}` : '';
 
             const card = document.createElement('div');
-            card.className = `rail-card ${isWorn ? 'rail-worn' : ''}`;
+            card.className = `rail-card ${isWorn ? 'rail-worn' : ''} ${isUnfavSelected ? 'rail-unfav-selected' : ''}`;
+            card.dataset.railCardKey = key;
             card.title = displayName;
 
             const innerHtml = `
@@ -2975,6 +3459,7 @@
                         ? `<img src="${escapeHtml(thumbUrl)}" alt="" decoding="async">`
                         : '<span class="rail-thumb-placeholder" style="font-size:11px;color:var(--rail-muted);">Loading...</span>'}
                     ${isWorn ? `<span class="rail-worn-badge" title="Currently Wearing">${ICONS.check}</span>` : ''}
+                    ${isUnfavSelected ? `<span class="rail-unfav-badge" title="Selected to unfavorite">${ICONS.check}</span>` : ''}
                     ${it.type === 'UserOutfit' ? '<span class="rail-type-tag">Outfit</span>' : ''}
                 </div>
                 <div class="rail-card-caption">${escapeHtml(displayName)}</div>
@@ -3026,6 +3511,16 @@
                 const latestMeta = metaCache[key] || {};
                 const latestName = latestMeta.name || `${it.type === 'UserOutfit' ? 'Outfit' : 'Asset'} #${it.id}`;
 
+                if (unfavoriteMode) {
+                    if (unfavRunning) return;
+                    if (it.type !== 'Asset') {
+                        showToast('Outfits cannot be unfavorited', 'info');
+                        return;
+                    }
+                    toggleUnfavSelection({ id: it.id, type: 'Asset', name: latestName });
+                    return;
+                }
+
                 card.classList.add('rail-busy');
                 try {
                     if (it.type === 'UserOutfit') {
@@ -3047,7 +3542,7 @@
                 }
             });
 
-            return { el: card, key, thumb: thumbUrl, name: displayName, isWorn, x: -1, y: -1, w: -1, h: -1 };
+            return { el: card, key, thumb: thumbUrl, name: displayName, isWorn, isUnfavSelected, x: -1, y: -1, w: -1, h: -1 };
         };
 
         const renderVisibleWindow = (forceDomUpdate = false) => {
@@ -3694,6 +4189,11 @@
             }
         };
 
+        const onUnfavUiChanged = () => {
+            unfavToggleBtn?.classList.toggle('rail-btn-danger', unfavoriteMode);
+            syncAllMountedCards();
+        };
+
         const closeModal = () => {
             if (avatarRedrawTimer) triggerAvatarRedrawNow();
             stopPointerDrag(true);
@@ -3706,6 +4206,7 @@
             document.removeEventListener('keydown', onEsc, true);
             dataChangeListeners.delete(onDataChanged);
             settingsChangeListeners.delete(onSettingsChanged);
+            unfavUiListeners.delete(onUnfavUiChanged);
             backdrop.remove();
             activeModal = null;
         };
@@ -3723,6 +4224,12 @@
             const next = !settings.highlightUnlisted;
             saveSettings({ highlightUnlisted: next });
             showToast(next ? 'Highlighting unlisted tiles on Avatar page' : 'Unlisted tile highlight off', 'info');
+        });
+
+        unfavToggleBtn?.addEventListener('click', () => {
+            const next = !unfavoriteMode;
+            setUnfavoriteMode(next);
+            if (next) closeModal();
         });
 
         cacheBtn.addEventListener('click', () => {
@@ -3865,6 +4372,7 @@
         document.addEventListener('keydown', onEsc, true);
         dataChangeListeners.add(onDataChanged);
         settingsChangeListeners.add(onSettingsChanged);
+        unfavUiListeners.add(onUnfavUiChanged);
 
         backdrop.cleanup = closeModal;
         document.body.appendChild(backdrop);
@@ -4037,6 +4545,7 @@
 
     function updateAvatarTileButton(card) {
         if (!isAvatarPage() || !card || !card.isConnected) return;
+        syncAvatarCardUnfavState(card);
         const info = extractAvatarCardInfo(card);
         const host = card.querySelector('.item-card-thumb-container') || card;
         let btn = host.querySelector(':scope > .rail-tile-btn');
@@ -4122,7 +4631,7 @@
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost',
+            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost, .rail-unfav-bar, .rail-unfav-badge, .rail-unfav-flash',
         ));
     }
 
@@ -4163,6 +4672,9 @@
     function onRouteChange() {
         pendingCards.clear();
         closePopover();
+        if (!isAvatarPage() && unfavoriteMode) {
+            setUnfavoriteMode(false, { silent: true });
+        }
         setupItemPageButton();
         setupAvatarPageControls();
     }
