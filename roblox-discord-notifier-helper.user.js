@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      2.0.1
+// @version      2.0.2
 // @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -83,9 +83,9 @@
             align-items: center !important;
             justify-content: center !important;
             padding: 0 !important;
-            margin: 4px 6px 0 0 !important;
-            width: 36px !important;
-            height: 36px !important;
+            margin: 12px 6px 0 6px !important;
+            width: 30px !important;
+            height: 30px !important;
             border-radius: 8px !important;
             flex-shrink: 0 !important;
             vertical-align: middle !important;
@@ -93,8 +93,8 @@
             transition: color 0.15s ease, opacity 0.15s ease !important;
         }
         #${BTN_ID} svg {
-            width: 22px !important;
-            height: 22px !important;
+            width: 20px !important;
+            height: 20px !important;
             display: block !important;
             pointer-events: none !important;
         }
@@ -109,7 +109,7 @@
             flex-wrap: wrap !important;
             align-items: center !important;
             column-gap: 6px !important;
-            row-gap: 4px !important;
+            row-gap: 6px !important;
         }
         .item-details-info-header.rdnh-mobile-row > .left {
             flex: 0 0 100% !important;
@@ -121,6 +121,8 @@
             margin-left: 0 !important;
             margin-top: 0 !important;
             margin-bottom: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
         }
         .item-details-info-header.rdnh-mobile-row > .right {
             margin-left: auto !important;
