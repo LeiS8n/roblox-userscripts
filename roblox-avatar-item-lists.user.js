@@ -570,7 +570,6 @@
 
         /* Main Lists Manager Modal */
         .rail-backdrop,
-        .rail-backdrop,
         .rail-sidebar-scroll,
         .rail-grid-scroll,
         .rail-popover-list {
@@ -2923,7 +2922,6 @@
         renderPopoverBody();
         document.body.appendChild(pop);
         positionPopover();
-        positionPopover(pop, anchorEl);
         bindPopoverDismiss(pop, anchorEl);
         activePopover = pop;
     }
@@ -4727,7 +4725,7 @@
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost, .rail-unfav-bar, .rail-unfav-badge, .rail-unfav-flash',
+            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost, .rail-unfav-bar, .rail-unfav-flash',
         ));
     }
 
