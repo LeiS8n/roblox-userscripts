@@ -39,6 +39,8 @@ All scripts work independently (no external extensions required), support locali
 
 * **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
 
+* **Batch Unfavorite Mode:** Toggle **Unfavorite** from the My Lists header on `/my/avatar` to turn both `/my/avatar` tiles and My Lists cards into select-only mode (persisting across pages) and sequentially unfavorite selected items from a floating bottom bar with live progress and per-tile status feedback.
+
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
 
 ### 2. Roblox Catalog Creator Blocker
