@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.1
+// @version      2.8.2
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1298,34 +1298,29 @@
         body.rail-unfav-mode #avatar-web-app .item-card-container {
             cursor: pointer !important;
         }
-        body.rail-unfav-mode .item-card-container.rail-unfav-selected {
+        body.rail-unfav-mode .item-card-container.rail-unfav-selected .item-card-thumb-container {
             position: relative !important;
-            border-radius: 8px !important;
-            background: rgba(229, 72, 77, 0.16) !important;
-            box-shadow: 0 0 0 2px var(--rail-danger) !important;
         }
-        body.rail-unfav-mode .item-card-container.rail-unfav-selected::after {
+        body.rail-unfav-mode .item-card-container.rail-unfav-selected .item-card-thumb-container::before {
             content: '' !important;
             position: absolute !important;
             inset: 0 !important;
             z-index: 27 !important;
+            border: 2.5px solid var(--rail-danger) !important;
             border-radius: 8px !important;
-            background: rgba(229, 72, 77, 0.22) !important;
-            box-shadow: inset 0 0 0 2.5px var(--rail-danger) !important;
+            background: rgba(229, 72, 77, 0.18) !important;
+            box-shadow: none !important;
             pointer-events: none !important;
             box-sizing: border-box !important;
         }
         .rail-card.rail-unfav-selected {
             border-color: var(--rail-danger) !important;
-            background: rgba(229, 72, 77, 0.2) !important;
-            box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.55) !important;
         }
-        .rail-card.rail-unfav-selected::after {
+        .rail-card.rail-unfav-selected .rail-card-thumb::after {
             content: '' !important;
             position: absolute !important;
             inset: 0 !important;
-            z-index: 2 !important;
-            background: rgba(229, 72, 77, 0.2) !important;
+            background: rgba(229, 72, 77, 0.18) !important;
             pointer-events: none !important;
         }
         .rail-unfav-flash {
