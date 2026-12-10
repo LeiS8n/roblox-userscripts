@@ -102,6 +102,8 @@ All scripts work independently (no external extensions required), support locali
 
 * **Roblox Catalog:** Shows green owned checkmarks on tiles and adds a **Hide Owned** toggle button in the Catalog header (desktop & mobile).
 
+* **Catalog In-Cart Indicators:** Displays a blue shopping cart badge in the bottom-left corner of Catalog item tiles currently in your cart (zero API calls, live-synced across tabs).
+
 * **Fandom Wiki:** Adds On-Sale (`🟢`), Off-Sale (`🔴`), and Limited (`🟡`) status emojis alongside Owned/Not Owned (`✅`/`❌`) indicators and direct catalog links on wiki category pages listing `Catalog:` items. Start at [**Category:Accessories first available by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year) and open any year/subcategory to see it in action.
 
 * **Discord Web:** Displays a green owned checkmark next to Roblox catalog/bundle links shared in Discord messages.
