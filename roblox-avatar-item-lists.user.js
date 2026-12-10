@@ -1298,33 +1298,35 @@
         body.rail-unfav-mode #avatar-web-app .item-card-container {
             cursor: pointer !important;
         }
-        solute !important;
-            inset: 0 !important;
+        body.rail-unfav-mode .item-card-container.rail-unfav-selected {
+            position: relative !important;
+            border-radius: 8px !important;
             background: rgba(229, 72, 77, 0.16) !important;
-            pointer-events: none !important;
+            box-shadow: 0 0 0 2px var(--rail-danger) !important;
         }
-        .rail-unfav-badge {
+        body.rail-unfav-mode .item-card-container.rail-unfav-selected::after {
+            content: '' !important;
             position: absolute !important;
-            top: 6px !important;
-            right: 6px !important;
-            z-index: 28 !important;
-            width: 24px !important;
-            height: 24px !important;
-            border-radius: 50% !important;
-            background: var(--rail-danger) !important;
-            color: #ffffff !important;
-            border: 2px solid rgba(255, 255, 255, 0.9) !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
+            inset: 0 !important;
+            z-index: 27 !important;
+            border-radius: 8px !important;
+            background: rgba(229, 72, 77, 0.22) !important;
+            box-shadow: inset 0 0 0 2.5px var(--rail-danger) !important;
             pointer-events: none !important;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
             box-sizing: border-box !important;
         }
-        .rail-unfav-badge svg {
-            width: 13px !important;
-            height: 13px !important;
-            display: block !important;
+        .rail-card.rail-unfav-selected {
+            border-color: var(--rail-danger) !important;
+            background: rgba(229, 72, 77, 0.2) !important;
+            box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.55) !important;
+        }
+        .rail-card.rail-unfav-selected::after {
+            content: '' !important;
+            position: absolute !important;
+            inset: 0 !important;
+            z-index: 2 !important;
+            background: rgba(229, 72, 77, 0.2) !important;
+            pointer-events: none !important;
         }
         .rail-unfav-flash {
             position: absolute !important;
@@ -1342,11 +1344,18 @@
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
             white-space: nowrap !important;
         }
-        .rail-unfav-flash.rail-flash-muted {
-            background: rgba(75, 85, 99, 0.95) !important;
+        .rail-unfav-flash.rail-flash-warn {
+            background: rgba(245, 158, 11, 0.96) !important;
+            color: #111317 !important;
         }
         .rail-unfav-flash.rail-flash-error {
             background: rgba(229, 72, 77, 0.95) !important;
+        }
+        .rail-unfav-bar.rail-unfav-rate-limited {
+            border-color: var(--rail-warn) !important;
+        }
+        .rail-unfav-bar.rail-unfav-rate-limited .rail-unfav-bar-info svg {
+            color: var(--rail-warn) !important;
         }
 
         /* Floating Unfavorite Mode Action Bar */
