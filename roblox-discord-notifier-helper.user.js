@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      2.0
+// @version      2.0.1
 // @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -83,22 +83,50 @@
             align-items: center !important;
             justify-content: center !important;
             padding: 0 !important;
-            margin: 0 6px 0 0 !important;
-            width: 32px !important;
-            height: 32px !important;
+            margin: 4px 6px 0 0 !important;
+            width: 36px !important;
+            height: 36px !important;
+            border-radius: 8px !important;
             flex-shrink: 0 !important;
             vertical-align: middle !important;
             cursor: pointer !important;
-            transition: color 0.15s ease, transform 0.12s ease !important;
+            transition: color 0.15s ease, opacity 0.15s ease !important;
         }
         #${BTN_ID} svg {
-            width: 18px !important;
-            height: 18px !important;
+            width: 22px !important;
+            height: 22px !important;
             display: block !important;
             pointer-events: none !important;
         }
         #${BTN_ID}.rdnh-copied {
             color: var(--rdnh-success) !important;
+        }
+
+        /* Mobile stacked header: keep .left full-width and flow action buttons side-by-side */
+        .item-details-info-header.rdnh-mobile-row {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            column-gap: 6px !important;
+            row-gap: 4px !important;
+        }
+        .item-details-info-header.rdnh-mobile-row > .left {
+            flex: 0 0 100% !important;
+            width: 100% !important;
+        }
+        .item-details-info-header.rdnh-mobile-row > :not(.left):not(.right) {
+            width: auto !important;
+            flex: 0 0 auto !important;
+            margin-left: 0 !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+        }
+        .item-details-info-header.rdnh-mobile-row > .right {
+            margin-left: auto !important;
+        }
+        .item-details-info-header.rdnh-mobile-row #${BTN_ID} {
+            margin: 0 !important;
         }
 
         .rdnh-popover {
@@ -532,19 +560,42 @@
         return btn;
     }
 
+    let needsLayoutCheck = true;
+
+    function syncHeaderLayoutMode(header, btn) {
+        if (!header || !btn || !btn.isConnected) return;
+        header.classList.remove('rdnh-mobile-row');
+
+        const leftEl = header.querySelector(':scope > .left');
+        if (!leftEl) return;
+
+        const leftRect = leftEl.getBoundingClientRect();
+        const btnRect = btn.getBoundingClientRect();
+        if (leftRect.height === 0 || btnRect.height === 0) return;
+
+        const isStackedBelowLeft = btnRect.top >= leftRect.bottom - 2;
+        header.classList.toggle('rdnh-mobile-row', isStackedBelowLeft);
+    }
+
     function syncHeaderButton() {
         const identity = getPageItemIdentity();
         let btn = document.getElementById(BTN_ID);
 
         if (!identity) {
             if (btn) btn.remove();
+            document.querySelectorAll('.item-details-info-header.rdnh-mobile-row')
+                .forEach((el) => el.classList.remove('rdnh-mobile-row'));
             return;
         }
 
         const header = document.querySelector('.item-details-info-header');
         if (!header) return;
 
-        if (!btn) btn = createHeaderButton();
+        let mountedNow = false;
+        if (!btn) {
+            btn = createHeaderButton();
+            mountedNow = true;
+        }
 
         if (!btn.classList.contains('rdnh-copied')) {
             const label = `Copy ID or Notify (${identity.type} ${identity.id})`;
@@ -557,9 +608,16 @@
         if (rightContainer) {
             if (btn.nextElementSibling !== rightContainer) {
                 rightContainer.insertAdjacentElement('beforebegin', btn);
+                mountedNow = true;
             }
         } else if (btn.parentElement !== header) {
             header.appendChild(btn);
+            mountedNow = true;
+        }
+
+        if (mountedNow || needsLayoutCheck) {
+            needsLayoutCheck = false;
+            syncHeaderLayoutMode(header, btn);
         }
     }
 
@@ -569,12 +627,14 @@
     let lastHref = window.location.href;
     let rafId = null;
 
-    function scheduleSync() {
+    function scheduleSync(recheckLayout = false) {
+        if (recheckLayout) needsLayoutCheck = true;
         if (rafId) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
             if (window.location.href !== lastHref) {
                 lastHref = window.location.href;
+                needsLayoutCheck = true;
                 closePopover();
                 resetButtonVisual(document.getElementById(BTN_ID));
             }
@@ -585,16 +645,17 @@
     const origPush = history.pushState;
     history.pushState = function (...args) {
         const res = origPush.apply(this, args);
-        scheduleSync();
+        scheduleSync(true);
         return res;
     };
     const origReplace = history.replaceState;
     history.replaceState = function (...args) {
         const res = origReplace.apply(this, args);
-        scheduleSync();
+        scheduleSync(true);
         return res;
     };
-    window.addEventListener('popstate', scheduleSync);
+    window.addEventListener('popstate', () => scheduleSync(true));
+    window.addEventListener('resize', () => scheduleSync(true), { passive: true });
 
     const observer = new MutationObserver((mutations) => {
         if (!getPageItemIdentity()) return;
