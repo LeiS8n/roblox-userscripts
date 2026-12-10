@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.2
+// @version      2.8.3
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1303,9 +1303,15 @@
         }
         body.rail-unfav-mode .item-card-container.rail-unfav-selected .item-card-thumb-container::before {
             content: '' !important;
+            display: block !important;
             position: absolute !important;
             inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             z-index: 27 !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+            transition: none !important;
             border: 2.5px solid var(--rail-danger) !important;
             border-radius: 8px !important;
             background: rgba(229, 72, 77, 0.18) !important;
