@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4
+// @version      1.4.1
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -24,12 +24,7 @@
         .custom-duplicate-creator {
             font-weight: 800 !important;
             color: var(--dup-text) !important;
-            display: inline-block !important;
-            max-width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            vertical-align: middle;
+            display: inline !important;
         }
 
         body.light-theme .custom-duplicate-creator {
