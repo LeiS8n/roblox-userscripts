@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Search by Creator
 // @namespace    roblox-search-by-creator
-// @version      1.1
+// @version      1.2
 // @description  Standalone replacement for RoSeal's Search by Creator magnifying glass button, opening directly to Accessories sorted by Recently Created.
 // @author       LeiSatan
 // @license      MIT
@@ -28,15 +28,13 @@
     const BTN_ID = 'rsbc-search-by-creator-btn';
 
     const SELECTORS = {
+        infoHeader: '.item-details-info-header',
         creatorContainer: '.item-details-creator-container',
-        verifiedBadge: '.verified-badge-icon-item-details',
-        groupWrapper: '.community-creator-entrypoint',
-        creatorLabel: '.text-label',
         creatorLink: 'a.text-name',
     };
 
     const SEARCH_ICON_SVG =
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<circle cx="11" cy="11" r="7"></circle>' +
         '<line x1="21" y1="21" x2="16.65" y2="16.65"></line>' +
         '</svg>';
@@ -49,30 +47,51 @@
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            width: 24px !important;
-            height: 24px !important;
-            margin-left: 5px !important;
-            margin-right: 4px !important;
-            border-radius: 6px !important;
-            color: inherit !important;
-            opacity: 0.78 !important;
+            padding: 0 !important;
+            margin: 12px 4px 0 6px !important;
+            width: 30px !important;
+            height: 30px !important;
+            border-radius: 8px !important;
+            flex-shrink: 0 !important;
             text-decoration: none !important;
             vertical-align: middle !important;
-            transition: opacity 0.15s ease, background-color 0.15s ease !important;
-        }
-        #${BTN_ID}:hover,
-        #${BTN_ID}:focus-visible {
-            opacity: 1 !important;
-            background-color: rgba(255, 255, 255, 0.12) !important;
-        }
-        body.light-theme #${BTN_ID}:hover,
-        body.light-theme #${BTN_ID}:focus-visible {
-            background-color: rgba(0, 0, 0, 0.08) !important;
+            cursor: pointer !important;
+            transition: color 0.15s ease, opacity 0.15s ease !important;
         }
         #${BTN_ID} svg {
-            width: 15px !important;
-            height: 15px !important;
+            width: 20px !important;
+            height: 20px !important;
             display: block !important;
+            pointer-events: none !important;
+        }
+
+        /* Mobile stacked header: keep .left full-width and flow action buttons side-by-side */
+        .item-details-info-header.rsbc-mobile-row {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            column-gap: 6px !important;
+            row-gap: 6px !important;
+        }
+        .item-details-info-header.rsbc-mobile-row > .left {
+            flex: 0 0 100% !important;
+            width: 100% !important;
+        }
+        .item-details-info-header.rsbc-mobile-row > :not(.left):not(.right) {
+            width: auto !important;
+            flex: 0 0 auto !important;
+            margin-left: 0 !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+        }
+        .item-details-info-header.rsbc-mobile-row > .right {
+            margin-left: auto !important;
+        }
+        .item-details-info-header.rsbc-mobile-row #${BTN_ID} {
+            margin: 0 !important;
         }
     `);
 
@@ -141,12 +160,46 @@
         };
     }
 
-    function findAnchor(container) {
-        return (
-            container.querySelector(SELECTORS.verifiedBadge) ||
-            container.querySelector(SELECTORS.groupWrapper) ||
-            container.querySelector(SELECTORS.creatorLabel)
-        );
+    let needsLayoutCheck = true;
+
+    function syncHeaderLayoutMode(header, btn) {
+        if (!header || !btn || !btn.isConnected) return;
+
+        const thumbEl = document.getElementById('item-thumbnail-container-frontend');
+        const infoEl = document.getElementById('item-info-container-frontend');
+        if (thumbEl && infoEl) {
+            const thumbRect = thumbEl.getBoundingClientRect();
+            const infoRect = infoEl.getBoundingClientRect();
+            if (thumbRect.height > 0 && infoRect.height > 0) {
+                header.classList.toggle('rsbc-mobile-row', infoRect.top >= thumbRect.bottom - 20);
+                return;
+            }
+        }
+
+        header.classList.remove('rsbc-mobile-row');
+        const leftEl = header.querySelector(':scope > .left');
+        if (!leftEl) return;
+        const leftRect = leftEl.getBoundingClientRect();
+        const btnRect = btn.getBoundingClientRect();
+        if (leftRect.height > 0 && btnRect.height > 0) {
+            header.classList.toggle('rsbc-mobile-row', btnRect.top >= leftRect.bottom - 2);
+        }
+    }
+
+    function placeInHeader(header, btn) {
+        const rightContainer = header.querySelector(':scope > .right');
+        const isPlacedBeforeRight =
+            btn.parentElement === header &&
+            (!rightContainer ||
+                Boolean(btn.compareDocumentPosition(rightContainer) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if (isPlacedBeforeRight) return false;
+
+        if (rightContainer) {
+            rightContainer.insertAdjacentElement('beforebegin', btn);
+        } else {
+            header.appendChild(btn);
+        }
+        return true;
     }
 
     function ensureButton() {
@@ -155,30 +208,32 @@
 
         if (!info) {
             if (existing) existing.remove();
+            document.querySelectorAll('.item-details-info-header.rsbc-mobile-row')
+                .forEach((el) => el.classList.remove('rsbc-mobile-row'));
             return;
         }
 
-        const container = document.querySelector(SELECTORS.creatorContainer);
-        if (!container) return;
-
-        const anchor = findAnchor(container);
-        if (!anchor) return;
+        const header = document.querySelector(SELECTORS.infoHeader);
+        if (!header) return;
 
         const itemKey = `${info.itemType}_${info.itemId}`;
-
-        // Already mounted for this item — keep positioned after the verified badge if it loads late
         if (existing && existing.dataset.rsbcKey === itemKey) {
-            if (anchor.nextElementSibling !== existing) {
-                anchor.insertAdjacentElement('afterend', existing);
+            const moved = placeInHeader(header, existing);
+            if (moved || needsLayoutCheck) {
+                needsLayoutCheck = false;
+                syncHeaderLayoutMode(header, existing);
             }
             return;
         }
 
         if (existing) existing.remove();
 
-        const domFallback = parseCreatorFromDom(container);
+        const container = header.querySelector(SELECTORS.creatorContainer);
+        const domFallback = container ? parseCreatorFromDom(container) : null;
+
         const btn = document.createElement('a');
         btn.id = BTN_ID;
+        btn.className = 'rbx-menu-item btn-generic-more-sm';
         btn.dataset.rsbcKey = itemKey;
         btn.target = '_blank';
         btn.rel = 'noopener noreferrer';
@@ -192,7 +247,9 @@
             btn.href = buildMarketplaceUrl(domFallback);
         }
 
-        anchor.insertAdjacentElement('afterend', btn);
+        placeInHeader(header, btn);
+        needsLayoutCheck = false;
+        syncHeaderLayoutMode(header, btn);
 
         resolveSearchUrl(info.itemType, info.itemId, domFallback).then((url) => {
             if (!btn.isConnected || btn.dataset.rsbcKey !== itemKey) return;
@@ -206,7 +263,8 @@
     let lastHref = window.location.href;
     let rafId = null;
 
-    function scheduleCheck() {
+    function scheduleCheck(recheckLayout = false) {
+        if (recheckLayout) needsLayoutCheck = true;
         if (rafId) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
@@ -217,7 +275,7 @@
     function checkHref() {
         if (window.location.href !== lastHref) {
             lastHref = window.location.href;
-            scheduleCheck();
+            scheduleCheck(true);
         }
     }
 
@@ -234,6 +292,7 @@
         return res;
     };
     window.addEventListener('popstate', checkHref);
+    window.addEventListener('resize', () => scheduleCheck(true), { passive: true });
 
     const observer = new MutationObserver((mutations) => {
         if (!getItemFromUrl()) return;
