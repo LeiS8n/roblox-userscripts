@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8
+// @version      2.8.1
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1298,27 +1298,7 @@
         body.rail-unfav-mode #avatar-web-app .item-card-container {
             cursor: pointer !important;
         }
-        .rail-unfav-selected-thumb {
-            position: relative !important;
-        }
-        .rail-unfav-selected-thumb::before {
-            content: '' !important;
-            position: absolute !important;
-            inset: 0 !important;
-            z-index: 27 !important;
-            border: 3px solid var(--rail-danger) !important;
-            border-radius: 8px !important;
-            background: rgba(229, 72, 77, 0.18) !important;
-            pointer-events: none !important;
-            box-sizing: border-box !important;
-        }
-        .rail-card.rail-unfav-selected {
-            border-color: var(--rail-danger) !important;
-            box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.45) !important;
-        }
-        .rail-card.rail-unfav-selected .rail-card-thumb::after {
-            content: '' !important;
-            position: absolute !important;
+        solute !important;
             inset: 0 !important;
             background: rgba(229, 72, 77, 0.16) !important;
             pointer-events: none !important;
@@ -2230,7 +2210,7 @@
     let unfavoriteMode = false;
     let unfavRunning = false;
     let unfavCancelRequested = false;
-    let unfavProgress = { done: 0, total: 0 };
+    let unfavProgress = { done: 0, total: 0, statusText: '', rateLimited: false };
     let unfavBarEl = null;
     let cachedLoggedInUserId = null;
 
@@ -2304,23 +2284,7 @@
         }
 
         const selected = Boolean(unfavoriteMode && key && unfavSelectedMap.has(key));
-        host.classList.toggle('rail-unfav-selected-thumb', selected);
-
-        let badge = host.querySelector(':scope > .rail-unfav-badge');
-        if (selected) {
-            if (!badge) {
-                if (getComputedStyle(host).position === 'static') {
-                    host.style.position = 'relative';
-                }
-                badge = document.createElement('span');
-                badge.className = 'rail-unfav-badge';
-                badge.title = 'Selected to unfavorite';
-                badge.innerHTML = ICONS.check;
-                host.appendChild(badge);
-            }
-        } else if (badge) {
-            badge.remove();
-        }
+        card.classList.toggle('rail-unfav-selected', selected);
     }
 
     function syncAvatarPageUnfavHighlights() {
@@ -2328,21 +2292,38 @@
         document.querySelectorAll(selector).forEach(syncAvatarCardUnfavState);
     }
 
-    function flashTileUnfavStatus(key, text, variant = 'success') {
+    function setTileUnfavPill(key, text, variant = 'success', autoHideMs = 2400) {
         const hosts = new Set();
         document.querySelectorAll(`[data-rail-unfav-key="${CSS.escape(key)}"]`).forEach((el) => hosts.add(el));
         document.querySelectorAll(`.rail-card[data-rail-card-key="${CSS.escape(key)}"] .rail-card-thumb`).forEach((el) => hosts.add(el));
 
         hosts.forEach((host) => {
-            host.querySelectorAll(':scope > .rail-unfav-flash').forEach((el) => el.remove());
-            if (getComputedStyle(host).position === 'static') {
-                host.style.position = 'relative';
+            if (host._railFlashTimer) {
+                clearTimeout(host._railFlashTimer);
+                host._railFlashTimer = null;
             }
-            const pill = document.createElement('span');
-            pill.className = `rail-unfav-flash ${variant === 'muted' ? 'rail-flash-muted' : variant === 'error' ? 'rail-flash-error' : ''}`;
+            let pill = host.querySelector(':scope > .rail-unfav-flash');
+            if (!text) {
+                if (pill) pill.remove();
+                return;
+            }
+            if (!pill) {
+                if (getComputedStyle(host).position === 'static') {
+                    host.style.position = 'relative';
+                }
+                pill = document.createElement('span');
+                host.appendChild(pill);
+            }
+            pill.className = `rail-unfav-flash ${
+                variant === 'warn' ? 'rail-flash-warn' : variant === 'error' ? 'rail-flash-error' : ''
+            }`;
             pill.textContent = text;
-            host.appendChild(pill);
-            setTimeout(() => pill.remove(), 2400);
+            if (autoHideMs > 0) {
+                host._railFlashTimer = setTimeout(() => {
+                    pill.remove();
+                    host._railFlashTimer = null;
+                }, autoHideMs);
+            }
         });
     }
 
@@ -2363,9 +2344,10 @@
 
         const count = unfavSelectedMap.size;
         const infoText = unfavRunning
-            ? `Unfavoriting ${unfavProgress.done} / ${unfavProgress.total}...`
+            ? (unfavProgress.statusText || `Unfavoriting ${unfavProgress.done} / ${unfavProgress.total}...`)
             : `${count} selected`;
 
+        unfavBarEl.classList.toggle('rail-unfav-rate-limited', Boolean(unfavRunning && unfavProgress.rateLimited));
         unfavBarEl.innerHTML = `
             <span class="rail-unfav-bar-info">${ICONS.starOff}<span>${escapeHtml(infoText)}</span></span>
             <span class="rail-unfav-bar-actions">
@@ -2380,7 +2362,7 @@
         unfavBarEl.querySelector('.rail-unfav-run')?.addEventListener('click', runUnfavoriteQueue);
         unfavBarEl.querySelector('.rail-unfav-cancel')?.addEventListener('click', () => {
             unfavCancelRequested = true;
-            showToast('Stopping after current item...', 'info');
+            showToast('Stopping...', 'info');
         });
         unfavBarEl.querySelector('.rail-unfav-clear')?.addEventListener('click', () => {
             if (unfavRunning) return;
@@ -2432,20 +2414,50 @@
         }
     }
 
-    async function unfavoriteSingleItem(userId, item) {
+    async function waitCancelable(totalMs, onSecondTick = null) {
+        const deadline = Date.now() + totalMs;
+        let lastSec = -1;
+        while (!unfavCancelRequested) {
+            const remainingMs = deadline - Date.now();
+            if (remainingMs <= 0) return true;
+            if (onSecondTick) {
+                const sec = Math.ceil(remainingMs / 1000);
+                if (sec !== lastSec) {
+                    lastSec = sec;
+                    onSecondTick(sec);
+                }
+            }
+            await new Promise((r) => setTimeout(r, Math.min(250, remainingMs)));
+        }
+        return false;
+    }
+
+    async function unfavoriteSingleItem(userId, item, onBackoff) {
         const segment = item.type === 'Bundle' ? 'bundles' : 'assets';
         const url = `https://catalog.roblox.com/v1/favorites/users/${userId}/${segment}/${item.id}/favorite`;
+        const BACKOFF_MS = [5000, 10000, 20000, 35000, 60000];
+        let hitRateLimit = false;
 
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
+            if (unfavCancelRequested) return { status: 'canceled', hitRateLimit };
             try {
                 const res = await rbxFetch(url, { method: 'DELETE' });
-                if (res.ok) return { status: 'unfavorited' };
+                if (res.ok) return { status: 'unfavorited', hitRateLimit };
 
-                if (res.status === 429 && attempt < 2) {
-                    const waitMs = attempt === 0 ? 2500 : 5000;
-                    await new Promise((r) => setTimeout(r, waitMs));
-                    if (unfavCancelRequested) return { status: 'canceled' };
-                    continue;
+                if (res.status === 429) {
+                    hitRateLimit = true;
+                    if (attempt < BACKOFF_MS.length) {
+                        const retryAfterHeader = Number(res.headers.get('retry-after'));
+                        const waitMs = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+                            ? Math.min(120000, Math.max(1000, retryAfterHeader * 1000))
+                            : BACKOFF_MS[attempt];
+                        const completed = await waitCancelable(waitMs, (secLeft) => {
+                            onBackoff?.(secLeft, attempt + 1, BACKOFF_MS.length);
+                        });
+                        if (!completed) return { status: 'canceled', hitRateLimit };
+                        continue;
+                    }
+                    return { status: 'rate_limited', httpStatus: 429, hitRateLimit };
                 }
 
                 const errBody = await res.json().catch(() => null);
@@ -2457,20 +2469,20 @@
                     res.status === 409 ||
                     (res.status === 400 && (errCode === 6 || /not\s*favorit|does not exist|doesn't exist/i.test(errMsg)))
                 ) {
-                    return { status: 'not_favorited' };
+                    return { status: 'not_favorited', hitRateLimit };
                 }
 
-                return { status: 'error', httpStatus: res.status, message: errMsg };
+                return { status: 'error', httpStatus: res.status, message: errMsg, hitRateLimit };
             } catch (err) {
                 if (attempt < 2) {
-                    await new Promise((r) => setTimeout(r, 1200));
-                    if (unfavCancelRequested) return { status: 'canceled' };
+                    const completed = await waitCancelable(1500);
+                    if (!completed) return { status: 'canceled', hitRateLimit };
                     continue;
                 }
-                return { status: 'error', message: err?.message || 'Network error' };
+                return { status: 'error', message: err?.message || 'Network error', hitRateLimit };
             }
         }
-        return { status: 'error', message: 'Rate limited' };
+        return { status: 'rate_limited', httpStatus: 429, hitRateLimit };
     }
 
     async function runUnfavoriteQueue() {
@@ -2485,57 +2497,81 @@
         const queue = Array.from(unfavSelectedMap.entries());
         unfavRunning = true;
         unfavCancelRequested = false;
-        unfavProgress = { done: 0, total: queue.length };
+        unfavProgress = { done: 0, total: queue.length, statusText: '', rateLimited: false };
         syncAllUnfavViews();
 
         let unfavoritedCount = 0;
-        let notFavCount = 0;
+        let rateLimitedCount = 0;
         let failedCount = 0;
+        let pacingMs = 600;
 
         for (let i = 0; i < queue.length; i++) {
             if (unfavCancelRequested) break;
 
             const [key, item] = queue[i];
-            const result = await unfavoriteSingleItem(userId, item);
-            if (result.status === 'canceled') break;
+            unfavProgress.rateLimited = false;
+            unfavProgress.statusText = `Unfavoriting ${i + 1} / ${queue.length}...`;
+            renderUnfavBar();
+
+            const result = await unfavoriteSingleItem(userId, item, (secLeft, retryNum, maxRetries) => {
+                unfavProgress.rateLimited = true;
+                unfavProgress.statusText = `Rate limited — retrying in ${secLeft}s (${retryNum}/${maxRetries}) • ${i}/${queue.length}`;
+                renderUnfavBar();
+                setTileUnfavPill(key, `Rate limited • ${secLeft}s`, 'warn', 0);
+            });
+
+            if (result.hitRateLimit) {
+                pacingMs = Math.min(2000, Math.max(pacingMs, 1200));
+            }
+            unfavProgress.rateLimited = false;
+
+            if (result.status === 'canceled') {
+                setTileUnfavPill(key, null);
+                break;
+            }
 
             unfavProgress.done = i + 1;
 
             if (result.status === 'unfavorited') {
                 unfavoritedCount++;
                 unfavSelectedMap.delete(key);
-                flashTileUnfavStatus(key, 'Unfavorited', 'success');
+                setTileUnfavPill(key, 'Unfavorited', 'success', 2400);
             } else if (result.status === 'not_favorited') {
-                notFavCount++;
                 unfavSelectedMap.delete(key);
-                flashTileUnfavStatus(key, "Not fav'd", 'muted');
+                setTileUnfavPill(key, null);
+            } else if (result.status === 'rate_limited') {
+                rateLimitedCount++;
+                setTileUnfavPill(key, 'Rate limited', 'error', 3200);
             } else {
                 failedCount++;
-                flashTileUnfavStatus(key, 'Failed', 'error');
+                setTileUnfavPill(key, result.httpStatus ? `Error ${result.httpStatus}` : 'Error', 'error', 3200);
             }
 
             syncAllUnfavViews();
 
             if (i < queue.length - 1 && !unfavCancelRequested) {
-                await new Promise((r) => setTimeout(r, 550));
+                await waitCancelable(pacingMs);
             }
         }
 
         const wasCanceled = unfavCancelRequested;
         unfavRunning = false;
         unfavCancelRequested = false;
+        unfavProgress = { done: 0, total: 0, statusText: '', rateLimited: false };
         syncAllUnfavViews();
 
         const summary = [];
         if (unfavoritedCount > 0) summary.push(`Unfavorited ${unfavoritedCount}`);
-        if (notFavCount > 0) summary.push(`${notFavCount} weren't favorited`);
+        if (rateLimitedCount > 0) summary.push(`${rateLimitedCount} rate limited (still selected)`);
         if (failedCount > 0) summary.push(`${failedCount} failed (still selected)`);
         if (wasCanceled) summary.push('Canceled');
 
-        showToast(
-            summary.length ? summary.join(' • ') : 'No items processed',
-            failedCount > 0 ? 'error' : 'success',
-        );
+        if (summary.length > 0) {
+            showToast(
+                summary.join(' • '),
+                rateLimitedCount > 0 || failedCount > 0 ? 'error' : 'success',
+            );
+        }
     }
 
     // Capture-phase click interceptor for /my/avatar tiles while Unfavorite Mode is active
@@ -3341,17 +3377,6 @@
             if (entry.isUnfavSelected !== isUnfavSelected) {
                 entry.isUnfavSelected = isUnfavSelected;
                 entry.el.classList.toggle('rail-unfav-selected', isUnfavSelected);
-                const thumbBox = entry.el.querySelector('.rail-card-thumb');
-                const existingUnfavBadge = thumbBox?.querySelector('.rail-unfav-badge');
-                if (isUnfavSelected && !existingUnfavBadge && thumbBox) {
-                    const badge = document.createElement('span');
-                    badge.className = 'rail-unfav-badge';
-                    badge.title = 'Selected to unfavorite';
-                    badge.innerHTML = ICONS.check;
-                    thumbBox.appendChild(badge);
-                } else if (!isUnfavSelected && existingUnfavBadge) {
-                    existingUnfavBadge.remove();
-                }
             }
 
             if (entry.isWorn !== isWorn) {
@@ -3459,7 +3484,6 @@
                         ? `<img src="${escapeHtml(thumbUrl)}" alt="" decoding="async">`
                         : '<span class="rail-thumb-placeholder" style="font-size:11px;color:var(--rail-muted);">Loading...</span>'}
                     ${isWorn ? `<span class="rail-worn-badge" title="Currently Wearing">${ICONS.check}</span>` : ''}
-                    ${isUnfavSelected ? `<span class="rail-unfav-badge" title="Selected to unfavorite">${ICONS.check}</span>` : ''}
                     ${it.type === 'UserOutfit' ? '<span class="rail-type-tag">Outfit</span>' : ''}
                 </div>
                 <div class="rail-card-caption">${escapeHtml(displayName)}</div>
