@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      2.0.2
+// @version      2.0.3
 // @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -380,10 +380,8 @@
         if (!btn || !btn.isConnected) return;
         btn.classList.remove('rdnh-copied');
         btn.innerHTML = ICONS.copy;
-        const latest = getPageItemIdentity();
-        const label = latest ? `Copy ID or Notify (${latest.type} ${latest.id})` : 'Copy ID or Notify';
-        btn.title = label;
-        btn.setAttribute('aria-label', label);
+        btn.title = 'Notify Tools';
+        btn.setAttribute('aria-label', 'Notify Tools');
     }
 
     function flashButtonCopied(btn, statusText) {
@@ -600,9 +598,8 @@
         }
 
         if (!btn.classList.contains('rdnh-copied')) {
-            const label = `Copy ID or Notify (${identity.type} ${identity.id})`;
-            btn.title = label;
-            btn.setAttribute('aria-label', label);
+            btn.title = 'Notify Tools';
+            btn.setAttribute('aria-label', 'Notify Tools');
         }
 
         // Place directly before Roblox's native .right actions container
