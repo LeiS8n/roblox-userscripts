@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.4
+// @version      2.8.5
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -569,11 +569,7 @@
         }
 
         /* Main Lists Manager Modal */
-        html.rail-modal-open,
-        body.rail-modal-open {
-            overflow: hidden !important;
-            overscroll-behavior: none !important;
-        }
+        .rail-backdrop,
         .rail-backdrop,
         .rail-sidebar-scroll,
         .rail-grid-scroll,
@@ -4239,29 +4235,51 @@
             syncAllMountedCards();
         };
 
-        let unlockPageScroll = null;
+        const MODAL_SCROLL_SEL = '.rail-sidebar-scroll, .rail-grid-scroll, .rail-popover-list';
+        let lastModalTouchY = 0;
 
-        const lockPageScroll = () => {
-            const sbWidth = window.innerWidth - document.documentElement.clientWidth;
-            const prevBodyPadRight = document.body.style.paddingRight;
-            if (sbWidth > 0) {
-                const currentPad = parseFloat(getComputedStyle(document.body).paddingRight) || 0;
-                document.body.style.paddingRight = `${currentPad + sbWidth}px`;
-            }
-            document.documentElement.classList.add('rail-modal-open');
-            document.body.classList.add('rail-modal-open');
-            return () => {
-                document.documentElement.classList.remove('rail-modal-open');
-                document.body.classList.remove('rail-modal-open');
-                document.body.style.paddingRight = prevBodyPadRight;
-            };
+        const getScrollTarget = (target) => {
+            const el = target instanceof Element ? target : target?.parentElement;
+            return el?.closest?.(MODAL_SCROLL_SEL) || null;
         };
 
-        const onBackdropTouchMove = (e) => {
-            if (dragState || pendingDrag) return;
-            if (e.target.closest?.('input, textarea, select, .rail-sidebar-track')) return;
-            const scroller = e.target.closest?.('.rail-sidebar-scroll, .rail-grid-scroll');
+        const onModalWheel = (e) => {
+            if (dragState) return;
+            const scroller = getScrollTarget(e.target);
             if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
+                e.preventDefault();
+                return;
+            }
+            const atTop = scroller.scrollTop <= 0;
+            const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+            if ((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) {
+                e.preventDefault();
+            }
+        };
+
+        const onModalTouchStart = (e) => {
+            if (e.touches.length === 1) {
+                lastModalTouchY = e.touches[0].clientY;
+            }
+        };
+
+        const onModalTouchMove = (e) => {
+            if (dragState || pendingDrag || trackDrag || e.touches.length !== 1) return;
+            const el = e.target instanceof Element ? e.target : e.target?.parentElement;
+            if (el?.closest?.('input, textarea, select, .rail-sidebar-track')) return;
+
+            const currentY = e.touches[0].clientY;
+            const dy = lastModalTouchY - currentY;
+            lastModalTouchY = currentY;
+
+            const scroller = getScrollTarget(el);
+            if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) {
+                e.preventDefault();
+                return;
+            }
+            const atTop = scroller.scrollTop <= 0;
+            const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+            if ((dy < 0 && atTop) || (dy > 0 && atBottom)) {
                 e.preventDefault();
             }
         };
@@ -4276,12 +4294,12 @@
             if (metaFetchTimer) clearTimeout(metaFetchTimer);
             resizeObserver.disconnect();
             document.removeEventListener('keydown', onEsc, true);
-            backdrop.removeEventListener('touchmove', onBackdropTouchMove);
+            window.removeEventListener('wheel', onModalWheel, true);
+            window.removeEventListener('touchstart', onModalTouchStart, true);
+            window.removeEventListener('touchmove', onModalTouchMove, true);
             dataChangeListeners.delete(onDataChanged);
             settingsChangeListeners.delete(onSettingsChanged);
             unfavUiListeners.delete(onUnfavUiChanged);
-            unlockPageScroll?.();
-            unlockPageScroll = null;
             backdrop.remove();
             activeModal = null;
         };
@@ -4444,14 +4462,15 @@
         backdrop.addEventListener('click', (e) => {
             if (e.target === backdrop) closeModal();
         });
-        backdrop.addEventListener('touchmove', onBackdropTouchMove, { passive: false });
+        window.addEventListener('wheel', onModalWheel, { capture: true, passive: false });
+        window.addEventListener('touchstart', onModalTouchStart, { capture: true, passive: true });
+        window.addEventListener('touchmove', onModalTouchMove, { capture: true, passive: false });
         document.addEventListener('keydown', onEsc, true);
         dataChangeListeners.add(onDataChanged);
         settingsChangeListeners.add(onSettingsChanged);
         unfavUiListeners.add(onUnfavUiChanged);
 
         backdrop.cleanup = closeModal;
-        unlockPageScroll = lockPageScroll();
         document.body.appendChild(backdrop);
         activeModal = backdrop;
 
