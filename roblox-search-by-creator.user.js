@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Search by Creator
 // @namespace    roblox-search-by-creator
-// @version      1.2
+// @version      1.2.1
 // @description  Standalone replacement for RoSeal's Search by Creator magnifying glass button, opening directly to Accessories sorted by Recently Created.
 // @author       LeiSatan
 // @license      MIT
@@ -240,10 +240,8 @@
         btn.dataset.rsbcKey = itemKey;
         btn.target = '_blank';
         btn.rel = 'noopener noreferrer';
-        btn.setAttribute('aria-label', 'Search accessories by this creator');
-        btn.title = domFallback
-            ? `Search Accessories by ${domFallback.creatorName} (Recently Created)`
-            : 'Search Accessories by this creator (Recently Created)';
+        btn.setAttribute('aria-label', 'Creator Store');
+        btn.title = 'Creator Store';
         btn.innerHTML = SEARCH_ICON_SVG;
 
         if (domFallback) {
@@ -257,9 +255,6 @@
         resolveSearchInfo(info.itemType, info.itemId, domFallback).then((resolved) => {
             if (!btn.isConnected || btn.dataset.rsbcKey !== itemKey) return;
             if (resolved?.url) btn.href = resolved.url;
-            if (resolved?.creatorName) {
-                btn.title = `Search Accessories by ${resolved.creatorName} (Recently Created)`;
-            }
         });
     }
 
