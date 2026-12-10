@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators (Catalog, Wiki & Discord)
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.6.1
-// @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, with native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab cache syncing.
+// @version      1.7
+// @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -197,6 +197,7 @@
         const ICONS = {
             eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',
             eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+            cart: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="#ffffff" stroke="none"/><circle cx="18" cy="20" r="1.5" fill="#ffffff" stroke="none"/><path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/></svg>',
         };
 
         function getCurrentUserId() {
@@ -349,6 +350,28 @@
                 box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5) !important;
             }
             .custom-item-owned { background: #02b757 !important; }
+            .rwci-cart-badge {
+                position: absolute !important;
+                bottom: 6px !important;
+                left: 6px !important;
+                z-index: 25 !important;
+                width: 22px !important;
+                height: 22px !important;
+                border-radius: 50% !important;
+                background: #335fff !important;
+                border: 1.5px solid rgba(0, 0, 0, 0.35) !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                pointer-events: none !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45) !important;
+                box-sizing: border-box !important;
+            }
+            .rwci-cart-badge svg {
+                width: 13px !important;
+                height: 13px !important;
+                display: block !important;
+            }
             .custom-item-added {
                 position: absolute !important;
                 top: 6px !important;
@@ -518,6 +541,107 @@
             });
         }
 
+        const CART_STORAGE_PREFIX = 'Roblox.AvatarMarketplace.Cart:';
+        let cachedCartStorageKey = null;
+        let lastCartRaw;
+        let cartItemKeys = new Set();
+
+        function findCartStorageKey() {
+            const uid = getCurrentUserId();
+            if (uid) {
+                const exactKey = `${CART_STORAGE_PREFIX}${uid}`;
+                if (localStorage.getItem(exactKey) !== null) {
+                    cachedCartStorageKey = exactKey;
+                    return exactKey;
+                }
+            }
+            if (cachedCartStorageKey && localStorage.getItem(cachedCartStorageKey) !== null) {
+                return cachedCartStorageKey;
+            }
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith(CART_STORAGE_PREFIX)) {
+                    cachedCartStorageKey = key;
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        function refreshCartCache(updateDom = true) {
+            const key = findCartStorageKey();
+            const raw = key ? localStorage.getItem(key) : null;
+            if (raw === lastCartRaw) return false;
+            lastCartRaw = raw;
+
+            const next = new Set();
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed?.items)) {
+                        for (const item of parsed.items) {
+                            if (!item || item.itemId == null) continue;
+                            const type = String(item.itemType || 'Asset').toLowerCase() === 'bundle'
+                                ? 'Bundle'
+                                : 'Asset';
+                            next.add(`${type}_${item.itemId}`);
+                        }
+                    }
+                } catch {}
+            }
+
+            cartItemKeys = next;
+            if (updateDom) updateAllCartBadges();
+            return true;
+        }
+
+        function getCartBadgeHost(card) {
+            return card.querySelector('.item-card-thumb-container')
+                || card.querySelector('.thumbnail-2d-container')
+                || getBadgeHost(card);
+        }
+
+        function setCartBadge(card, inCart) {
+            const host = getCartBadgeHost(card);
+            if (!host) return;
+
+            const existing = host.querySelector(':scope > .rwci-cart-badge');
+            if (!inCart) {
+                if (existing) existing.remove();
+                return;
+            }
+            if (existing) return;
+
+            if (getComputedStyle(host).position === 'static') {
+                host.style.position = 'relative';
+            }
+            const badge = document.createElement('span');
+            badge.className = 'rwci-cart-badge';
+            badge.title = 'In your cart';
+            badge.setAttribute('aria-label', 'In your cart');
+            badge.innerHTML = ICONS.cart;
+            host.appendChild(badge);
+        }
+
+        function updateAllCartBadges() {
+            const onCatalog = isCatalogBrowsePage();
+            document.querySelectorAll('.item-card-container, .item-card').forEach(raw => {
+                const card = normalizeCardTarget(raw);
+                if (!onCatalog) {
+                    setCartBadge(card, false);
+                    return;
+                }
+                const isExcludedStrip = card.closest('.recommendations-container, #sponsored-catalog-items, #item-list-container-recommendations') !== null;
+                if (isExcludedStrip) {
+                    setCartBadge(card, false);
+                    return;
+                }
+                const info = extractItemInfo(card);
+                const key = info ? `${info.itemType}_${info.itemId}` : null;
+                setCartBadge(card, Boolean(key && cartItemKeys.has(key)));
+            });
+        }
+
         function getBadgeHost(card) {
             return (card.matches('.item-card-container') ? card : card.querySelector('.item-card-container'))
                 || card.querySelector('.item-card-thumb-container, .thumbnail-2d-container')
@@ -603,6 +727,7 @@
             if (!info) {
                 delete card.dataset.evaluatedKey;
                 setBadgeState(card, 'none');
+                setCartBadge(card, false);
                 hideTarget.classList.remove('rwci-hidden-owned-tile');
                 return;
             }
@@ -610,14 +735,18 @@
             const cacheKey = `${info.itemType}_${info.itemId}`;
             const isOwned = permanentOwnedCache[cacheKey] === true;
             const autoCache = isAutoCacheRoute();
+            const onCatalog = isCatalogBrowsePage();
             const isExcludedStrip = card.closest('.recommendations-container, #sponsored-catalog-items, #item-list-container-recommendations') !== null;
-            const shouldHide = Boolean(hideOwnedEnabled && isCatalogBrowsePage() && !isExcludedStrip && isOwned);
+            const isInCart = Boolean(onCatalog && !isExcludedStrip && cartItemKeys.has(cacheKey));
+            const shouldHide = Boolean(hideOwnedEnabled && onCatalog && !isExcludedStrip && isOwned);
 
             const wasHidden = hideTarget.classList.contains('rwci-hidden-owned-tile');
             if (wasHidden !== shouldHide) {
                 hideTarget.classList.toggle('rwci-hidden-owned-tile', shouldHide);
                 scheduleCountUpdate();
             }
+
+            setCartBadge(card, isInCart);
 
             const host = getBadgeHost(card);
             const hasOwnedBadge = Boolean(host?.querySelector(':scope > .custom-owned-badge'));
@@ -672,10 +801,12 @@
                     el.classList.remove('rwci-hidden-owned-tile');
                 });
             }
+            refreshCartCache(false);
             document.querySelectorAll('.item-card-container, .item-card').forEach(raw => {
                 const card = normalizeCardTarget(raw);
                 delete card.dataset.evaluatedKey;
                 setBadgeState(card, 'none');
+                setCartBadge(card, false);
                 observeCard(card);
             });
             scheduleCountUpdate();
@@ -702,8 +833,35 @@
             return result;
         };
 
+        let cartCheckTimers = [];
+        function scheduleCartCheck() {
+            if (!isCatalogBrowsePage()) return;
+            cartCheckTimers.forEach(t => clearTimeout(t));
+            cartCheckTimers = [
+                setTimeout(() => refreshCartCache(true), 120),
+                setTimeout(() => refreshCartCache(true), 500),
+            ];
+        }
+
         window.addEventListener('popstate', handleUrlChange);
         window.addEventListener('resize', scheduleHeaderSync, { passive: true });
+        window.addEventListener('storage', (e) => {
+            if (!e.key || e.key.startsWith(CART_STORAGE_PREFIX)) {
+                refreshCartCache(true);
+            }
+        });
+        window.addEventListener('focus', () => {
+            if (isCatalogBrowsePage()) refreshCartCache(true);
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && isCatalogBrowsePage()) refreshCartCache(true);
+        });
+        document.addEventListener('click', (e) => {
+            if (!isCatalogBrowsePage()) return;
+            if (e.target.closest?.('button, .add-to-cart, .shopping-cart-btn')) {
+                scheduleCartCheck();
+            }
+        }, true);
 
         if (typeof GM_addValueChangeListener === 'function') {
             GM_addValueChangeListener(CACHE_KEY, (_name, _oldVal, newVal) => {
@@ -719,7 +877,7 @@
             let headerNeedsCheck = false;
 
             for (const mutation of mutations) {
-                if (mutation.target?.closest?.('.rwci-hide-owned-btn')) continue;
+                if (mutation.target?.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .custom-item-added')) continue;
 
                 if (mutation.type === 'attributes') {
                     const card = mutation.target.closest?.('.item-card-container, .item-card');
@@ -728,7 +886,7 @@
                 }
 
                 for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn')) continue;
+                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .custom-item-added')) continue;
                     if (onCatalog && !headerNeedsCheck && (
                         node.matches?.('.catalog-header, .buy-btns-container, .heading-container, a.buy-robux') ||
                         node.querySelector?.('.buy-btns-container, .heading-container, a.buy-robux')
@@ -752,6 +910,7 @@
             attributeFilter: ['href', 'data-thumbnail-target-id', 'data-thumbnail-type', 'data-item-id']
         });
 
+        refreshCartCache(false);
         ensureHideOwnedButtons();
         document.querySelectorAll('.item-card-container, .item-card').forEach(observeCard);
 
