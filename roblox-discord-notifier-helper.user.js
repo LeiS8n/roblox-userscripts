@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      1.1.1
-// @description  Adds a Notify button on Roblox item & bundle pages to copy formatted Discord notifier templates (Ripoffs, Notable, Addons).
+// @version      2.0
+// @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js
@@ -20,9 +20,12 @@
     // =========================================================================
     // 1. CONFIG & ICONS
     // =========================================================================
+    const BTN_ID = 'rdnh-header-copy-btn';
+
     const ICONS = {
-        bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
-        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+        copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
     };
 
     const TEMPLATES = [
@@ -61,7 +64,6 @@
             --rdnh-text: #f2f4f7;
             --rdnh-muted: #9ca3af;
             --rdnh-accent: #335fff;
-            --rdnh-accent-hover: #4b72ff;
             --rdnh-success: #02b757;
             --rdnh-danger: #e5484d;
             --rdnh-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
@@ -76,29 +78,27 @@
             --rdnh-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
         }
 
-        .rdnh-item-page-btn {
+        #${BTN_ID} {
             display: inline-flex !important;
             align-items: center !important;
-            gap: 6px !important;
-            padding: 6px 12px !important;
-            border-radius: 8px !important;
-            border: 1px solid var(--rdnh-border) !important;
-            background: var(--rdnh-surface) !important;
-            color: var(--rdnh-text) !important;
-            font-size: 13px !important;
-            font-weight: 600 !important;
-            line-height: 1.2 !important;
-            cursor: pointer !important;
-            transition: background 0.15s ease, border-color 0.15s ease !important;
-        }
-        .rdnh-item-page-btn:hover {
-            background: var(--rdnh-surface-hover) !important;
-            border-color: var(--rdnh-accent) !important;
-        }
-        .rdnh-item-page-btn svg {
-            width: 15px !important;
-            height: 15px !important;
+            justify-content: center !important;
+            padding: 0 !important;
+            margin: 0 6px 0 0 !important;
+            width: 32px !important;
+            height: 32px !important;
             flex-shrink: 0 !important;
+            vertical-align: middle !important;
+            cursor: pointer !important;
+            transition: color 0.15s ease, transform 0.12s ease !important;
+        }
+        #${BTN_ID} svg {
+            width: 18px !important;
+            height: 18px !important;
+            display: block !important;
+            pointer-events: none !important;
+        }
+        #${BTN_ID}.rdnh-copied {
+            color: var(--rdnh-success) !important;
         }
 
         .rdnh-popover {
@@ -192,6 +192,19 @@
             font-size: 11px !important;
             color: var(--rdnh-muted) !important;
         }
+        .rdnh-divider {
+            height: 1px !important;
+            background: var(--rdnh-border) !important;
+            margin: 7px 2px !important;
+        }
+        .rdnh-section-label {
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.04em !important;
+            color: var(--rdnh-muted) !important;
+            margin: 0 2px 5px 2px !important;
+        }
 
         .rdnh-toast {
             position: fixed !important;
@@ -218,8 +231,17 @@
     `);
 
     // =========================================================================
-    // 3. TOAST & PAGE DATA EXTRACTION
+    // 3. HELPERS & PAGE DATA EXTRACTION
     // =========================================================================
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     let toastTimer = null;
     function showToast(message, type = 'info') {
         document.querySelectorAll('.rdnh-toast').forEach((el) => el.remove());
@@ -228,16 +250,18 @@
         toast.textContent = message;
         document.body.appendChild(toast);
         if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toast.remove(), 2800);
+        toastTimer = setTimeout(() => toast.remove(), 2600);
     }
 
     function getPageItemIdentity() {
         const match = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(catalog|bundles)\/(\d+)/i);
         if (!match) return null;
-        const kind = match[1].toLowerCase() === 'bundles' ? 'bundles' : 'catalog';
+        const isBundle = match[1].toLowerCase() === 'bundles';
+        const kind = isBundle ? 'bundles' : 'catalog';
         const id = match[2];
         return {
             kind,
+            type: isBundle ? 'Bundle' : 'Asset',
             id,
             url: `https://www.roblox.com/${kind}/${id}`,
         };
@@ -287,21 +311,76 @@
     }
 
     // =========================================================================
-    // 4. CLIPBOARD HELPER
+    // 4. CLIPBOARD HELPER & BUTTON FEEDBACK
     // =========================================================================
     async function copyTextToClipboard(text) {
         if (typeof GM_setClipboard === 'function') {
-            GM_setClipboard(text, 'text');
-            return true;
+            try {
+                GM_setClipboard(text, 'text');
+                return true;
+            } catch {}
         }
         if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch {}
         }
-        return false;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch {}
+        ta.remove();
+        return ok;
     }
 
-    async function runNotifyCopy(template) {
+    let copiedResetTimer = null;
+
+    function resetButtonVisual(btn) {
+        if (copiedResetTimer) {
+            clearTimeout(copiedResetTimer);
+            copiedResetTimer = null;
+        }
+        if (!btn || !btn.isConnected) return;
+        btn.classList.remove('rdnh-copied');
+        btn.innerHTML = ICONS.copy;
+        const latest = getPageItemIdentity();
+        const label = latest ? `Copy ID or Notify (${latest.type} ${latest.id})` : 'Copy ID or Notify';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+    }
+
+    function flashButtonCopied(btn, statusText) {
+        if (!btn || !btn.isConnected) return;
+        btn.classList.add('rdnh-copied');
+        btn.innerHTML = ICONS.check;
+        btn.title = statusText;
+
+        if (copiedResetTimer) clearTimeout(copiedResetTimer);
+        copiedResetTimer = setTimeout(() => resetButtonVisual(btn), 1500);
+    }
+
+    async function runIdCopy(anchorEl) {
+        const identity = getPageItemIdentity();
+        if (!identity) return;
+
+        const ok = await copyTextToClipboard(identity.id);
+        if (ok) {
+            const msg = `Copied ${identity.type} ID: ${identity.id}`;
+            flashButtonCopied(anchorEl, msg);
+            showToast(msg, 'success');
+        } else {
+            showToast('Failed to copy ID to clipboard', 'error');
+        }
+    }
+
+    async function runNotifyCopy(template, anchorEl) {
         const identity = getPageItemIdentity();
         if (!identity) return;
 
@@ -310,14 +389,17 @@
         const formatted = template.build({ name, url: identity.url, price });
 
         const ok = await copyTextToClipboard(formatted);
-        showToast(
-            ok ? `Copied ${template.label} format!` : 'Failed to copy to clipboard',
-            ok ? 'success' : 'error',
-        );
+        if (ok) {
+            const msg = `Copied ${template.label} format!`;
+            flashButtonCopied(anchorEl, msg);
+            showToast(msg, 'success');
+        } else {
+            showToast('Failed to copy to clipboard', 'error');
+        }
     }
 
     // =========================================================================
-    // 5. POPOVER & ITEM PAGE BUTTON
+    // 5. POPOVER & HEADER COPY BUTTON
     // =========================================================================
     let activePopover = null;
 
@@ -334,9 +416,12 @@
         const popRect = pop.getBoundingClientRect();
         const margin = 12;
 
-        let left = rect.left;
+        let left = rect.right - popRect.width;
         let top = rect.bottom + 8;
 
+        if (left < margin) {
+            left = Math.max(margin, rect.left);
+        }
         if (left + popRect.width > window.innerWidth - margin) {
             left = Math.max(margin, window.innerWidth - popRect.width - margin);
         }
@@ -348,28 +433,40 @@
         pop.style.top = `${Math.round(top)}px`;
     }
 
-    function openNotifyPopover(anchorEl) {
+    function openCopyPopover(anchorEl) {
         if (activePopover) {
             closePopover();
             return;
         }
 
-        const name = extractItemName() || 'Item';
+        const identity = getPageItemIdentity();
+        if (!identity) return;
+
+        const name = extractItemName() || `${identity.type} #${identity.id}`;
         const price = extractNonPlusPrice();
+        const safeName = escapeHtml(name);
 
         const pop = document.createElement('div');
         pop.className = 'rdnh-popover';
         pop.innerHTML = `
             <div class="rdnh-popover-header">
-                <h4 class="rdnh-popover-title">Copy Notify Format</h4>
+                <h4 class="rdnh-popover-title">Copy Item</h4>
                 <button type="button" class="rdnh-close-btn" title="Close">${ICONS.close}</button>
             </div>
-            <p class="rdnh-meta-preview" title="${name.replace(/"/g, '&quot;')}">${name} • ${price ? `R$ ${price}` : 'No price'}</p>
+            <p class="rdnh-meta-preview" title="${safeName}">${safeName} • ${price ? `R$ ${escapeHtml(price)}` : 'No price'}</p>
+            <div class="rdnh-option-list">
+                <button type="button" class="rdnh-option-btn" data-rdnh-copy-id="1">
+                    <span class="rdnh-option-label">Copy ${identity.type} ID</span>
+                    <span class="rdnh-option-sub">${identity.id}</span>
+                </button>
+            </div>
+            <div class="rdnh-divider"></div>
+            <div class="rdnh-section-label">Discord Notify</div>
             <div class="rdnh-option-list">
                 ${TEMPLATES.map((t) => `
                     <button type="button" class="rdnh-option-btn" data-rdnh-tpl="${t.id}">
-                        <span class="rdnh-option-label">${t.label}</span>
-                        <span class="rdnh-option-sub">${t.sub}</span>
+                        <span class="rdnh-option-label">${escapeHtml(t.label)}</span>
+                        <span class="rdnh-option-sub">${escapeHtml(t.sub)}</span>
                     </button>
                 `).join('')}
             </div>
@@ -377,13 +474,22 @@
 
         pop.querySelector('.rdnh-close-btn').addEventListener('click', closePopover);
 
+        pop.querySelector('[data-rdnh-copy-id]').addEventListener('click', async () => {
+            pop.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+            try {
+                await runIdCopy(anchorEl);
+            } finally {
+                closePopover();
+            }
+        });
+
         pop.querySelectorAll('[data-rdnh-tpl]').forEach((btn) => {
             btn.addEventListener('click', async () => {
                 const tpl = TEMPLATES.find((t) => t.id === btn.dataset.rdnhTpl);
                 if (!tpl) return;
                 pop.querySelectorAll('button').forEach((b) => { b.disabled = true; });
                 try {
-                    await runNotifyCopy(tpl);
+                    await runNotifyCopy(tpl, anchorEl);
                 } finally {
                     closePopover();
                 }
@@ -410,35 +516,51 @@
         activePopover = pop;
     }
 
-    function ensureItemPageButton() {
-        const identity = getPageItemIdentity();
-        if (!identity) {
-            document.querySelectorAll('.rdnh-item-info-row').forEach((el) => el.remove());
-            return;
-        }
+    function createHeaderButton() {
+        const btn = document.createElement('button');
+        btn.id = BTN_ID;
+        btn.type = 'button';
+        btn.className = 'rbx-menu-item btn-generic-more-sm';
+        btn.innerHTML = ICONS.copy;
 
-        const detailsContainer = document.getElementById('item-details');
-        if (!detailsContainer) return;
-
-        if (detailsContainer.querySelector('.rdnh-item-info-row')) return;
-
-        const row = document.createElement('div');
-        row.className = 'clearfix item-info-row-container rdnh-item-info-row';
-        row.innerHTML = `
-            <div class="font-header-1 text-subheader text-label text-overflow row-label">Notify</div>
-            <div class="row-content">
-                <button type="button" class="rdnh-item-page-btn">${ICONS.bell}<span>Copy Notify</span></button>
-            </div>
-        `;
-
-        const btn = row.querySelector('.rdnh-item-page-btn');
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            openNotifyPopover(btn);
+            openCopyPopover(btn);
         });
 
-        detailsContainer.appendChild(row);
+        return btn;
+    }
+
+    function syncHeaderButton() {
+        const identity = getPageItemIdentity();
+        let btn = document.getElementById(BTN_ID);
+
+        if (!identity) {
+            if (btn) btn.remove();
+            return;
+        }
+
+        const header = document.querySelector('.item-details-info-header');
+        if (!header) return;
+
+        if (!btn) btn = createHeaderButton();
+
+        if (!btn.classList.contains('rdnh-copied')) {
+            const label = `Copy ID or Notify (${identity.type} ${identity.id})`;
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+        }
+
+        // Place directly before Roblox's native .right actions container
+        const rightContainer = header.querySelector(':scope > .right');
+        if (rightContainer) {
+            if (btn.nextElementSibling !== rightContainer) {
+                rightContainer.insertAdjacentElement('beforebegin', btn);
+            }
+        } else if (btn.parentElement !== header) {
+            header.appendChild(btn);
+        }
     }
 
     // =========================================================================
@@ -447,38 +569,49 @@
     let lastHref = window.location.href;
     let rafId = null;
 
-    function scheduleEnsure() {
+    function scheduleSync() {
         if (rafId) return;
         rafId = requestAnimationFrame(() => {
             rafId = null;
             if (window.location.href !== lastHref) {
                 lastHref = window.location.href;
                 closePopover();
+                resetButtonVisual(document.getElementById(BTN_ID));
             }
-            ensureItemPageButton();
+            syncHeaderButton();
         });
     }
 
     const origPush = history.pushState;
     history.pushState = function (...args) {
         const res = origPush.apply(this, args);
-        scheduleEnsure();
+        scheduleSync();
         return res;
     };
     const origReplace = history.replaceState;
     history.replaceState = function (...args) {
         const res = origReplace.apply(this, args);
-        scheduleEnsure();
+        scheduleSync();
         return res;
     };
-    window.addEventListener('popstate', scheduleEnsure);
+    window.addEventListener('popstate', scheduleSync);
 
-    const observer = new MutationObserver(() => {
-        if (getPageItemIdentity() && !document.querySelector('#item-details .rdnh-item-info-row')) {
-            scheduleEnsure();
+    const observer = new MutationObserver((mutations) => {
+        if (!getPageItemIdentity()) return;
+        for (const m of mutations) {
+            if (
+                m.target?.id === BTN_ID ||
+                m.target?.closest?.(`#${BTN_ID}, .rdnh-popover, .rdnh-toast`)
+            ) {
+                continue;
+            }
+            if (m.addedNodes.length > 0 || m.removedNodes.length > 0) {
+                scheduleSync();
+                return;
+            }
         }
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    scheduleEnsure();
+    scheduleSync();
 })();
