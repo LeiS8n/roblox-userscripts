@@ -2753,9 +2753,25 @@
         });
         pop.querySelector('.rail-pop-close').addEventListener('click', closePopover);
 
-        const renderPopoverBody = () => {
+        const renderPopoverBody = (resetScroll = false) => {
             const prevListEl = popBody.querySelector('.rail-popover-main-list');
-            const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
+            const prevScrollTop = (!resetScroll && prevListEl) ? prevListEl.scrollTop : 0;
+            let anchorSelector = null;
+            let anchorOffset = 0;
+
+            if (!resetScroll && prevListEl && prevScrollTop > 2) {
+                const listRect = prevListEl.getBoundingClientRect();
+                for (const el of prevListEl.querySelectorAll('.rail-popover-group-head[data-rail-toggle-group], .rail-popover-row[data-rail-list-id]')) {
+                    const r = el.getBoundingClientRect();
+                    if (r.height > 0 && r.bottom > listRect.top + 4 && r.top < listRect.bottom) {
+                        anchorSelector = el.dataset.railToggleGroup
+                            ? `.rail-popover-group-head[data-rail-toggle-group="${CSS.escape(el.dataset.railToggleGroup)}"]`
+                            : `.rail-popover-row[data-rail-list-id="${CSS.escape(el.dataset.railListId)}"]`;
+                        anchorOffset = r.top - listRect.top;
+                        break;
+                    }
+                }
+            }
 
             const q = listSearch.trim().toLowerCase();
             const groupIds = getAllGroupIds();
@@ -2842,7 +2858,19 @@
             `;
 
             const nextListEl = popBody.querySelector('.rail-popover-main-list');
-            if (nextListEl && !q) nextListEl.scrollTop = prevScrollTop;
+            if (nextListEl) {
+                nextListEl.scrollTop = resetScroll ? 0 : prevScrollTop;
+                if (anchorSelector) {
+                    const nextAnchor = nextListEl.querySelector(anchorSelector);
+                    if (nextAnchor) {
+                        const nextRect = nextAnchor.getBoundingClientRect();
+                        if (nextRect.height > 0) {
+                            const newOffset = nextRect.top - nextListEl.getBoundingClientRect().top;
+                            nextListEl.scrollTop += newOffset - anchorOffset;
+                        }
+                    }
+                }
+            }
 
             popBody.querySelector('.rail-toggle-collapse-mode')?.addEventListener('click', () => {
                 const nextMode = settings.groupCollapseMode === 'collapsed' ? 'remember' : 'collapsed';
@@ -2900,7 +2928,7 @@
 
         popSearchInput.addEventListener('input', (e) => {
             listSearch = e.target.value;
-            renderPopoverBody();
+            renderPopoverBody(true);
         });
 
         const doCreate = () => {
