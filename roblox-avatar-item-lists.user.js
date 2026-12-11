@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.5
+// @version      2.8.6
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -2754,7 +2754,7 @@
         pop.querySelector('.rail-pop-close').addEventListener('click', closePopover);
 
         const renderPopoverBody = () => {
-            const prevListEl = popBody.querySelector('.rail-popover-list');
+            const prevListEl = popBody.querySelector('.rail-popover-main-list');
             const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
 
             const q = listSearch.trim().toLowerCase();
