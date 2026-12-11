@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.6
+// @version      2.8.7
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -3141,6 +3141,7 @@
         let lastCollapseMode = settings.groupCollapseMode;
 
         // Virtual scrolling state
+        const listScrollPositions = new Map();
         let currentFilteredItems = [];
         let currentActiveListObj = null;
         let lastRenderedRange = '';
@@ -3393,6 +3394,7 @@
             });
             importBannerSlot.querySelector('.rail-imp-replace').addEventListener('click', () => {
                 saveData(pendingImport.data, 'items');
+                listScrollPositions.clear();
                 selectedListId = getAllListsFlat()[0]?.list.id || '__ALL__';
                 showToast(`Imported ${pendingImport.listCount} list(s)`, 'success');
                 pendingImport = null;
@@ -3612,7 +3614,7 @@
             return { el: card, key, thumb: thumbUrl, name: displayName, isWorn, isUnfavSelected, x: -1, y: -1, w: -1, h: -1 };
         };
 
-        const renderVisibleWindow = (forceDomUpdate = false) => {
+        const renderVisibleWindow = (forceDomUpdate = false, targetScrollTop = null) => {
             const total = currentFilteredItems.length;
             if (total === 0) {
                 mountedCards.clear();
@@ -3623,6 +3625,7 @@
                         ? 'No items match your search (search checks Asset IDs and cached item names).'
                         : 'This list is empty. Add items from any Catalog page, your Avatar Editor, or paste an Asset ID above.'
                 }</div>`;
+                gridScroll.scrollTop = 0;
                 return;
             }
 
@@ -3636,6 +3639,24 @@
 
             const totalRows = Math.ceil(total / cols);
             const totalHeight = Math.max(0, totalRows * rowStride - GAP);
+
+            let spacer = gridScroll.querySelector(':scope > .rail-vspacer');
+            if (!spacer) {
+                mountedCards.clear();
+                gridScroll.innerHTML = '';
+                spacer = document.createElement('div');
+                spacer.className = 'rail-vspacer';
+                gridScroll.appendChild(spacer);
+            }
+            const heightPx = `${totalHeight}px`;
+            if (spacer.style.height !== heightPx) {
+                spacer.style.height = heightPx;
+            }
+
+            if (targetScrollTop !== null) {
+                gridScroll.scrollTop = targetScrollTop;
+            }
+
             const scrollTop = gridScroll.scrollTop;
             const viewH = Math.max(200, gridScroll.clientHeight);
             const OVERSCAN_ROWS = 3;
@@ -3648,16 +3669,6 @@
             const rangeKey = `${startIdx}_${endIdx}_${cols}_${Math.round(cardW)}_${rowHeight}_${total}`;
             if (!forceDomUpdate && rangeKey === lastRenderedRange) return;
             lastRenderedRange = rangeKey;
-
-            let spacer = gridScroll.querySelector(':scope > .rail-vspacer');
-            if (!spacer) {
-                mountedCards.clear();
-                gridScroll.innerHTML = '';
-                spacer = document.createElement('div');
-                spacer.className = 'rail-vspacer';
-                gridScroll.appendChild(spacer);
-            }
-            spacer.style.height = `${totalHeight}px`;
 
             for (const [idx, entry] of mountedCards) {
                 if (idx < startIdx || idx >= endIdx) {
@@ -3706,7 +3717,7 @@
             scheduleViewportMetaFetch(false);
         };
 
-        const refreshGridData = (resetScroll = false) => {
+        const refreshGridData = (scrollMode = false) => {
             const { title, list, items } = getActiveItems();
             currentActiveListObj = list;
             quickAddWrap.style.display = list ? 'flex' : 'none';
@@ -3725,10 +3736,13 @@
             mountedCards.clear();
             lastRenderedRange = '';
 
-            if (resetScroll) {
-                gridScroll.scrollTop = 0;
+            let targetScrollTop = null;
+            if (scrollMode === 'restore') {
+                targetScrollTop = listScrollPositions.get(selectedListId) || 0;
+            } else if (scrollMode === true || scrollMode === 'reset') {
+                targetScrollTop = 0;
             }
-            renderVisibleWindow(true);
+            renderVisibleWindow(true, targetScrollTop);
         };
 
         const refreshWorn = async (silent = true) => {
@@ -4191,9 +4205,14 @@
             sidebarScroll.querySelectorAll('[data-rail-select]').forEach((row) => {
                 row.addEventListener('click', (e) => {
                     if (suppressNextClick || e.target.closest('.rail-org-controls')) return;
-                    selectedListId = row.dataset.railSelect;
+                    const nextId = row.dataset.railSelect;
+                    if (nextId === selectedListId) return;
+                    if (!searchQuery.trim()) {
+                        listScrollPositions.set(selectedListId, gridScroll.scrollTop);
+                    }
+                    selectedListId = nextId;
                     renderSidebar();
-                    refreshGridData(true);
+                    refreshGridData(searchQuery.trim() ? 'reset' : 'restore');
                 });
             });
 
@@ -4228,6 +4247,9 @@
 
         // Virtual scroll listener
         gridScroll.addEventListener('scroll', () => {
+            if (!searchQuery.trim()) {
+                listScrollPositions.set(selectedListId, gridScroll.scrollTop);
+            }
             if (scrollRaf) return;
             scrollRaf = requestAnimationFrame(() => {
                 scrollRaf = null;
@@ -4385,6 +4407,7 @@
                 },
                 triggerExport,
                 () => {
+                    listScrollPositions.clear();
                     selectedListId = '__ALL__';
                     renderSidebar();
                     refreshGridData(true);
@@ -4393,13 +4416,19 @@
         });
 
         modal.querySelector('.rail-search-input').addEventListener('input', (e) => {
+            if (!searchQuery.trim()) {
+                listScrollPositions.set(selectedListId, gridScroll.scrollTop);
+            }
             searchQuery = e.target.value;
-            refreshGridData(true);
+            refreshGridData(searchQuery.trim() ? 'reset' : 'restore');
         });
 
         modal.querySelector('.rail-add-list').addEventListener('click', () => {
             const name = prompt('New list name:');
             if (!name?.trim()) return;
+            if (!searchQuery.trim()) {
+                listScrollPositions.set(selectedListId, gridScroll.scrollTop);
+            }
             const created = createList(name);
             if (created) {
                 selectedListId = created.id;
