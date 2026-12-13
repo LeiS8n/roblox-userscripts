@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.9
+// @version      2.8.10
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -494,6 +494,11 @@
         }
         .rail-input:focus {
             border-color: var(--rail-accent) !important;
+        }
+        .rail-input.rail-input-active {
+            border-color: var(--rail-accent) !important;
+            background: rgba(51, 95, 255, 0.16) !important;
+            font-weight: 700 !important;
         }
         .rail-btn {
             display: inline-flex !important;
@@ -1519,7 +1524,7 @@
     }
 
     function formatCacheLabel() {
-        return settings.cacheDays === 0 ? 'Cache: Manual' : `Cache: ${settings.cacheDays}d`;
+        return settings.cacheDays === 0 ? 'Cache: Forever' : `Cache: ${settings.cacheDays}d`;
     }
 
     function normalizeStorageData(raw) {
@@ -3034,23 +3039,24 @@
             { label: '7 days', days: 7 },
             { label: '14 days', days: 14 },
             { label: '30 days', days: 30 },
-            { label: 'Manual', days: 0 },
+            { label: 'Never', days: 0, title: 'Keep cached forever (refresh manually only)' },
         ];
+        const isCustomDays = !presets.some((p) => p.days === settings.cacheDays);
 
         pop.innerHTML = `
             <div class="rail-popover-header">
                 <h4 class="rail-popover-title">Thumbnail Cache</h4>
             </div>
-            <p class="rail-popover-sub">${cachedCount.toLocaleString()} item(s) cached. Recache after:</p>
+            <p class="rail-popover-sub">${cachedCount.toLocaleString()} item(s) cached. Auto-recache after:</p>
             <div class="rail-cache-presets">
                 ${presets.map((p) => `
-                    <button type="button" class="rail-btn ${settings.cacheDays === p.days ? 'rail-btn-active' : ''}" data-days="${p.days}">
+                    <button type="button" class="rail-btn ${settings.cacheDays === p.days ? 'rail-btn-active' : ''}" data-days="${p.days}"${p.title ? ` title="${p.title}"` : ''}>
                         ${p.label}
                     </button>
                 `).join('')}
             </div>
             <div class="rail-popover-create-row" style="margin-bottom:10px;">
-                <input type="number" min="0" max="365" class="rail-input rail-custom-days" value="${settings.cacheDays}" placeholder="Days (0 = Manual)">
+                <input type="number" min="0" max="365" class="rail-input rail-custom-days ${isCustomDays ? 'rail-input-active' : ''}" value="${settings.cacheDays}" placeholder="Days (0 = Never)">
                 <button type="button" class="rail-btn rail-btn-primary rail-save-days">Set Days</button>
             </div>
             <div class="rail-popover-create" style="display:flex;gap:6px;">
@@ -3061,7 +3067,7 @@
 
         const applyDays = (days) => {
             saveSettings({ cacheDays: days });
-            showToast(days === 0 ? 'Cache set to Manual (no auto-recache)' : `Cache set to refresh every ${days} day(s)`, 'success');
+            showToast(days === 0 ? 'Auto-recache off (cached forever until manually refreshed)' : `Cache set to refresh every ${days} day(s)`, 'success');
             closePopover();
         };
 
