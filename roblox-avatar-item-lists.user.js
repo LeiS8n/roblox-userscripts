@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.8
+// @version      2.8.9
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -85,7 +85,7 @@
         download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
         refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
         starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.34 8.34 2 9.27l5 4.87L5.82 21 12 17.77 18.18 21l-.59-3.43"/><path d="M18.42 12.76 22 9.27l-6.91-1L12 2l-1.44 2.91"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
-        searchOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/></svg>',
+        eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
     };
 
     // =========================================================================
@@ -2830,9 +2830,11 @@
 
             const q = listSearch.trim().toLowerCase();
             const searchBlockedSet = new Set(settings.searchBlockedLists);
-            const groupIds = getAllGroupIds();
-            const hasGroups = groupIds.length > 0;
-            const allCollapsed = hasGroups && groupIds.every((id) => collapsedGroups.has(id));
+            const visibleGroupIds = stateData.lists
+                .filter((entry) => entry.type === 'Group' && entry.items.some((l) => !searchBlockedSet.has(l.id)))
+                .map((entry) => entry.id);
+            const hasGroups = visibleGroupIds.length > 0;
+            const allCollapsed = hasGroups && visibleGroupIds.every((id) => collapsedGroups.has(id));
             const isDefaultCollapsed = settings.groupCollapseMode === 'collapsed';
 
             const renderListRow = (l) => {
@@ -2848,7 +2850,7 @@
             };
 
             let recentHtml = '';
-            if (!q && settings.lastUsedListId) {
+            if (!q && settings.lastUsedListId && !searchBlockedSet.has(settings.lastUsedListId)) {
                 const recentEntry = getAllListsFlat().find((x) => x.list.id === settings.lastUsedListId);
                 if (recentEntry) {
                     recentHtml = `
@@ -2875,10 +2877,11 @@
             } else {
                 for (const entry of stateData.lists) {
                     if (entry.type === 'Group') {
+                        const allowedLists = entry.items.filter((l) => !searchBlockedSet.has(l.id));
                         const visibleLists = q
-                            ? entry.items.filter((l) => !searchBlockedSet.has(l.id) && l.name.toLowerCase().includes(q))
-                            : entry.items;
-                        if (q && visibleLists.length === 0) continue;
+                            ? allowedLists.filter((l) => l.name.toLowerCase().includes(q))
+                            : allowedLists;
+                        if (visibleLists.length === 0) continue;
 
                         const isCollapsed = !q && collapsedGroups.has(entry.id);
                         const checkedInGroup = visibleLists.filter((l) =>
@@ -2898,12 +2901,15 @@
                                 </ul>
                             </li>`);
                     } else {
-                        if (q && (searchBlockedSet.has(entry.id) || !entry.name.toLowerCase().includes(q))) continue;
+                        if (searchBlockedSet.has(entry.id)) continue;
+                        if (q && !entry.name.toLowerCase().includes(q)) continue;
                         listHtml.push(renderListRow(entry));
                     }
                 }
-                if (q && listHtml.length === 0) {
-                    listHtml.push('<div style="font-size:12.5px;color:var(--rail-muted);padding:8px 2px;">No lists match your search.</div>');
+                if (listHtml.length === 0) {
+                    listHtml.push(`<div style="font-size:12.5px;color:var(--rail-muted);padding:8px 2px;">${
+                        q ? 'No lists match your search.' : 'All lists are hidden from Add to List.'
+                    }</div>`);
                 }
             }
 
@@ -2943,11 +2949,11 @@
             });
 
             popBody.querySelector('.rail-toggle-all-groups')?.addEventListener('click', () => {
-                const ids = getAllGroupIds();
-                const shouldExpand = ids.every((id) => collapsedGroups.has(id));
-                collapsedGroups.clear();
-                if (!shouldExpand) {
-                    ids.forEach((id) => collapsedGroups.add(id));
+                const shouldExpand = visibleGroupIds.every((id) => collapsedGroups.has(id));
+                if (shouldExpand) {
+                    visibleGroupIds.forEach((id) => collapsedGroups.delete(id));
+                } else {
+                    visibleGroupIds.forEach((id) => collapsedGroups.add(id));
                 }
                 if (settings.groupCollapseMode === 'remember') {
                     saveSettings({ collapsedGroups: Array.from(collapsedGroups) });
@@ -4133,7 +4139,7 @@
                 const gripHtml = organizeMode ? `<span class="rail-drag-handle" title="Drag to reorder">${ICONS.grip}</span>` : '';
                 const rightHtml = organizeMode
                     ? `<span class="rail-org-controls">
-                           <button type="button" class="rail-org-btn rail-act-search-block ${isSearchBlocked ? 'rail-org-blocked' : ''}" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="${isSearchBlocked ? 'Excluded from Add to List search (click to allow)' : 'Exclude from Add to List search'}">${ICONS.searchOff}</button>
+                           <button type="button" class="rail-org-btn rail-act-search-block ${isSearchBlocked ? 'rail-org-blocked' : ''}" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="${isSearchBlocked ? 'Hidden from Add to List (click to show)' : 'Hide from Add to List'}">${ICONS.eyeOff}</button>
                            <button type="button" class="rail-org-btn rail-act-ren" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="Rename List">${ICONS.edit}</button>
                            <button type="button" class="rail-org-btn rail-del rail-act-del-node" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="Delete List">${ICONS.close}</button>
                        </span>`
@@ -4195,7 +4201,7 @@
                     const gGrip = organizeMode ? `<span class="rail-drag-handle" title="Drag to reorder group">${ICONS.grip}</span>` : '';
                     const gRight = organizeMode
                         ? `<span class="rail-org-controls" style="margin-left:auto;">
-                               ${entry.items.length > 0 ? `<button type="button" class="rail-org-btn rail-act-group-search-block ${allGroupBlocked ? 'rail-org-blocked' : partialGroupBlocked ? 'rail-org-partial' : ''}" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="${allGroupBlocked ? 'All lists excluded from Add to List search (click to allow all)' : partialGroupBlocked ? `${blockedCount}/${entry.items.length} lists excluded from Add to List search (click to exclude all)` : 'Exclude all lists in this group from Add to List search'}">${ICONS.searchOff}</button>` : ''}
+                               ${entry.items.length > 0 ? `<button type="button" class="rail-org-btn rail-act-group-search-block ${allGroupBlocked ? 'rail-org-blocked' : partialGroupBlocked ? 'rail-org-partial' : ''}" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="${allGroupBlocked ? 'All lists hidden from Add to List (click to show all)' : partialGroupBlocked ? `${blockedCount}/${entry.items.length} lists hidden from Add to List (click to hide all)` : 'Hide all lists in this group from Add to List'}">${ICONS.eyeOff}</button>` : ''}
                                ${entry.items.length > 1 ? `<button type="button" class="rail-org-btn rail-act-sort" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Sort Lists A–Z">${ICONS.sortAZ}</button>` : ''}
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-act-ren" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Rename Group">${ICONS.edit}</button>` : ''}
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-del rail-act-del-node" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Ungroup">${ICONS.close}</button>` : ''}
@@ -4286,8 +4292,8 @@
                     const blocked = toggleListSearchBlock(btn.dataset.railNode);
                     showToast(
                         blocked
-                            ? `Excluded "${btn.dataset.railName}" from Add to List search`
-                            : `Allowed "${btn.dataset.railName}" in Add to List search`,
+                            ? `Hid "${btn.dataset.railName}" from Add to List`
+                            : `Showing "${btn.dataset.railName}" in Add to List`,
                         'info',
                     );
                 });
@@ -4300,8 +4306,8 @@
                     if (blocked === null) return;
                     showToast(
                         blocked
-                            ? `Excluded all lists in "${btn.dataset.railName}" from Add to List search`
-                            : `Allowed all lists in "${btn.dataset.railName}" in Add to List search`,
+                            ? `Hid all lists in "${btn.dataset.railName}" from Add to List`
+                            : `Showing all lists in "${btn.dataset.railName}" in Add to List`,
                         'info',
                     );
                 });
