@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.10
+// @version      2.8.11
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -247,33 +247,26 @@
         }
 
         /* Avatar Page Unlisted Tile Highlight Mode */
+        body.rail-highlight-unlisted-mode .rail-tile-unlisted {
+            position: relative !important;
+        }
         body.rail-highlight-unlisted-mode .rail-tile-unlisted::before {
             content: '' !important;
+            display: block !important;
             position: absolute !important;
             inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             z-index: 19 !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+            transition: none !important;
             border: 2.5px solid var(--rail-warn) !important;
             border-radius: 8px !important;
+            background: rgba(245, 158, 11, 0.14) !important;
             box-shadow: inset 0 0 12px rgba(245, 158, 11, 0.32) !important;
             pointer-events: none !important;
             box-sizing: border-box !important;
-        }
-        body.rail-highlight-unlisted-mode .rail-tile-unlisted::after {
-            content: 'UNLISTED' !important;
-            position: absolute !important;
-            bottom: 5px !important;
-            left: 5px !important;
-            z-index: 20 !important;
-            padding: 2px 5px !important;
-            border-radius: 4px !important;
-            background: rgba(245, 158, 11, 0.94) !important;
-            color: #111317 !important;
-            font-size: 9.5px !important;
-            font-weight: 800 !important;
-            letter-spacing: 0.03em !important;
-            line-height: 1.2 !important;
-            pointer-events: none !important;
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45) !important;
         }
 
         /* Popovers (Add-to-List, Cache, Data Dropdown) */
