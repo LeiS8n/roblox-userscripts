@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.0
+// @version      1.0.1
 // @description  Modular collection of small quality-of-life features for Roblox, starting with Inventory Acquired Dates on your own and public inventories.
 // @author       LeiSatan
 // @license      MIT
@@ -142,14 +142,6 @@
             year: 'numeric',
         });
 
-        const fullDateFmt = new Intl.DateTimeFormat(undefined, {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-        });
-
         let styleInjected = false;
         let active = false;
         let observer = null;
@@ -172,24 +164,49 @@
             if (styleInjected) return;
             styleInjected = true;
             GM_addStyle(`
+                .rmisc-thumb-host {
+                    position: relative !important;
+                }
                 .rmisc-acquired-date {
-                    display: block !important;
-                    margin-top: 2px !important;
-                    font-size: 11px !important;
-                    font-weight: 500 !important;
-                    line-height: 1.3 !important;
-                    color: #9ca3af !important;
+                    position: absolute !important;
+                    left: 0 !important;
+                    right: 0 !important;
+                    bottom: 0 !important;
+                    z-index: 22 !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    padding: 5px 6px 4px !important;
+                    border-radius: 0 0 8px 8px !important;
+                    background: rgba(18, 20, 24, 0.86) !important;
+                    color: #ffffff !important;
+                    text-align: center !important;
+                    pointer-events: none !important;
+                    opacity: 0 !important;
+                    transition: opacity 0.14s ease !important;
+                    box-sizing: border-box !important;
+                }
+                .rmisc-thumb-host:hover > .rmisc-acquired-date {
+                    opacity: 1 !important;
+                }
+                .rmisc-acquired-label {
+                    font-size: 9.5px !important;
+                    font-weight: 600 !important;
+                    line-height: 1.15 !important;
+                    letter-spacing: 0.03em !important;
+                    text-transform: uppercase !important;
+                    color: rgba(255, 255, 255, 0.72) !important;
+                }
+                .rmisc-acquired-value {
+                    font-size: 11.5px !important;
+                    font-weight: 700 !important;
+                    line-height: 1.25 !important;
+                    color: #ffffff !important;
                     white-space: nowrap !important;
                     overflow: hidden !important;
                     text-overflow: ellipsis !important;
-                    pointer-events: auto !important;
-                }
-                body.light-theme .rmisc-acquired-date {
-                    color: #60656f !important;
-                }
-                .item-card-container .item-card-caption:has(.rmisc-acquired-date) {
-                    height: auto !important;
-                    max-height: none !important;
+                    max-width: 100% !important;
                 }
             `);
         }
@@ -230,33 +247,13 @@
             return null;
         }
 
-        function formatRelativeAge(date) {
-            const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-            if (diffSec < 60) return 'just now';
-            const diffMin = Math.floor(diffSec / 60);
-            if (diffMin < 60) return `${diffMin}m ago`;
-            const diffHr = Math.floor(diffMin / 60);
-            if (diffHr < 24) return `${diffHr}h ago`;
-            const diffDay = Math.floor(diffHr / 24);
-            if (diffDay < 30) return `${diffDay}d ago`;
-            const diffMo = Math.floor(diffDay / 30.44);
-            if (diffMo < 12) return `${diffMo}mo ago`;
-            const yrs = (diffDay / 365.25).toFixed(1).replace(/\.0$/, '');
-            return `${yrs}y ago`;
-        }
-
         function formatDateLabel(isoStr, latestIsoStr = null) {
             const d = new Date(isoStr);
             if (Number.isNaN(d.getTime())) return null;
-            const shortText = `Acquired ${shortDateFmt.format(d)}`;
-            let title = `Acquired: ${fullDateFmt.format(d)} (${formatRelativeAge(d)})`;
-            if (latestIsoStr && latestIsoStr !== isoStr) {
-                const latest = new Date(latestIsoStr);
-                if (!Number.isNaN(latest.getTime())) {
-                    title = `First acquired: ${fullDateFmt.format(d)} (${formatRelativeAge(d)})\nLatest copy: ${fullDateFmt.format(latest)}`;
-                }
-            }
-            return { shortText, title };
+            return {
+                label: (latestIsoStr && latestIsoStr !== isoStr) ? 'First acquired' : 'Acquired',
+                dateText: shortDateFmt.format(d),
+            };
         }
 
         function normalizeCard(node) {
@@ -301,19 +298,36 @@
             const formatted = formatDateLabel(isoStr, latestIsoStr);
             if (!formatted) return;
 
-            const caption = card.querySelector('.item-card-caption') || card;
-            let el = caption.querySelector(':scope > .rmisc-acquired-date');
+            const host = card.querySelector('.item-card-thumb-container')
+                || card.querySelector('.thumbnail-2d-container')
+                || card;
+
+            host.classList.add('rmisc-thumb-host');
+
+            let el = host.querySelector(':scope > .rmisc-acquired-date');
             if (!el) {
                 el = document.createElement('div');
                 el.className = 'rmisc-acquired-date';
-                caption.appendChild(el);
+                const labelEl = document.createElement('span');
+                labelEl.className = 'rmisc-acquired-label';
+                const valueEl = document.createElement('span');
+                valueEl.className = 'rmisc-acquired-value';
+                el.appendChild(labelEl);
+                el.appendChild(valueEl);
+                host.appendChild(el);
             }
-            if (el.textContent !== formatted.shortText) el.textContent = formatted.shortText;
-            if (el.title !== formatted.title) el.title = formatted.title;
+
+            const sig = `${formatted.label}|${formatted.dateText}`;
+            if (el.dataset.rmiscDate !== sig) {
+                el.dataset.rmiscDate = sig;
+                el.querySelector('.rmisc-acquired-label').textContent = formatted.label;
+                el.querySelector('.rmisc-acquired-value').textContent = formatted.dateText;
+            }
         }
 
         function removeAllRenderedDates() {
             document.querySelectorAll('.rmisc-acquired-date').forEach((el) => el.remove());
+            document.querySelectorAll('.rmisc-thumb-host').forEach((el) => el.classList.remove('rmisc-thumb-host'));
         }
 
         function guessAssetTypeIdFromPage() {
