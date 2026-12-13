@@ -7,23 +7,21 @@ All scripts work independently (no external extensions required), support locali
 ## Installation
 
 1. Install a userscript manager such as [**Violentmonkey**](https://violentmonkey.github.io/) (recommended for desktop and mobile) or [**Tampermonkey**](https://www.tampermonkey.net/).
-
 2. Click any **Install** link in the table below.
-
 3. Confirm the installation in your userscript manager. Updates will be fetched automatically from this repository.
 
 ## Scripts
 
-| Script | Summary | Install | 
-| ----- | ----- | ----- | 
-| **Roblox Avatar Item Lists** | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) | 
-| **Roblox Catalog Creator Blocker** | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) | 
-| **Roblox Catalog Duplicate Creator Highlighter** | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) | 
-| **Roblox Catalog Performance Optimizer** | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) | 
-| **Roblox Discord Notifier Helper** | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) | 
-| **Roblox Embedded Profile Inventory** | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| **Roblox Owned Indicators** | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) | 
-| **Roblox Search by Creator** | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) | 
+| Script | Summary | Install |
+| ----- | ----- | ----- |
+| [**Roblox Avatar Item Lists**](#1-roblox-avatar-item-lists) | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
+| [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
+| [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
+| [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
+| [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
+| [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
+| [**Roblox Owned Indicators**](#7-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| [**Roblox Search by Creator**](#8-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
@@ -31,124 +29,109 @@ All scripts work independently (no external extensions required), support locali
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
 * Standalone replacement for RoSeal's Avatar Item Lists.
-
 * **Fast & Scalable:** Virtualized item grid and viewport-driven thumbnail caching so large lists stay smooth.
-
 * **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, per-list/group toggles in Organize Mode to hide lists from the **Add to List** popover, and unlisted tile highlighting on `/my/avatar`.
-
 * **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar`, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
-
 * **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
-
 * **Batch Unfavorite Mode:** Toggle **Unfavorite** from the My Lists header on `/my/avatar` to turn both `/my/avatar` tiles and My Lists cards into select-only mode (persisting across pages) and sequentially unfavorite selected items from a floating bottom bar with live progress and per-tile status feedback.
-
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
 
 <details>
 <summary>More screenshots</summary>
- 
+
 <img width="2655" height="2350" alt="ResizedImage_2026-12-13_01-17-40_7735" src="https://github.com/user-attachments/assets/7bcf24de-96cf-46ba-a743-c2e5375fcad6" />
 
 </details>
+
+---
 
 ### 2. Roblox Catalog Creator Blocker
 <img width="655" height="601" alt="Screenshot 2026-12-13 014440" src="https://github.com/user-attachments/assets/8f63821e-feb1-4af2-a864-52019387df2e" />
 
 * Hide catalog items from specific Users or Groups on `/catalog` and `/marketplace`.
-
 * **Auto-Pause:** Automatically pauses hiding when you intentionally filter by a specific creator's store.
-
 * **Allowed Creators:** Add exceptions that override blocks.
-
 * **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
-
 * **Blocked Creator Indicators:** Displays a red shield badge on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles when blocking is toggled off, plus a **Blocked** pill next to the creator's name on item and bundle pages.
-
 * **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
-
 * **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
 
 <details>
 <summary>More screenshots</summary>
- 
+
 <img width="2400" height="2093" alt="ResizedImage_2026-12-13_01-50-32_4271" src="https://github.com/user-attachments/assets/1eb81a9f-1627-4711-8a89-07e66f3fe396" />
 
 </details>
 
+---
+
 ### 3. Roblox Catalog Duplicate Creator Highlighter
-<img width="1220" height="1228" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
+<img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
 * Automatically detects when the same creator appears multiple times on a catalog page.
-
 * Assigns evenly spaced, distinct colors to each duplicate creator with a count bubble, matching colored creator name, and a tilted gradient highlight behind their tiles.
-
 * Right-click (or long-press on mobile) a highlighted creator name to dismiss its tile gradient highlight while keeping the count bubble and colored name intact.
-
 * Automatically disables itself when filtering by a single creator.
+
+---
 
 ### 4. Roblox Catalog Performance Optimizer
 
 * Designed for deep infinite scrolling on `/catalog` and `/marketplace` (especially helpful on mobile devices).
-
 * **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM.
-
 * **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
-
 * **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog grid.
-
 * **Clean Controls:** Includes reload-free toggles in your userscript manager menu.
+
+---
 
 ### 5. Roblox Discord Notifier Helper
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
-
 * **ID Copier:** One-click **Copy Asset/Bundle ID** directly from the popover menu.
-
 * **Channel Templates:** One-click formatting for **Ripoffs**, **Notable**, and **Addons** with emoji-free item names, clean item links, non-Plus original prices (left blank if off-sale), and a trailing blank line ready for a custom note.
 
 <details>
 <summary>More screenshots</summary>
- 
+
 <img width="873" height="437" alt="Screenshot 2026-12-13 015652" src="https://github.com/user-attachments/assets/28a4d3d4-82be-45b2-83c8-43163558c38f" />
 
 </details>
 
+---
+
 ### 6. Roblox Embedded Profile Inventory
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
-
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
-
 * Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
 
+---
+
 ### 7. Roblox Owned Indicators (Catalog, Wiki & Discord)
-<img width="1126" height="1133" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
+<img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
-
 * **Roblox Catalog:** Shows green owned checkmarks on tiles and adds a **Hide Owned** toggle button in the Catalog header (desktop & mobile).
-
 * **Catalog In-Cart Indicators:** Displays a blue shopping cart badge in the bottom-left corner of Catalog item tiles currently in your cart (zero API calls, live-synced across tabs).
-
 * **Fandom Wiki:** Adds On-Sale (`🟢`), Off-Sale (`🔴`), and Limited (`🟡`) status emojis alongside Owned/Not Owned (`✅`/`❌`) indicators and direct catalog links on wiki category pages listing `Catalog:` items. Start at [**Category:Accessories first available by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year) and open any year/subcategory to see it in action.
-
 * **Discord Web:** Displays a green owned checkmark next to Roblox catalog/bundle links shared in Discord messages.
-
 * **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option in the Violentmonkey menu.
 
 <details>
 <summary>More screenshots</summary>
- 
+
 <img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
 
 </details>
+
+---
 
 ### 8. Roblox Search by Creator
 <img width="137" height="90" alt="Screenshot 2026-12-13 024211" src="https://github.com/user-attachments/assets/dd49c581-65fa-4985-be31-d3485e7e46fc" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
-
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
 
 ## Presets & Shared Lists
@@ -160,16 +143,14 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
   * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed**.
 * **My Owned Item Lists** — [`roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-item-lists.json)
   * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
-  * Import via **My Lists → Data → Import JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
+  * Import via **My Lists → Data → Import RoSeal / JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
 
 > **How to download:** Click a file above, then click the **Download raw file** button in the top-right corner of the file viewer before importing it into the script.
 
 ## Privacy & Security
 
 * **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager.
-
 * **No Third-Party Servers:** Scripts only communicate with official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when on the Fandom Wiki).
-
 * **Minimal Permissions:** No `unsafeWindow`, no cookie reading, and no analytics or tracking.
 
 ## Credits
