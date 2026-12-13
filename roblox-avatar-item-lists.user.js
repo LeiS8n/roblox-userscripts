@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.7
+// @version      2.8.8
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -85,6 +85,7 @@
         download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
         refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
         starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.34 8.34 2 9.27l5 4.87L5.82 21 12 17.77 18.18 21l-.59-3.43"/><path d="M18.42 12.76 22 9.27l-6.91-1L12 2l-1.44 2.91"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+        searchOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/></svg>',
     };
 
     // =========================================================================
@@ -970,6 +971,18 @@
             border-color: var(--rail-danger) !important;
             color: #ffffff !important;
         }
+        .rail-org-btn.rail-org-blocked {
+            background: var(--rail-warn) !important;
+            border-color: var(--rail-warn) !important;
+            color: #111317 !important;
+        }
+        .rail-org-btn.rail-org-blocked:hover {
+            filter: brightness(1.08) !important;
+        }
+        .rail-org-btn.rail-org-partial {
+            border-color: var(--rail-warn) !important;
+            color: var(--rail-warn) !important;
+        }
 
         /* Collapsible Groups & Group Toolbars */
         .rail-group-toolbar {
@@ -1455,6 +1468,9 @@
                 collapsedGroups: Array.isArray(parsed.collapsedGroups)
                     ? parsed.collapsedGroups.filter((id) => typeof id === 'string')
                     : [],
+                searchBlockedLists: Array.isArray(parsed.searchBlockedLists)
+                    ? parsed.searchBlockedLists.filter((id) => typeof id === 'string')
+                    : [],
                 lastUsedListId: typeof parsed.lastUsedListId === 'string' ? parsed.lastUsedListId : null,
             };
         } catch {
@@ -1463,6 +1479,7 @@
                 highlightUnlisted: false,
                 groupCollapseMode: 'remember',
                 collapsedGroups: [],
+                searchBlockedLists: [],
                 lastUsedListId: null,
             };
         }
@@ -1480,6 +1497,9 @@
             groupCollapseMode: merged.groupCollapseMode === 'collapsed' ? 'collapsed' : 'remember',
             collapsedGroups: Array.isArray(merged.collapsedGroups)
                 ? [...new Set(merged.collapsedGroups.filter((id) => typeof id === 'string'))]
+                : [],
+            searchBlockedLists: Array.isArray(merged.searchBlockedLists)
+                ? [...new Set(merged.searchBlockedLists.filter((id) => typeof id === 'string'))]
                 : [],
             lastUsedListId: typeof merged.lastUsedListId === 'string' ? merged.lastUsedListId : null,
         };
@@ -1623,6 +1643,9 @@
 
     function clearAllLists() {
         saveData({ lists: [] }, 'items');
+        if (settings.searchBlockedLists.length > 0) {
+            saveSettings({ searchBlockedLists: [] });
+        }
     }
 
     if (typeof GM_addValueChangeListener === 'function') {
@@ -1859,6 +1882,38 @@
         );
         saveData(clone, 'structure');
         return true;
+    }
+
+    function toggleListSearchBlock(listId) {
+        const validIds = new Set(getAllListsFlat().map((x) => x.list.id));
+        const next = new Set(settings.searchBlockedLists.filter((id) => validIds.has(id)));
+        let blocked;
+        if (next.has(listId)) {
+            next.delete(listId);
+            blocked = false;
+        } else {
+            next.add(listId);
+            blocked = true;
+        }
+        saveSettings({ searchBlockedLists: Array.from(next) });
+        return blocked;
+    }
+
+    function toggleGroupSearchBlock(groupId) {
+        const grp = stateData.lists.find((x) => x.type === 'Group' && x.id === groupId);
+        if (!grp || grp.items.length === 0) return null;
+        const validIds = new Set(getAllListsFlat().map((x) => x.list.id));
+        const next = new Set(settings.searchBlockedLists.filter((id) => validIds.has(id)));
+        const allBlocked = grp.items.every((l) => next.has(l.id));
+        for (const l of grp.items) {
+            if (allBlocked) {
+                next.delete(l.id);
+            } else {
+                next.add(l.id);
+            }
+        }
+        saveSettings({ searchBlockedLists: Array.from(next) });
+        return !allBlocked;
     }
 
     function mergeStorageData(current, incoming) {
@@ -2774,6 +2829,7 @@
             }
 
             const q = listSearch.trim().toLowerCase();
+            const searchBlockedSet = new Set(settings.searchBlockedLists);
             const groupIds = getAllGroupIds();
             const hasGroups = groupIds.length > 0;
             const allCollapsed = hasGroups && groupIds.every((id) => collapsedGroups.has(id));
@@ -2820,7 +2876,7 @@
                 for (const entry of stateData.lists) {
                     if (entry.type === 'Group') {
                         const visibleLists = q
-                            ? entry.items.filter((l) => l.name.toLowerCase().includes(q))
+                            ? entry.items.filter((l) => !searchBlockedSet.has(l.id) && l.name.toLowerCase().includes(q))
                             : entry.items;
                         if (q && visibleLists.length === 0) continue;
 
@@ -2842,7 +2898,7 @@
                                 </ul>
                             </li>`);
                     } else {
-                        if (q && !entry.name.toLowerCase().includes(q)) continue;
+                        if (q && (searchBlockedSet.has(entry.id) || !entry.name.toLowerCase().includes(q))) continue;
                         listHtml.push(renderListRow(entry));
                     }
                 }
@@ -3139,6 +3195,7 @@
         const retriedBrokenThumbs = new Set();
         let collapsedGroupIds = getInitialCollapsedSet();
         let lastCollapseMode = settings.groupCollapseMode;
+        let lastSearchBlockedSig = settings.searchBlockedLists.join(',');
 
         // Virtual scrolling state
         const listScrollPositions = new Map();
@@ -4066,14 +4123,17 @@
             }
 
             renderSidebarToolbar();
+            const searchBlockedSet = new Set(settings.searchBlockedLists);
             const allFlat = getAllListsFlat();
             const uniqueAllCount = new Set(allFlat.flatMap((x) => x.list.items.map((it) => `${it.type}_${it.id}`))).size;
 
             const buildSidebarRow = (l, parentGroup) => {
                 const active = selectedListId === l.id;
+                const isSearchBlocked = searchBlockedSet.has(l.id);
                 const gripHtml = organizeMode ? `<span class="rail-drag-handle" title="Drag to reorder">${ICONS.grip}</span>` : '';
                 const rightHtml = organizeMode
                     ? `<span class="rail-org-controls">
+                           <button type="button" class="rail-org-btn rail-act-search-block ${isSearchBlocked ? 'rail-org-blocked' : ''}" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="${isSearchBlocked ? 'Excluded from Add to List search (click to allow)' : 'Exclude from Add to List search'}">${ICONS.searchOff}</button>
                            <button type="button" class="rail-org-btn rail-act-ren" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="Rename List">${ICONS.edit}</button>
                            <button type="button" class="rail-org-btn rail-del rail-act-del-node" data-rail-node="${escapeHtml(l.id)}" data-rail-name="${escapeHtml(l.name)}" title="Delete List">${ICONS.close}</button>
                        </span>`
@@ -4129,9 +4189,13 @@
                     const gName = entry.isDefault ? 'Unsorted' : (entry.name || 'Unnamed');
                     const isCollapsed = !q && collapsedGroupIds.has(entry.id);
                     const hasActive = visibleItems.some((sub) => sub.id === selectedListId);
+                    const blockedCount = entry.items.filter((sub) => searchBlockedSet.has(sub.id)).length;
+                    const allGroupBlocked = entry.items.length > 0 && blockedCount === entry.items.length;
+                    const partialGroupBlocked = blockedCount > 0 && blockedCount < entry.items.length;
                     const gGrip = organizeMode ? `<span class="rail-drag-handle" title="Drag to reorder group">${ICONS.grip}</span>` : '';
                     const gRight = organizeMode
                         ? `<span class="rail-org-controls" style="margin-left:auto;">
+                               ${entry.items.length > 0 ? `<button type="button" class="rail-org-btn rail-act-group-search-block ${allGroupBlocked ? 'rail-org-blocked' : partialGroupBlocked ? 'rail-org-partial' : ''}" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="${allGroupBlocked ? 'All lists excluded from Add to List search (click to allow all)' : partialGroupBlocked ? `${blockedCount}/${entry.items.length} lists excluded from Add to List search (click to exclude all)` : 'Exclude all lists in this group from Add to List search'}">${ICONS.searchOff}</button>` : ''}
                                ${entry.items.length > 1 ? `<button type="button" class="rail-org-btn rail-act-sort" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Sort Lists A–Z">${ICONS.sortAZ}</button>` : ''}
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-act-ren" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Rename Group">${ICONS.edit}</button>` : ''}
                                ${!entry.isDefault ? `<button type="button" class="rail-org-btn rail-del rail-act-del-node" data-rail-node="${escapeHtml(entry.id)}" data-rail-name="${escapeHtml(gName)}" title="Ungroup">${ICONS.close}</button>` : ''}
@@ -4216,6 +4280,33 @@
                 });
             });
 
+            sidebarScroll.querySelectorAll('.rail-act-search-block').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const blocked = toggleListSearchBlock(btn.dataset.railNode);
+                    showToast(
+                        blocked
+                            ? `Excluded "${btn.dataset.railName}" from Add to List search`
+                            : `Allowed "${btn.dataset.railName}" in Add to List search`,
+                        'info',
+                    );
+                });
+            });
+
+            sidebarScroll.querySelectorAll('.rail-act-group-search-block').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const blocked = toggleGroupSearchBlock(btn.dataset.railNode);
+                    if (blocked === null) return;
+                    showToast(
+                        blocked
+                            ? `Excluded all lists in "${btn.dataset.railName}" from Add to List search`
+                            : `Allowed all lists in "${btn.dataset.railName}" in Add to List search`,
+                        'info',
+                    );
+                });
+            });
+
             sidebarScroll.querySelectorAll('.rail-act-sort').forEach((btn) => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -4268,12 +4359,18 @@
         const onSettingsChanged = () => {
             cacheLabelEl.textContent = formatCacheLabel();
             unlistedToggleBtn.classList.toggle('rail-btn-warn-active', settings.highlightUnlisted);
+            const nextBlockedSig = settings.searchBlockedLists.join(',');
+            const blockedChanged = nextBlockedSig !== lastSearchBlockedSig;
+            if (blockedChanged) lastSearchBlockedSig = nextBlockedSig;
+
             if (settings.groupCollapseMode !== lastCollapseMode) {
                 lastCollapseMode = settings.groupCollapseMode;
                 collapsedGroupIds = getInitialCollapsedSet();
                 renderSidebar();
             } else if (settings.groupCollapseMode === 'remember') {
                 collapsedGroupIds = getInitialCollapsedSet();
+                renderSidebar();
+            } else if (blockedChanged && organizeMode) {
                 renderSidebar();
             }
         };
