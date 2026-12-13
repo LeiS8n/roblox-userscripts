@@ -28,6 +28,7 @@ All scripts work independently (no external extensions required), support locali
 ## Feature Details
 
 ### 1. Roblox Avatar Item Lists
+<img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
 * Standalone replacement for RoSeal's Avatar Item Lists.
 
@@ -43,7 +44,15 @@ All scripts work independently (no external extensions required), support locali
 
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
 
+<details>
+<summary>More screenshots</summary>
+ 
+<img width="2655" height="2350" alt="ResizedImage_2026-12-13_01-17-40_7735" src="https://github.com/user-attachments/assets/7bcf24de-96cf-46ba-a743-c2e5375fcad6" />
+
+</details>
+
 ### 2. Roblox Catalog Creator Blocker
+<img width="655" height="601" alt="Screenshot 2026-12-13 014440" src="https://github.com/user-attachments/assets/8f63821e-feb1-4af2-a864-52019387df2e" />
 
 * Hide catalog items from specific Users or Groups on `/catalog` and `/marketplace`.
 
@@ -55,10 +64,16 @@ All scripts work independently (no external extensions required), support locali
 
 * **Blocked Creator Indicators:** Displays a red shield badge on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles when blocking is toggled off, plus a **Blocked** pill next to the creator's name on item and bundle pages.
 
-* **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default
-* ).
+* **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
 
 * **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
+
+<details>
+<summary>More screenshots</summary>
+ 
+<img width="2417" height="2111" alt="ResizedImage_2026-12-13_01-43-31_2750" src="https://github.com/user-attachments/assets/c8659440-5434-4627-8d10-b46ef20365dd" />
+
+</details>
 
 ### 3. Roblox Catalog Duplicate Creator Highlighter
 
