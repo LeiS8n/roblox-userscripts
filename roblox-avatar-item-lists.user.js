@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.11
+// @version      2.8.12
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1419,7 +1419,54 @@
             gap: 6px !important;
         }
 
+        /* Floating Unlisted Mode Indicator Pill */
+        .rail-unlisted-bar {
+            position: fixed !important;
+            bottom: 14px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 100029 !important;
+            max-width: calc(100vw - 20px) !important;
+            padding: 8px 12px !important;
+            border-radius: 12px !important;
+            background: var(--rail-bg) !important;
+            color: var(--rail-text) !important;
+            border: 1.5px solid var(--rail-warn) !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 10px !important;
+            font-family: inherit !important;
+            box-sizing: border-box !important;
+        }
+        body.rail-unfav-mode .rail-unlisted-bar {
+            bottom: 70px !important;
+        }
+        .rail-unlisted-bar-info {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
+        }
+        .rail-unlisted-bar-info svg {
+            width: 16px !important;
+            height: 16px !important;
+            color: var(--rail-warn) !important;
+            flex-shrink: 0 !important;
+        }
+        .rail-unlisted-bar-actions {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+
         @media (max-width: 720px) {
+            body.rail-unfav-mode .rail-unlisted-bar {
+                bottom: 108px !important;
+            }
             .rail-modal {
                 height: 92vh !important;
                 max-height: none !important;
@@ -1461,7 +1508,6 @@
             const days = Number(parsed.cacheDays);
             return {
                 cacheDays: Number.isFinite(days) && days >= 0 && days <= 365 ? Math.floor(days) : DEFAULT_CACHE_DAYS,
-                highlightUnlisted: Boolean(parsed.highlightUnlisted),
                 groupCollapseMode: parsed.groupCollapseMode === 'collapsed' ? 'collapsed' : 'remember',
                 collapsedGroups: Array.isArray(parsed.collapsedGroups)
                     ? parsed.collapsedGroups.filter((id) => typeof id === 'string')
@@ -1474,7 +1520,6 @@
         } catch {
             return {
                 cacheDays: DEFAULT_CACHE_DAYS,
-                highlightUnlisted: false,
                 groupCollapseMode: 'remember',
                 collapsedGroups: [],
                 searchBlockedLists: [],
@@ -1491,7 +1536,6 @@
         const days = Number(merged.cacheDays);
         settings = {
             cacheDays: Number.isFinite(days) && days >= 0 && days <= 365 ? Math.floor(days) : DEFAULT_CACHE_DAYS,
-            highlightUnlisted: Boolean(merged.highlightUnlisted),
             groupCollapseMode: merged.groupCollapseMode === 'collapsed' ? 'collapsed' : 'remember',
             collapsedGroups: Array.isArray(merged.collapsedGroups)
                 ? [...new Set(merged.collapsedGroups.filter((id) => typeof id === 'string'))]
@@ -2647,7 +2691,7 @@
     document.addEventListener('click', (e) => {
         if (!unfavoriteMode || !isAvatarPage()) return;
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        if (e.target.closest?.('.rail-unfav-bar, .rail-backdrop, .rail-popover, .rail-avatar-lists-btn')) return;
+        if (e.target.closest?.('.rail-unfav-bar, .rail-unlisted-bar, .rail-backdrop, .rail-popover, .rail-avatar-lists-btn')) return;
 
         const selector = SELECTORS.avatarPageCards.join(', ');
         const card = e.target.closest?.(selector);
@@ -3256,7 +3300,7 @@
                 <div class="rail-modal-title">${ICONS.lists} Avatar Item Lists</div>
                 <input type="search" class="rail-input rail-search-input" style="max-width:210px;" placeholder="Filter items or ID...">
                 <button type="button" class="rail-btn rail-toggle-org">${ICONS.edit} Organize</button>
-                <button type="button" class="rail-btn rail-toggle-unlisted ${settings.highlightUnlisted ? 'rail-btn-warn-active' : ''}" title="Highlight tiles on /my/avatar that aren't in any list">${ICONS.highlight} Unlisted</button>
+                ${isAvatarPage() ? `<button type="button" class="rail-btn rail-toggle-unlisted ${unlistedMode ? 'rail-btn-warn-active' : ''}" title="Highlight tiles on /my/avatar that aren't in any list">${ICONS.highlight} Unlisted</button>` : ''}
                 ${isAvatarPage() ? `<button type="button" class="rail-btn rail-toggle-unfav ${unfavoriteMode ? 'rail-btn-danger' : ''}" title="Select tiles on /my/avatar or in My Lists to batch unfavorite">${ICONS.starOff} Unfavorite</button>` : ''}
                 <button type="button" class="rail-btn rail-btn-cache" title="Configure thumbnail recache days & refresh">${ICONS.clock} <span class="rail-cache-label">${escapeHtml(formatCacheLabel())}</span></button>
                 <button type="button" class="rail-btn rail-btn-data" title="Import, Export, or Clear All Lists">${ICONS.database} Data ${ICONS.chevronDown}</button>
@@ -4363,7 +4407,6 @@
         // Header & Toolbar static bindings
         const onSettingsChanged = () => {
             cacheLabelEl.textContent = formatCacheLabel();
-            unlistedToggleBtn.classList.toggle('rail-btn-warn-active', settings.highlightUnlisted);
             const nextBlockedSig = settings.searchBlockedLists.join(',');
             const blockedChanged = nextBlockedSig !== lastSearchBlockedSig;
             if (blockedChanged) lastSearchBlockedSig = nextBlockedSig;
@@ -4378,6 +4421,10 @@
             } else if (blockedChanged && organizeMode) {
                 renderSidebar();
             }
+        };
+
+        const onUnlistedUiChanged = () => {
+            unlistedToggleBtn?.classList.toggle('rail-btn-warn-active', unlistedMode);
         };
 
         const onUnfavUiChanged = () => {
@@ -4449,6 +4496,7 @@
             window.removeEventListener('touchmove', onModalTouchMove, true);
             dataChangeListeners.delete(onDataChanged);
             settingsChangeListeners.delete(onSettingsChanged);
+            unlistedUiListeners.delete(onUnlistedUiChanged);
             unfavUiListeners.delete(onUnfavUiChanged);
             backdrop.remove();
             activeModal = null;
@@ -4463,10 +4511,8 @@
             renderSidebar();
         });
 
-        unlistedToggleBtn.addEventListener('click', () => {
-            const next = !settings.highlightUnlisted;
-            saveSettings({ highlightUnlisted: next });
-            showToast(next ? 'Highlighting unlisted tiles on Avatar page' : 'Unlisted tile highlight off', 'info');
+        unlistedToggleBtn?.addEventListener('click', () => {
+            setUnlistedMode(!unlistedMode);
         });
 
         unfavToggleBtn?.addEventListener('click', () => {
@@ -4625,6 +4671,7 @@
         document.addEventListener('keydown', onEsc, true);
         dataChangeListeners.add(onDataChanged);
         settingsChangeListeners.add(onSettingsChanged);
+        unlistedUiListeners.add(onUnlistedUiChanged);
         unfavUiListeners.add(onUnfavUiChanged);
 
         backdrop.cleanup = closeModal;
@@ -4651,11 +4698,52 @@
         return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?my\/avatar/i.test(window.location.pathname);
     }
 
-    function applyUnlistedHighlightMode() {
-        const active = Boolean(settings.highlightUnlisted && isAvatarPage());
-        document.body.classList.toggle('rail-highlight-unlisted-mode', active);
+    let unlistedMode = false;
+    let unlistedBarEl = null;
+    const unlistedUiListeners = new Set();
+
+    function renderUnlistedBar() {
+        if (!unlistedMode || !isAvatarPage()) {
+            if (unlistedBarEl) {
+                unlistedBarEl.remove();
+                unlistedBarEl = null;
+            }
+            return;
+        }
+
+        if (!unlistedBarEl) {
+            unlistedBarEl = document.createElement('div');
+            unlistedBarEl.className = 'rail-unlisted-bar';
+            unlistedBarEl.innerHTML = `
+                <span class="rail-unlisted-bar-info">${ICONS.highlight}<span>Unlisted Mode</span></span>
+                <span class="rail-unlisted-bar-actions">
+                    <button type="button" class="rail-btn rail-unlisted-exit">Exit</button>
+                </span>
+            `;
+            unlistedBarEl.querySelector('.rail-unlisted-exit').addEventListener('click', () => {
+                setUnlistedMode(false);
+            });
+            document.body.appendChild(unlistedBarEl);
+        }
     }
-    settingsChangeListeners.add(applyUnlistedHighlightMode);
+
+    function applyUnlistedHighlightMode() {
+        const active = Boolean(unlistedMode && isAvatarPage());
+        document.body.classList.toggle('rail-highlight-unlisted-mode', active);
+        renderUnlistedBar();
+    }
+
+    function setUnlistedMode(enabled, { silent = false } = {}) {
+        unlistedMode = Boolean(enabled && isAvatarPage());
+        applyUnlistedHighlightMode();
+        unlistedUiListeners.forEach((fn) => fn());
+        if (!silent) {
+            showToast(
+                unlistedMode ? 'Highlighting unlisted tiles on Avatar page' : 'Unlisted tile highlight off',
+                'info',
+            );
+        }
+    }
 
     // --- 9A. Item Details Page (/catalog/<id>) ---
     function updateItemPageButtonState(btn, assetId) {
@@ -4884,7 +4972,7 @@
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost, .rail-unfav-bar, .rail-unfav-flash',
+            '.rail-tile-btn, .rail-popover, .rail-backdrop, .rail-item-info-row, .rail-item-page-btn, .rail-avatar-lists-btn, .rail-toast, .rail-drag-ghost, .rail-unfav-bar, .rail-unlisted-bar, .rail-unfav-flash',
         ));
     }
 
@@ -4927,6 +5015,9 @@
         closePopover();
         if (!isAvatarPage() && unfavoriteMode) {
             setUnfavoriteMode(false, { silent: true });
+        }
+        if (!isAvatarPage() && unlistedMode) {
+            setUnlistedMode(false, { silent: true });
         }
         setupItemPageButton();
         setupAvatarPageControls();
