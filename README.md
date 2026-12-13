@@ -71,11 +71,12 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
  
-<img width="2417" height="2111" alt="ResizedImage_2026-12-13_01-43-31_2750" src="https://github.com/user-attachments/assets/c8659440-5434-4627-8d10-b46ef20365dd" />
+<img width="2400" height="2093" alt="ResizedImage_2026-12-13_01-50-32_4271" src="https://github.com/user-attachments/assets/1eb81a9f-1627-4711-8a89-07e66f3fe396" />
 
 </details>
 
 ### 3. Roblox Catalog Duplicate Creator Highlighter
+<img width="1220" height="1228" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
 * Automatically detects when the same creator appears multiple times on a catalog page.
 
@@ -98,12 +99,20 @@ All scripts work independently (no external extensions required), support locali
 * **Clean Controls:** Includes reload-free toggles in your userscript manager menu.
 
 ### 5. Roblox Discord Notifier Helper
+<img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
 
 * **ID Copier:** One-click **Copy Asset/Bundle ID** directly from the popover menu.
 
 * **Channel Templates:** One-click formatting for **Ripoffs**, **Notable**, and **Addons** with emoji-free item names, clean item links, non-Plus original prices (left blank if off-sale), and a trailing blank line ready for a custom note.
+
+<details>
+<summary>More screenshots</summary>
+ 
+<img width="873" height="437" alt="Screenshot 2026-12-13 015652" src="https://github.com/user-attachments/assets/28a4d3d4-82be-45b2-83c8-43163558c38f" />
+
+</details>
 
 ### 6. Roblox Embedded Profile Inventory
 
@@ -114,6 +123,7 @@ All scripts work independently (no external extensions required), support locali
 * Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
 
 ### 7. Roblox Owned Indicators (Catalog, Wiki & Discord)
+<img width="1126" height="1133" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
 
@@ -127,7 +137,15 @@ All scripts work independently (no external extensions required), support locali
 
 * **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option in the Violentmonkey menu.
 
+<details>
+<summary>More screenshots</summary>
+ 
+<img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
+
+</details>
+
 ### 8. Roblox Search by Creator
+<img width="137" height="90" alt="Screenshot 2026-12-13 024211" src="https://github.com/user-attachments/assets/dd49c581-65fa-4985-be31-d3485e7e46fc" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 
