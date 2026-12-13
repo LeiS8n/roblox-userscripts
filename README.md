@@ -20,8 +20,9 @@ All scripts work independently (no external extensions required), support locali
 | [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
 | [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| [**Roblox Owned Indicators**](#7-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| [**Roblox Search by Creator**](#8-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| [**Roblox Misc Features**](#7-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, starting with Inventory Acquired Dates on your own and public inventories. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| [**Roblox Owned Indicators**](#8-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| [**Roblox Search by Creator**](#9-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
@@ -109,7 +110,14 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 7. Roblox Owned Indicators (Catalog, Wiki & Discord)
+### 7. Roblox Misc Features
+
+* Modular collection of small Roblox quality-of-life features with reload-free toggles in your userscript manager menu.
+* **Inventory Acquired Dates:** Displays when each asset or badge was acquired directly under its caption on your own inventory, other users' public inventories, and embedded profile inventories, with the exact date, time, and relative age on hover.
+
+---
+
+### 8. Roblox Owned Indicators (Catalog, Wiki & Discord)
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
@@ -128,7 +136,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 8. Roblox Search by Creator
+### 9. Roblox Search by Creator
 <img width="137" height="90" alt="Screenshot 2026-12-13 024211" src="https://github.com/user-attachments/assets/dd49c581-65fa-4985-be31-d3485e7e46fc" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
@@ -157,7 +165,7 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
 
 Several features and quality-of-life ideas in this collection were inspired by classic Roblox browser extensions:
 
-* [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Search by Creator, and the Catalog Hide Owned toggle.
+* [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
 * [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
 * **Google Gemini** — Assisted with development and optimization.
 
