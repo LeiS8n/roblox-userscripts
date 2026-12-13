@@ -113,7 +113,7 @@ All scripts work independently (no external extensions required), support locali
 ### 7. Roblox Misc Features
 
 * Modular collection of small Roblox quality-of-life features with reload-free toggles in your userscript manager menu.
-* **Inventory Acquired Dates:** Displays when each asset or badge was acquired directly under its caption on your own inventory, other users' public inventories, and embedded profile inventories, with the exact date, time, and relative age on hover.
+* **Inventory Acquired Dates:** Displays when each asset or badge was acquired as a hover overlay on the item thumbnail across your own inventory, other users' public inventories, and embedded profile inventories.
 
 ---
 
