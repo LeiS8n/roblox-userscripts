@@ -1,0 +1,682 @@
+// ==UserScript==
+// @name         Roblox Misc Features
+// @namespace    roblox-misc-features
+// @version      1.0.0
+// @description  Modular collection of small quality-of-life features for Roblox, starting with Inventory Acquired Dates on your own and public inventories.
+// @author       LeiSatan
+// @license      MIT
+// @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
+// @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
+// @match        *://*.roblox.com/*
+// @grant        GM_addStyle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    // =========================================================================
+    // 1. SHARED SETTINGS, FEATURE REGISTRY & MENU TOGGLES
+    // =========================================================================
+    const SETTINGS_KEY = 'roblox_misc_features_settings_v1';
+
+    const DEFAULT_SETTINGS = {
+        inventoryAcquiredDates: true,
+    };
+
+    function loadSettings() {
+        try {
+            const raw = GM_getValue(SETTINGS_KEY, null);
+            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
+            return { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+        } catch {
+            return { ...DEFAULT_SETTINGS };
+        }
+    }
+
+    let settings = loadSettings();
+
+    function saveSettings(partial) {
+        settings = { ...settings, ...partial };
+        GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
+        syncAllFeatures();
+        rebuildMenu();
+    }
+
+    // Shared Roblox fetch helper (cookie auth + automatic CSRF token retry)
+    let csrfToken = '';
+    async function rbxFetch(url, options = {}) {
+        const method = (options.method || 'GET').toUpperCase();
+        const headers = { ...(options.headers || {}) };
+        if (options.body && !headers['Content-Type']) {
+            headers['Content-Type'] = 'application/json';
+        }
+        if (method !== 'GET' && csrfToken) {
+            headers['x-csrf-token'] = csrfToken;
+        }
+
+        let res = await fetch(url, { credentials: 'include', ...options, method, headers });
+        if (res.status === 403 && res.headers.has('x-csrf-token')) {
+            csrfToken = res.headers.get('x-csrf-token');
+            headers['x-csrf-token'] = csrfToken;
+            res = await fetch(url, { credentials: 'include', ...options, method, headers });
+        }
+        return res;
+    }
+
+    // =========================================================================
+    // 2. FEATURE MODULE: INVENTORY ACQUIRED DATES
+    // =========================================================================
+    const InventoryAcquiredDatesFeature = (() => {
+        const CARD_SELECTOR = '.item-card-container, .item-card';
+        const MAX_PAGES_PER_SWEEP = 15;
+
+        // Maps Roblox inventory URL hash / active category labels -> AssetTypeId
+        const HASH_TO_ASSET_TYPE = new Map([
+            // Accessories
+            ['accessories', 8],
+            ['hat', 8],
+            ['hats', 8],
+            ['hair', 41],
+            ['hair-accessory', 41],
+            ['face', 42],
+            ['face-accessory', 42],
+            ['neck', 43],
+            ['neck-accessory', 43],
+            ['shoulder', 44],
+            ['shoulder-accessory', 44],
+            ['front', 45],
+            ['front-accessory', 45],
+            ['back', 46],
+            ['back-accessory', 46],
+            ['waist', 47],
+            ['waist-accessory', 47],
+            // Classic Clothing
+            ['classic-t-shirts', 2],
+            ['t-shirts', 2],
+            ['classic-shirts', 11],
+            ['shirts', 11],
+            ['classic-pants', 12],
+            ['pants', 12],
+            // Layered Clothing
+            ['t-shirt-accessories', 64],
+            ['shirt-accessories', 65],
+            ['pants-accessories', 66],
+            ['jackets', 67],
+            ['sweaters', 68],
+            ['shorts', 69],
+            ['left-shoes', 70],
+            ['right-shoes', 71],
+            ['dresses-and-skirts', 72],
+            ['dresses-skirts', 72],
+            // Body & Animations
+            ['heads', 17],
+            ['dynamic-heads', 79],
+            ['faces', 18],
+            ['gear', 19],
+            ['gears', 19],
+            ['animations', 24],
+            ['avatar-animations', 24],
+            ['emotes', 61],
+            ['eyebrows', 76],
+            ['eyelashes', 77],
+            ['moods', 78],
+            // Creator / Library Assets
+            ['audio', 3],
+            ['models', 10],
+            ['decals', 13],
+            ['plugins', 38],
+            ['meshes', 40],
+            ['video', 62],
+            ['videos', 62],
+        ]);
+
+        const shortDateFmt = new Intl.DateTimeFormat(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+        });
+
+        const fullDateFmt = new Intl.DateTimeFormat(undefined, {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+
+        let styleInjected = false;
+        let active = false;
+        let observer = null;
+        let scanTimer = null;
+        let cachedLoggedInUserId = null;
+        let lastUrl = window.location.href;
+
+        // Per-session caches
+        // userId -> Map<assetId, { created: string, earliest: string }>
+        const assetDateCache = new Map();
+        // userId -> Map<badgeId, string>
+        const badgeDateCache = new Map();
+        // `${userId}_${assetTypeId}` -> { cursor: string|null, done: boolean, blocked: boolean, running: Promise|null }
+        const typePageState = new Map();
+        // assetId -> assetTypeId (discovered via catalog details fallback)
+        const assetTypeCache = new Map();
+        const inFlightBadges = new Set();
+
+        function ensureStyles() {
+            if (styleInjected) return;
+            styleInjected = true;
+            GM_addStyle(`
+                .rmisc-acquired-date {
+                    display: block !important;
+                    margin-top: 2px !important;
+                    font-size: 11px !important;
+                    font-weight: 500 !important;
+                    line-height: 1.3 !important;
+                    color: #9ca3af !important;
+                    white-space: nowrap !important;
+                    overflow: hidden !important;
+                    text-overflow: ellipsis !important;
+                    pointer-events: auto !important;
+                }
+                body.light-theme .rmisc-acquired-date {
+                    color: #60656f !important;
+                }
+                .item-card-container .item-card-caption:has(.rmisc-acquired-date) {
+                    height: auto !important;
+                    max-height: none !important;
+                }
+            `);
+        }
+
+        function isInventoryPage() {
+            return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(?:\d+\/)?inventory(?:\/|$)/i.test(window.location.pathname);
+        }
+
+        async function resolveTargetUserId() {
+            const pathMatch = window.location.pathname.match(/\/users\/(\d+)\/inventory(?:\/|$)/i);
+            if (pathMatch) return pathMatch[1];
+
+            if (cachedLoggedInUserId) return cachedLoggedInUserId;
+
+            const metaId = document.querySelector('meta[name="user-data"]')?.getAttribute('data-userid');
+            if (metaId && /^\d+$/.test(metaId)) {
+                cachedLoggedInUserId = metaId;
+                return cachedLoggedInUserId;
+            }
+
+            const navProfile = document.querySelector('#navigation a[href*="/users/"][href*="/profile"], .navbar a[href*="/users/"][href*="/profile"]');
+            const navMatch = navProfile?.getAttribute('href')?.match(/\/users\/(\d+)\/profile/i);
+            if (navMatch) {
+                cachedLoggedInUserId = navMatch[1];
+                return cachedLoggedInUserId;
+            }
+
+            try {
+                const res = await rbxFetch('https://users.roblox.com/v1/users/authenticated');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.id) {
+                        cachedLoggedInUserId = String(data.id);
+                        return cachedLoggedInUserId;
+                    }
+                }
+            } catch {}
+            return null;
+        }
+
+        function formatRelativeAge(date) {
+            const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+            if (diffSec < 60) return 'just now';
+            const diffMin = Math.floor(diffSec / 60);
+            if (diffMin < 60) return `${diffMin}m ago`;
+            const diffHr = Math.floor(diffMin / 60);
+            if (diffHr < 24) return `${diffHr}h ago`;
+            const diffDay = Math.floor(diffHr / 24);
+            if (diffDay < 30) return `${diffDay}d ago`;
+            const diffMo = Math.floor(diffDay / 30.44);
+            if (diffMo < 12) return `${diffMo}mo ago`;
+            const yrs = (diffDay / 365.25).toFixed(1).replace(/\.0$/, '');
+            return `${yrs}y ago`;
+        }
+
+        function formatDateLabel(isoStr, latestIsoStr = null) {
+            const d = new Date(isoStr);
+            if (Number.isNaN(d.getTime())) return null;
+            const shortText = `Acquired ${shortDateFmt.format(d)}`;
+            let title = `Acquired: ${fullDateFmt.format(d)} (${formatRelativeAge(d)})`;
+            if (latestIsoStr && latestIsoStr !== isoStr) {
+                const latest = new Date(latestIsoStr);
+                if (!Number.isNaN(latest.getTime())) {
+                    title = `First acquired: ${fullDateFmt.format(d)} (${formatRelativeAge(d)})\nLatest copy: ${fullDateFmt.format(latest)}`;
+                }
+            }
+            return { shortText, title };
+        }
+
+        function normalizeCard(node) {
+            if (node.matches('.item-card-container')) return node;
+            return node.querySelector('.item-card-container') || node;
+        }
+
+        function extractInventoryCardInfo(card) {
+            if (card.closest('.recommendations-container, #sponsored-catalog-items')) return null;
+
+            const link = card.querySelector('a.item-card-link, a[href*="/catalog/"], a[href*="/library/"], a[href*="/badges/"], a[href*="/bundles/"], a[href*="/game-pass/"], a.item-card-thumb-container');
+            if (link) {
+                const href = link.getAttribute('href') || '';
+                const badgeMatch = href.match(/\/badges\/(\d+)/i);
+                if (badgeMatch) return { id: Number(badgeMatch[1]), kind: 'Badge' };
+
+                const bundleMatch = href.match(/\/bundles\/(\d+)/i);
+                if (bundleMatch) return { id: Number(bundleMatch[1]), kind: 'Bundle' };
+
+                const passMatch = href.match(/\/game-pass\/(\d+)/i);
+                if (passMatch) return { id: Number(passMatch[1]), kind: 'GamePass' };
+
+                const assetMatch = href.match(/\/(?:catalog|library)\/(\d+)/i);
+                if (assetMatch) return { id: Number(assetMatch[1]), kind: 'Asset' };
+            }
+
+            const thumb = card.querySelector('.item-card-thumb, [data-thumbnail-target-id]');
+            if (thumb) {
+                const tid = Number(thumb.getAttribute('data-thumbnail-target-id'));
+                const tType = (thumb.getAttribute('data-thumbnail-type') || '').toLowerCase();
+                if (Number.isFinite(tid) && tid > 0) {
+                    if (tType === 'badge' || tType === 'badgeicon') return { id: tid, kind: 'Badge' };
+                    if (tType === 'bundle' || tType === 'outfit' || tType === 'gamepass') return null;
+                    return { id: tid, kind: 'Asset' };
+                }
+            }
+
+            return null;
+        }
+
+        function renderCardDate(card, isoStr, latestIsoStr = null) {
+            const formatted = formatDateLabel(isoStr, latestIsoStr);
+            if (!formatted) return;
+
+            const caption = card.querySelector('.item-card-caption') || card;
+            let el = caption.querySelector(':scope > .rmisc-acquired-date');
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'rmisc-acquired-date';
+                caption.appendChild(el);
+            }
+            if (el.textContent !== formatted.shortText) el.textContent = formatted.shortText;
+            if (el.title !== formatted.title) el.title = formatted.title;
+        }
+
+        function removeAllRenderedDates() {
+            document.querySelectorAll('.rmisc-acquired-date').forEach((el) => el.remove());
+        }
+
+        function guessAssetTypeIdFromPage() {
+            const rawHash = decodeURIComponent(window.location.hash || '').replace(/^#!?\/?/, '').toLowerCase().trim();
+            if (rawHash) {
+                const parts = rawHash.split(/[/?&]+/).filter(Boolean);
+                // Prefer most specific segment (e.g. accessories/hair -> hair)
+                for (let i = parts.length - 1; i >= 0; i--) {
+                    const hit = HASH_TO_ASSET_TYPE.get(parts[i]);
+                    if (hit) return hit;
+                }
+            }
+
+            // Fallback: check active subcategory or category label in the DOM
+            const activeSub = document.querySelector('.inventory-menu .active a, .menu-vertical .active a, .subcategories-container .active, .dropdown-menu .active')?.textContent?.trim().toLowerCase();
+            if (activeSub) {
+                const slug = activeSub.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                const hit = HASH_TO_ASSET_TYPE.get(slug);
+                if (hit) return hit;
+            }
+            return null;
+        }
+
+        async function discoverAssetTypesForIds(assetIds) {
+            const unknown = assetIds.filter((id) => !assetTypeCache.has(id));
+            if (unknown.length > 0) {
+                try {
+                    const res = await rbxFetch('https://catalog.roblox.com/v1/catalog/items/details', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            items: unknown.slice(0, 50).map((id) => ({ itemType: 'Asset', id })),
+                        }),
+                    });
+                    if (res.ok) {
+                        const json = await res.json();
+                        for (const d of json.data || []) {
+                            if (d?.id && Number.isFinite(Number(d.assetType))) {
+                                assetTypeCache.set(Number(d.id), Number(d.assetType));
+                            }
+                        }
+                    }
+                } catch {}
+            }
+
+            const types = new Set();
+            for (const id of assetIds) {
+                const t = assetTypeCache.get(id);
+                if (t) types.add(t);
+            }
+            return Array.from(types);
+        }
+
+        async function fetchAssetTypeUntilFound(userId, assetTypeId, neededIds) {
+            const stateKey = `${userId}_${assetTypeId}`;
+            let st = typePageState.get(stateKey);
+            if (!st) {
+                st = { cursor: '', done: false, blocked: false, running: null };
+                typePageState.set(stateKey, st);
+            }
+            if (st.done || st.blocked) return;
+            if (st.running) {
+                await st.running;
+                return;
+            }
+
+            if (!assetDateCache.has(userId)) assetDateCache.set(userId, new Map());
+            const userMap = assetDateCache.get(userId);
+
+            st.running = (async () => {
+                let pagesFetched = 0;
+
+                while (!st.done && !st.blocked && pagesFetched < MAX_PAGES_PER_SWEEP) {
+                    if (!active || !isInventoryPage()) break;
+                    if (neededIds.every((id) => userMap.has(id))) break;
+
+                    const cursorParam = st.cursor ? `&cursor=${encodeURIComponent(st.cursor)}` : '';
+                    const url = `https://inventory.roblox.com/v2/users/${userId}/inventory/${assetTypeId}?limit=100&sortOrder=Desc${cursorParam}`;
+
+                    try {
+                        const res = await rbxFetch(url);
+                        if (res.status === 403 || res.status === 400 || res.status === 404) {
+                            st.blocked = true;
+                            break;
+                        }
+                        if (res.status === 429) {
+                            await new Promise((r) => setTimeout(r, 2000));
+                            break;
+                        }
+                        if (!res.ok) break;
+
+                        const json = await res.json();
+                        for (const item of json.data || []) {
+                            const aid = Number(item.assetId);
+                            if (!Number.isFinite(aid) || !item.created) continue;
+                            assetTypeCache.set(aid, assetTypeId);
+
+                            const prev = userMap.get(aid);
+                            if (!prev) {
+                                userMap.set(aid, { earliest: item.created, latest: item.created });
+                            } else {
+                                // Since sortOrder=Desc returns newest first, later hits are older (first acquired)
+                                const prevEarliestMs = Date.parse(prev.earliest);
+                                const curMs = Date.parse(item.created);
+                                if (Number.isFinite(curMs) && (!Number.isFinite(prevEarliestMs) || curMs < prevEarliestMs)) {
+                                    prev.earliest = item.created;
+                                }
+                            }
+                        }
+
+                        pagesFetched++;
+                        if (json.nextPageCursor) {
+                            st.cursor = json.nextPageCursor;
+                        } else {
+                            st.done = true;
+                            break;
+                        }
+
+                        if (!neededIds.every((id) => userMap.has(id))) {
+                            await new Promise((r) => setTimeout(r, 150));
+                        }
+                    } catch {
+                        break;
+                    }
+                }
+            })();
+
+            try {
+                await st.running;
+            } finally {
+                st.running = null;
+            }
+        }
+
+        async function fetchBadgeDates(userId, badgeIds) {
+            if (!badgeDateCache.has(userId)) badgeDateCache.set(userId, new Map());
+            const bMap = badgeDateCache.get(userId);
+            const missing = badgeIds.filter((id) => !bMap.has(id) && !inFlightBadges.has(`${userId}_${id}`));
+            if (missing.length === 0) return;
+
+            const batch = missing.slice(0, 100);
+            batch.forEach((id) => inFlightBadges.add(`${userId}_${id}`));
+            try {
+                const url = `https://badges.roblox.com/v1/users/${userId}/badges/awarded-dates?badgeIds=${batch.join(',')}`;
+                const res = await rbxFetch(url);
+                if (res.ok) {
+                    const json = await res.json();
+                    for (const entry of json.data || []) {
+                        if (entry?.badgeId && entry?.awardedDate) {
+                            bMap.set(Number(entry.badgeId), entry.awardedDate);
+                        }
+                    }
+                }
+            } catch {} finally {
+                batch.forEach((id) => inFlightBadges.delete(`${userId}_${id}`));
+            }
+        }
+
+        function paintVisibleCards(userId, cardsWithInfo) {
+            const aMap = assetDateCache.get(userId);
+            const bMap = badgeDateCache.get(userId);
+
+            for (const { card, info } of cardsWithInfo) {
+                if (!card.isConnected) continue;
+                if (info.kind === 'Asset' && aMap?.has(info.id)) {
+                    const rec = aMap.get(info.id);
+                    renderCardDate(card, rec.earliest, rec.latest);
+                } else if (info.kind === 'Badge' && bMap?.has(info.id)) {
+                    renderCardDate(card, bMap.get(info.id));
+                }
+            }
+        }
+
+        async function scanVisibleInventory() {
+            if (!active || !isInventoryPage()) return;
+
+            const userId = await resolveTargetUserId();
+            if (!userId || !active) return;
+
+            const seenCards = new Set();
+            const cardsWithInfo = [];
+            for (const raw of document.querySelectorAll(CARD_SELECTOR)) {
+                const card = normalizeCard(raw);
+                if (seenCards.has(card)) continue;
+                seenCards.add(card);
+                const info = extractInventoryCardInfo(card);
+                if (info && (info.kind === 'Asset' || info.kind === 'Badge')) {
+                    cardsWithInfo.push({ card, info });
+                }
+            }
+            if (cardsWithInfo.length === 0) return;
+
+            // Paint anything already cached immediately
+            paintVisibleCards(userId, cardsWithInfo);
+
+            const aMap = assetDateCache.get(userId) || new Map();
+            const bMap = badgeDateCache.get(userId) || new Map();
+
+            const missingAssetIds = [...new Set(
+                cardsWithInfo.filter((x) => x.info.kind === 'Asset' && !aMap.has(x.info.id)).map((x) => x.info.id),
+            )];
+            const missingBadgeIds = [...new Set(
+                cardsWithInfo.filter((x) => x.info.kind === 'Badge' && !bMap.has(x.info.id)).map((x) => x.info.id),
+            )];
+
+            if (missingBadgeIds.length > 0) {
+                await fetchBadgeDates(userId, missingBadgeIds);
+                if (active) paintVisibleCards(userId, cardsWithInfo);
+            }
+
+            if (missingAssetIds.length > 0) {
+                const guessedType = guessAssetTypeIdFromPage();
+                if (guessedType) {
+                    await fetchAssetTypeUntilFound(userId, guessedType, missingAssetIds);
+                    if (active) paintVisibleCards(userId, cardsWithInfo);
+                }
+
+                // If any assets are still unmatched (e.g., new/unmapped category hash or mixed subcategory),
+                // resolve their exact assetType IDs via Catalog Details and fetch those types
+                const updatedMap = assetDateCache.get(userId) || new Map();
+                const stillMissing = missingAssetIds.filter((id) => !updatedMap.has(id));
+                if (stillMissing.length > 0 && active) {
+                    const discoveredTypes = await discoverAssetTypesForIds(stillMissing);
+                    for (const tId of discoveredTypes) {
+                        if (tId === guessedType) continue;
+                        await fetchAssetTypeUntilFound(userId, tId, stillMissing);
+                        if (active) paintVisibleCards(userId, cardsWithInfo);
+                    }
+                }
+            }
+        }
+
+        function scheduleScan(delayMs = 150) {
+            if (!active) return;
+            if (scanTimer) clearTimeout(scanTimer);
+            scanTimer = setTimeout(() => {
+                scanTimer = null;
+                scanVisibleInventory();
+            }, delayMs);
+        }
+
+        function onNavigation() {
+            if (window.location.href === lastUrl) return;
+            lastUrl = window.location.href;
+            if (isInventoryPage()) scheduleScan(200);
+        }
+
+        const onHashChange = () => scheduleScan(200);
+        const onPopState = () => onNavigation();
+
+        function enable() {
+            if (active) return;
+            active = true;
+            ensureStyles();
+
+            observer = new MutationObserver((mutations) => {
+                if (!isInventoryPage()) return;
+                for (const m of mutations) {
+                    if (m.target?.closest?.('.rmisc-acquired-date')) continue;
+                    for (const node of m.addedNodes) {
+                        if (node.nodeType !== 1 || node.closest?.('.rmisc-acquired-date')) continue;
+                        if (node.matches?.(CARD_SELECTOR) || node.querySelector?.(CARD_SELECTOR)) {
+                            scheduleScan(180);
+                            return;
+                        }
+                    }
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+
+            window.addEventListener('hashchange', onHashChange);
+            window.addEventListener('popstate', onPopState);
+
+            if (isInventoryPage()) scheduleScan(120);
+        }
+
+        function disable() {
+            if (!active) return;
+            active = false;
+            if (scanTimer) {
+                clearTimeout(scanTimer);
+                scanTimer = null;
+            }
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+            window.removeEventListener('hashchange', onHashChange);
+            window.removeEventListener('popstate', onPopState);
+            removeAllRenderedDates();
+        }
+
+        return {
+            key: 'inventoryAcquiredDates',
+            label: 'Inventory Acquired Dates',
+            enable,
+            disable,
+            onNavigate: onNavigation,
+        };
+    })();
+
+    // =========================================================================
+    // 3. FEATURE REGISTRY, SPA HOOKS & MENU SYNC
+    // =========================================================================
+    const FEATURES = [
+        InventoryAcquiredDatesFeature,
+        // Future public misc features go here
+    ];
+
+    function syncAllFeatures() {
+        for (const feature of FEATURES) {
+            if (settings[feature.key]) {
+                feature.enable();
+            } else {
+                feature.disable();
+            }
+        }
+    }
+
+    let menuIds = [];
+    function rebuildMenu() {
+        if (typeof GM_registerMenuCommand !== 'function') return;
+        if (typeof GM_unregisterMenuCommand === 'function') {
+            menuIds.forEach((id) => {
+                try { GM_unregisterMenuCommand(id); } catch {}
+            });
+            menuIds = [];
+        }
+        for (const feature of FEATURES) {
+            const on = Boolean(settings[feature.key]);
+            const id = GM_registerMenuCommand(`${on ? '✅' : '⬜'} ${feature.label}`, () => {
+                saveSettings({ [feature.key]: !settings[feature.key] });
+            });
+            menuIds.push(id);
+        }
+    }
+
+    const notifyRouteChange = () => {
+        for (const feature of FEATURES) {
+            if (settings[feature.key]) feature.onNavigate?.();
+        }
+    };
+
+    const origPush = history.pushState;
+    history.pushState = function (...args) {
+        const res = origPush.apply(this, args);
+        notifyRouteChange();
+        return res;
+    };
+    const origReplace = history.replaceState;
+    history.replaceState = function (...args) {
+        const res = origReplace.apply(this, args);
+        notifyRouteChange();
+        return res;
+    };
+
+    if (typeof GM_addValueChangeListener === 'function') {
+        GM_addValueChangeListener(SETTINGS_KEY, () => {
+            settings = loadSettings();
+            syncAllFeatures();
+            rebuildMenu();
+        });
+    }
+
+    syncAllFeatures();
+    rebuildMenu();
+})();
