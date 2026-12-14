@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.0.0
+// @version      1.0.1
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) when new Roblox notifications arrive.
 // @author       LeiSatan
 // @license      MIT
@@ -711,14 +711,14 @@
         });
     }
 
-    function showOsNotification(notif) {
+    function showOsNotification(notif, suppressOsSound = false) {
         if (!settings.osNotifications || typeof GM_notification !== 'function') return;
         try {
             GM_notification({
                 title: notif.title,
                 text: notif.body || 'New Roblox notification',
                 image: notif.thumbUrl || undefined,
-                silent: !settings.soundEnabled,
+                silent: !settings.soundEnabled || suppressOsSound,
                 onclick: () => {
                     window.focus();
                     if (notif.webUrl) {
@@ -738,14 +738,23 @@
 
         // Show oldest-to-newest so the newest lands at the bottom of the stack
         const ordered = [...items].reverse();
+        const willPlayChime = Boolean(
+            settings.soundEnabled && (settings.inPageToasts || settings.osNotifications),
+        );
+        const canAutoplayChime = Boolean(
+            navigator.userActivation?.hasBeenActive || sharedAudioCtx?.state === 'running',
+        );
+
         if (settings.inPageToasts) {
             ordered.forEach((n, idx) => {
                 setTimeout(() => showInPageToast(n), idx * 110);
             });
-            playNotificationChime();
         }
         if (settings.osNotifications) {
-            ordered.forEach((n) => showOsNotification(n));
+            ordered.forEach((n) => showOsNotification(n, willPlayChime && canAutoplayChime));
+        }
+        if (willPlayChime) {
+            playNotificationChime();
         }
     }
 
