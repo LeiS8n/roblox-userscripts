@@ -133,7 +133,7 @@ All scripts work independently (no external extensions required), support locali
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
 * **In-Page Sliding Toasts:** Displays bottom-right Discord-style popups with thumbnails, titles, descriptions, direct action links, and smooth slide-in/slide-out animations.
 * **Optional OS Alerts & Sound:** Configurable directly from a **Popups** button inside Roblox's Notifications bell header (next to Settings) with reload-free toggles for In-Page Popups, native OS/desktop notifications, a built-in Web Audio chime, optional background checking with configurable rate-limit-safe intervals, and a **Test Notification** button.
-* **Tracked Item Price Alerts:** Track normal catalog items, bundles, classic Limiteds, and UGC Limiteds by ID or URL inside a scrollable list in the **Popups** panel—using live reseller lookups for limiteds so in-experience stock never masks the real web reseller price, with configurable check intervals, automatic HTTP 429 backoff, and a **Price Drops & Restocks Only** filter.
+* **Tracked Item Price Alerts:** Track normal catalog items, bundles, classic Limiteds, and UGC Limiteds by ID or URL inside a scrollable list in the **Popups** panel—using live reseller lookups for limiteds so in-experience stock never masks the real web reseller price, with configurable check intervals, automatic HTTP 429 backoff, and a **Price Drops Only** filter.
 * **Cross-Tab Deduplication:** Shares seen notification IDs and price baselines across tabs so each new alert only fires once, and seeds existing notifications quietly on first run to avoid backlog spam.
 
 ---
