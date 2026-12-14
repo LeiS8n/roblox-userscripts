@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.1
-// @description  Modular collection of small quality-of-life features for Roblox, starting with Inventory Acquired Dates on your own and public inventories.
+// @version      1.0.2
+// @description  Modular collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
@@ -27,6 +27,7 @@
 
     const DEFAULT_SETTINGS = {
         inventoryAcquiredDates: true,
+        profileEstimatedLastActive: true,
     };
 
     function loadSettings() {
@@ -629,10 +630,438 @@
     })();
 
     // =========================================================================
+    // 2B. FEATURE MODULE: ESTIMATED LAST ACTIVE (PROFILE ABOUT DIALOG)
+    // =========================================================================
+    const ProfileLastActiveFeature = (() => {
+        const DIALOG_SEL = '[role="dialog"].foundation-web-dialog-content';
+        const CACHE_TTL_MS = 2 * 60 * 1000;
+
+        // Single-call multi-asset-type list (all standard avatar & creator asset types)
+        const FULL_ASSET_TYPES = '2,3,8,10,11,12,13,17,18,19,24,38,40,41,42,43,44,45,46,47,61,62,64,65,66,67,68,69,70,71,72,76,77,78,79';
+        const CORE_ASSET_TYPES = '2,8,11,12,17,18,19,41,42,43,44,45,46,47,61';
+
+        const ASSET_TYPE_LABELS = {
+            2: 'T-Shirt',
+            3: 'Audio',
+            8: 'Hat',
+            10: 'Model',
+            11: 'Shirt',
+            12: 'Pants',
+            13: 'Decal',
+            17: 'Head',
+            18: 'Face',
+            19: 'Gear',
+            24: 'Animation',
+            38: 'Plugin',
+            40: 'Mesh',
+            41: 'Hair',
+            42: 'Face Accessory',
+            43: 'Neck Accessory',
+            44: 'Shoulder Accessory',
+            45: 'Front Accessory',
+            46: 'Back Accessory',
+            47: 'Waist Accessory',
+            61: 'Emote',
+            62: 'Video',
+            64: 'Layered T-Shirt',
+            65: 'Layered Shirt',
+            66: 'Layered Pants',
+            67: 'Jacket',
+            68: 'Sweater',
+            69: 'Shorts',
+            70: 'Shoe',
+            71: 'Shoe',
+            72: 'Dress/Skirt',
+            76: 'Eyebrow',
+            77: 'Eyelash',
+            78: 'Mood',
+            79: 'Dynamic Head',
+            TShirt: 'T-Shirt',
+            HairAccessory: 'Hair',
+            FaceAccessory: 'Face Accessory',
+            NeckAccessory: 'Neck Accessory',
+            ShoulderAccessory: 'Shoulder Accessory',
+            FrontAccessory: 'Front Accessory',
+            BackAccessory: 'Back Accessory',
+            WaistAccessory: 'Waist Accessory',
+            EmoteAnimation: 'Emote',
+            TShirtAccessory: 'Layered T-Shirt',
+            ShirtAccessory: 'Layered Shirt',
+            PantsAccessory: 'Layered Pants',
+            JacketAccessory: 'Jacket',
+            SweaterAccessory: 'Sweater',
+            ShortsAccessory: 'Shorts',
+            LeftShoeAccessory: 'Shoe',
+            RightShoeAccessory: 'Shoe',
+            DressSkirtAccessory: 'Dress/Skirt',
+            EyebrowAccessory: 'Eyebrow',
+            EyelashAccessory: 'Eyelash',
+            MoodAnimation: 'Mood',
+            DynamicHead: 'Dynamic Head',
+            MeshPart: 'Mesh',
+        };
+
+        const CLOCK_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+
+        const shortDateFmt = new Intl.DateTimeFormat(undefined, {
+            month: 'numeric',
+            day: 'numeric',
+            year: 'numeric',
+        });
+
+        const fullDateFmt = new Intl.DateTimeFormat(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+
+        let styleInjected = false;
+        let active = false;
+        let observer = null;
+        let checkRaf = null;
+        // userId -> { ts, data }
+        const resultCache = new Map();
+        // userId -> Promise
+        const inFlight = new Map();
+
+        function ensureStyles() {
+            if (styleInjected) return;
+            styleInjected = true;
+            GM_addStyle(`
+                .rmisc-last-active-icon {
+                    width: var(--icon-size-xsmall, 16px) !important;
+                    height: var(--icon-size-xsmall, 16px) !important;
+                    flex: 0 0 var(--icon-size-xsmall, 16px) !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                }
+                .rmisc-last-active-meta {
+                    opacity: 0.72 !important;
+                }
+                .rmisc-last-active-online {
+                    color: #02b757 !important;
+                    font-weight: 600 !important;
+                }
+            `);
+        }
+
+        function getProfileUserId() {
+            if (window.self !== window.top) return null;
+            const m = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(\d+)\/profile(?:\/|$)/i);
+            return m ? m[1] : null;
+        }
+
+        function formatAssetTypeName(raw) {
+            if (raw == null) return 'Item';
+            if (ASSET_TYPE_LABELS[raw]) return ASSET_TYPE_LABELS[raw];
+            return String(raw).replace(/([a-z])([A-Z])/g, '$1 $2');
+        }
+
+        function formatRelativeAge(ts) {
+            const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+            if (diffSec < 60) return 'just now';
+            const diffMin = Math.floor(diffSec / 60);
+            if (diffMin < 60) return `${diffMin}m ago`;
+            const diffHr = Math.floor(diffMin / 60);
+            if (diffHr < 24) return `${diffHr}h ago`;
+            const diffDay = Math.floor(diffHr / 24);
+            if (diffDay < 30) return `${diffDay}d ago`;
+            const diffMo = Math.floor(diffDay / 30.44);
+            if (diffMo < 12) return `${diffMo}mo ago`;
+            const yrs = (diffDay / 365.25).toFixed(1).replace(/\.0$/, '');
+            return `${yrs}y ago`;
+        }
+
+        async function fetchLivePresence(userId) {
+            try {
+                const res = await rbxFetch('https://presence.roblox.com/v1/presence/users', {
+                    method: 'POST',
+                    body: JSON.stringify({ userIds: [Number(userId)] }),
+                });
+                if (!res.ok) return null;
+                const json = await res.json();
+                const p = json?.userPresences?.[0];
+                if (!p) return null;
+                if (p.userPresenceType === 1) return { statusText: 'Online', location: p.lastLocation || '' };
+                if (p.userPresenceType === 2) return { statusText: 'In Game', location: p.lastLocation || '' };
+                if (p.userPresenceType === 3) return { statusText: 'In Studio', location: p.lastLocation || '' };
+            } catch {}
+            return null;
+        }
+
+        async function fetchLatestBadge(userId) {
+            try {
+                const listRes = await rbxFetch(`https://badges.roblox.com/v1/users/${userId}/badges?limit=10&sortOrder=Desc`);
+                if (!listRes.ok) return null;
+                const listJson = await listRes.json();
+                const badges = Array.isArray(listJson?.data) ? listJson.data : [];
+                if (badges.length === 0) return null;
+
+                const nameById = new Map(badges.map((b) => [Number(b.id), b.name || `Badge #${b.id}`]));
+                const ids = badges.map((b) => Number(b.id)).filter(Number.isFinite);
+                if (ids.length === 0) return null;
+
+                const dateRes = await rbxFetch(`https://badges.roblox.com/v1/users/${userId}/badges/awarded-dates?badgeIds=${ids.join(',')}`);
+                if (!dateRes.ok) return null;
+                const dateJson = await dateRes.json();
+
+                let newest = null;
+                for (const entry of dateJson?.data || []) {
+                    const ts = Date.parse(entry?.awardedDate);
+                    if (!Number.isFinite(ts)) continue;
+                    if (!newest || ts > newest.ts) {
+                        newest = {
+                            ts,
+                            iso: entry.awardedDate,
+                            name: nameById.get(Number(entry.badgeId)) || `Badge #${entry.badgeId}`,
+                            typeLabel: 'Badge',
+                        };
+                    }
+                }
+                return newest;
+            } catch {}
+            return null;
+        }
+
+        async function fetchLatestInventoryItem(userId) {
+            const tryQuery = async (typesParam) => {
+                const url = `https://inventory.roblox.com/v2/users/${userId}/inventory?assetTypes=${typesParam}&limit=10&sortOrder=Desc`;
+                return rbxFetch(url);
+            };
+
+            try {
+                let res = await tryQuery(FULL_ASSET_TYPES);
+                if (res.status === 400) {
+                    res = await tryQuery(CORE_ASSET_TYPES);
+                }
+                if (res.status === 403) {
+                    return { isPrivate: true, item: null };
+                }
+                if (!res.ok) {
+                    return { isPrivate: false, item: null };
+                }
+
+                const json = await res.json();
+                let newest = null;
+                for (const it of json?.data || []) {
+                    const ts = Date.parse(it?.created);
+                    if (!Number.isFinite(ts)) continue;
+                    if (!newest || ts > newest.ts) {
+                        newest = {
+                            ts,
+                            iso: it.created,
+                            name: it.name || it.assetName || `Asset #${it.assetId}`,
+                            typeLabel: formatAssetTypeName(it.assetType),
+                        };
+                    }
+                }
+                return { isPrivate: false, item: newest };
+            } catch {}
+            return { isPrivate: false, item: null };
+        }
+
+        async function getLastActiveData(userId) {
+            const cached = resultCache.get(userId);
+            if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+                return cached.data;
+            }
+            if (inFlight.has(userId)) {
+                return inFlight.get(userId);
+            }
+
+            const promise = (async () => {
+                const [presence, latestBadge, invResult] = await Promise.all([
+                    fetchLivePresence(userId),
+                    fetchLatestBadge(userId),
+                    fetchLatestInventoryItem(userId),
+                ]);
+
+                const latestItem = invResult?.item || null;
+                const candidates = [latestBadge, latestItem].filter(Boolean);
+                candidates.sort((a, b) => b.ts - a.ts);
+                const best = candidates[0] || null;
+
+                const data = {
+                    presence,
+                    best,
+                    latestBadge,
+                    latestItem,
+                    inventoryPrivate: Boolean(invResult?.isPrivate),
+                };
+                resultCache.set(userId, { ts: Date.now(), data });
+                return data;
+            })();
+
+            inFlight.set(userId, promise);
+            try {
+                return await promise;
+            } finally {
+                inFlight.delete(userId);
+            }
+        }
+
+        function findAboutStatsContainer(dialog) {
+            if (!dialog.querySelector('.description-content, .group-description-dialog-body-header')) {
+                return null;
+            }
+            const joinIcon = dialog.querySelector('.icon-filled-circle-i');
+            if (joinIcon) {
+                const container = joinIcon.closest('.gap-small.flex.flex-col') || joinIcon.parentElement?.parentElement;
+                if (container) return container;
+            }
+            const headers = dialog.querySelectorAll('.group-description-dialog-body-header');
+            for (const h of headers) {
+                if (/^statistics$/i.test(h.textContent.trim()) && h.parentElement) {
+                    return h.parentElement;
+                }
+            }
+            return null;
+        }
+
+        function buildTooltip(data) {
+            const lines = [];
+            if (data.presence) {
+                lines.push(`Current status: ${data.presence.statusText}${data.presence.location ? ` (${data.presence.location})` : ''}`);
+            }
+            if (data.latestItem) {
+                lines.push(`Latest ${data.latestItem.typeLabel}: "${data.latestItem.name}" — ${fullDateFmt.format(new Date(data.latestItem.ts))} (${formatRelativeAge(data.latestItem.ts)})`);
+            } else if (data.inventoryPrivate) {
+                lines.push('Inventory: Private');
+            }
+            if (data.latestBadge) {
+                lines.push(`Latest Badge: "${data.latestBadge.name}" — ${fullDateFmt.format(new Date(data.latestBadge.ts))} (${formatRelativeAge(data.latestBadge.ts)})`);
+            } else {
+                lines.push('Badges: None found');
+            }
+            return lines.join('\n');
+        }
+
+        function populateRow(row, data) {
+            const textSpan = row.querySelector('.rmisc-last-active-text');
+            if (!textSpan) return;
+
+            row.title = buildTooltip(data);
+            textSpan.textContent = '';
+
+            if (data.presence) {
+                textSpan.append('Last Active ');
+                const liveSpan = document.createElement('span');
+                liveSpan.className = 'rmisc-last-active-online';
+                liveSpan.textContent = `${data.presence.statusText} now`;
+                textSpan.append(liveSpan);
+                return;
+            }
+
+            if (data.best) {
+                const dateStr = shortDateFmt.format(new Date(data.best.ts));
+                const ageStr = formatRelativeAge(data.best.ts);
+                textSpan.append(`Est. Last Active ${dateStr} `);
+                const metaSpan = document.createElement('span');
+                metaSpan.className = 'rmisc-last-active-meta';
+                metaSpan.textContent = `(${ageStr} · ${data.best.typeLabel})`;
+                textSpan.append(metaSpan);
+                return;
+            }
+
+            textSpan.append('Est. Last Active ');
+            const metaSpan = document.createElement('span');
+            metaSpan.className = 'rmisc-last-active-meta';
+            metaSpan.textContent = data.inventoryPrivate ? 'Unavailable (private inventory)' : 'Unavailable';
+            textSpan.append(metaSpan);
+        }
+
+        function injectIntoDialog(dialog, userId) {
+            const statsContainer = findAboutStatsContainer(dialog);
+            if (!statsContainer) return;
+
+            let row = statsContainer.querySelector(':scope > .rmisc-last-active-row');
+            if (row && row.dataset.rmiscUserId === userId) return;
+            if (row) row.remove();
+
+            row = document.createElement('div');
+            row.className = 'items-center gap-xsmall flex rmisc-last-active-row';
+            row.dataset.rmiscUserId = userId;
+            row.innerHTML = `<span class="rmisc-last-active-icon">${CLOCK_SVG}</span><span class="text-body-medium rmisc-last-active-text">Est. Last Active <span class="rmisc-last-active-meta">Checking...</span></span>`;
+            statsContainer.appendChild(row);
+
+            getLastActiveData(userId).then((data) => {
+                if (!active || !row.isConnected || row.dataset.rmiscUserId !== userId) return;
+                populateRow(row, data);
+            });
+        }
+
+        function scanOpenDialogs() {
+            if (!active) return;
+            const userId = getProfileUserId();
+            if (!userId) return;
+            document.querySelectorAll(DIALOG_SEL).forEach((dialog) => {
+                injectIntoDialog(dialog, userId);
+            });
+        }
+
+        function scheduleCheck() {
+            if (!active || checkRaf) return;
+            checkRaf = requestAnimationFrame(() => {
+                checkRaf = null;
+                scanOpenDialogs();
+            });
+        }
+
+        function enable() {
+            if (active || window.self !== window.top) return;
+            active = true;
+            ensureStyles();
+
+            observer = new MutationObserver((mutations) => {
+                if (!getProfileUserId()) return;
+                for (const m of mutations) {
+                    if (m.target?.closest?.('.rmisc-last-active-row')) continue;
+                    for (const node of m.addedNodes) {
+                        if (node.nodeType !== 1 || node.closest?.('.rmisc-last-active-row')) continue;
+                        if (node.matches?.(DIALOG_SEL) || node.querySelector?.(DIALOG_SEL)) {
+                            scheduleCheck();
+                            return;
+                        }
+                    }
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+
+            scanOpenDialogs();
+        }
+
+        function disable() {
+            if (!active) return;
+            active = false;
+            if (checkRaf) {
+                cancelAnimationFrame(checkRaf);
+                checkRaf = null;
+            }
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+            document.querySelectorAll('.rmisc-last-active-row').forEach((el) => el.remove());
+        }
+
+        return {
+            key: 'profileEstimatedLastActive',
+            label: 'Profile Estimated Last Active (About)',
+            enable,
+            disable,
+            onNavigate: scheduleCheck,
+        };
+    })();
+
+    // =========================================================================
     // 3. FEATURE REGISTRY, SPA HOOKS & MENU SYNC
     // =========================================================================
     const FEATURES = [
         InventoryAcquiredDatesFeature,
+        ProfileLastActiveFeature,
         // Future public misc features go here
     ];
 
