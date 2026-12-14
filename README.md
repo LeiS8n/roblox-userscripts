@@ -132,7 +132,7 @@ All scripts work independently (no external extensions required), support locali
 
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
 * **In-Page Sliding Toasts:** Displays bottom-right Discord-style popups with thumbnails, titles, descriptions, direct action links, and smooth slide-in/slide-out animations.
-* **Optional OS Alerts & Sound:** Includes reload-free userscript menu toggles for native desktop/OS notifications, a built-in Web Audio chime, an optional 60-second background check, and a **Test Notification** button.
+* **Optional OS Alerts & Sound:** Configurable directly from a **Popups** button inside Roblox's Notifications bell header (next to Settings) with reload-free toggles for In-Page Popups, native OS/desktop notifications, a built-in Web Audio chime, an optional 60-second background check, and a **Test Notification** button.
 * **Cross-Tab Deduplication:** Shares seen notification IDs across tabs so each new notification only alerts once, and seeds existing notifications quietly on first run to avoid backlog spam.
 
 ---
