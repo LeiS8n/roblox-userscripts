@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.2.0
+// @version      1.3.0
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -30,8 +30,16 @@
     const MAX_SEEN_IDS = 150;
     const MAX_VISIBLE_TOASTS = 4;
     const MIN_NAV_CHECK_GAP_MS = 8000;
-    const BG_POLL_INTERVAL_MS = 60000;
-    const PRICE_CHECK_COOLDOWN_MS = 45000;
+    const MANUAL_PRICE_CHECK_GAP_MS = 10000;
+    const RATE_LIMIT_BACKOFF_MS = 120000;
+
+    const MIN_BG_POLL_SEC = 30;
+    const MAX_BG_POLL_SEC = 3600;
+    const DEFAULT_BG_POLL_SEC = 60;
+
+    const MIN_PRICE_CHECK_MIN = 1;
+    const MAX_PRICE_CHECK_MIN = 1440;
+    const DEFAULT_PRICE_CHECK_MIN = 2;
 
     const DEFAULT_SETTINGS = {
         inPageToasts: true,
@@ -39,13 +47,15 @@
         soundEnabled: true,
         backgroundPolling: false,
         priceDropsOnly: true,
+        backgroundPollSec: DEFAULT_BG_POLL_SEC,
+        priceCheckMin: DEFAULT_PRICE_CHECK_MIN,
     };
 
     const SETTING_ITEMS = [
         { key: 'inPageToasts', label: 'In-Page Popups', sub: 'Bottom-right sliding cards' },
         { key: 'osNotifications', label: 'OS / Desktop Notifications', sub: 'System notification alerts' },
         { key: 'soundEnabled', label: 'Notification Sound', sub: 'Play chime on new alerts' },
-        { key: 'backgroundPolling', label: 'Background Check (60s)', sub: 'Check notifications & prices while open' },
+        { key: 'backgroundPolling', label: 'Background Check', sub: 'Auto-check notifications & prices while open' },
         { key: 'priceDropsOnly', label: 'Price Drops & Restocks Only', sub: 'Ignore price increases & off-sale alerts' },
     ];
 
@@ -58,13 +68,26 @@
         refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
     };
 
+    function clampInt(val, min, max, fallback) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n)) return fallback;
+        return Math.min(max, Math.max(min, n));
+    }
+
+    function sanitizeSettings(obj) {
+        const merged = { ...DEFAULT_SETTINGS, ...(obj && typeof obj === 'object' ? obj : {}) };
+        merged.backgroundPollSec = clampInt(merged.backgroundPollSec, MIN_BG_POLL_SEC, MAX_BG_POLL_SEC, DEFAULT_BG_POLL_SEC);
+        merged.priceCheckMin = clampInt(merged.priceCheckMin, MIN_PRICE_CHECK_MIN, MAX_PRICE_CHECK_MIN, DEFAULT_PRICE_CHECK_MIN);
+        return merged;
+    }
+
     function loadSettings() {
         try {
             const raw = GM_getValue(SETTINGS_KEY, null);
             const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
-            return { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+            return sanitizeSettings(parsed);
         } catch {
-            return { ...DEFAULT_SETTINGS };
+            return sanitizeSettings({});
         }
     }
 
@@ -78,9 +101,10 @@
                 seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds.filter((x) => typeof x === 'string') : [],
                 lastPollAt: Number.isFinite(Number(parsed.lastPollAt)) ? Number(parsed.lastPollAt) : 0,
                 lastPriceCheckAt: Number.isFinite(Number(parsed.lastPriceCheckAt)) ? Number(parsed.lastPriceCheckAt) : 0,
+                priceBackoffUntil: Number.isFinite(Number(parsed.priceBackoffUntil)) ? Number(parsed.priceBackoffUntil) : 0,
             };
         } catch {
-            return { initialized: false, baselineTs: 0, seenIds: [], lastPollAt: 0, lastPriceCheckAt: 0 };
+            return { initialized: false, baselineTs: 0, seenIds: [], lastPollAt: 0, lastPriceCheckAt: 0, priceBackoffUntil: 0 };
         }
     }
 
@@ -100,7 +124,7 @@
     let trackedItems = loadTrackedItems();
 
     function saveSettings(partial) {
-        settings = { ...settings, ...partial };
+        settings = sanitizeSettings({ ...settings, ...partial });
         GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
         syncPollingTimer();
         syncSettingsPanelUI();
@@ -325,6 +349,49 @@
             transform: translateX(14px) !important;
         }
 
+        /* Check Interval Rows */
+        .rnp-interval-row {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+            padding: 5px 6px !important;
+            border-radius: 7px !important;
+            transition: opacity 0.14s ease !important;
+        }
+        .rnp-interval-row.rnp-dimmed {
+            opacity: 0.55 !important;
+        }
+        .rnp-interval-control {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            flex-shrink: 0 !important;
+        }
+        .rnp-num-input {
+            width: 62px !important;
+            height: 26px !important;
+            padding: 0 6px !important;
+            border-radius: 6px !important;
+            border: 1px solid var(--rnp-border) !important;
+            background: var(--rnp-surface) !important;
+            color: var(--rnp-text) !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            text-align: right !important;
+            box-sizing: border-box !important;
+            outline: none !important;
+        }
+        .rnp-num-input:focus {
+            border-color: var(--rnp-accent) !important;
+        }
+        .rnp-unit-label {
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            color: var(--rnp-muted) !important;
+            min-width: 24px !important;
+        }
+
         /* Tracked Items Price Watcher Section */
         .rnp-section-divider {
             margin: 10px 0 9px !important;
@@ -378,6 +445,8 @@
             margin-top: 8px !important;
             max-height: 196px !important;
             overflow-y: auto !important;
+            scrollbar-width: thin !important;
+            padding-right: 2px !important;
             display: flex !important;
             flex-direction: column !important;
             gap: 5px !important;
@@ -970,8 +1039,20 @@
         return 'Checking...';
     }
 
+    function parseRetryAfterMs(res) {
+        const raw = res?.headers?.get?.('retry-after') || res?.headers?.get?.('x-ratelimit-reset');
+        const sec = Number(raw);
+        if (Number.isFinite(sec) && sec > 0) {
+            return Math.min(10 * 60 * 1000, Math.max(15000, Math.ceil(sec) * 1000));
+        }
+        return RATE_LIMIT_BACKOFF_MS;
+    }
+
     async function fetchCatalogDetailsBatch(entries) {
         const map = new Map();
+        let rateLimited = false;
+        let retryAfterMs = 0;
+
         for (let i = 0; i < entries.length; i += 120) {
             const chunk = entries.slice(i, i + 120);
             try {
@@ -981,6 +1062,11 @@
                         items: chunk.map((e) => ({ itemType: e.itemType, id: Number(e.id) })),
                     }),
                 });
+                if (res.status === 429) {
+                    rateLimited = true;
+                    retryAfterMs = parseRetryAfterMs(res);
+                    break;
+                }
                 if (!res.ok) continue;
                 const json = await res.json();
                 for (const d of json?.data || []) {
@@ -990,7 +1076,7 @@
                 }
             } catch {}
         }
-        return map;
+        return { map, rateLimited, retryAfterMs };
     }
 
     async function fetchLiveResellerMinPrice(detail, item) {
@@ -999,6 +1085,9 @@
             try {
                 const url = `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(detail.collectibleItemId)}/resellers?limit=10`;
                 const res = await rbxFetch(url);
+                if (res.status === 429) {
+                    return { ok: false, minPrice: null, rateLimited: true, retryAfterMs: parseRetryAfterMs(res) };
+                }
                 if (res.ok) {
                     const json = await res.json();
                     const prices = (json?.data || [])
@@ -1014,6 +1103,9 @@
             try {
                 const url = `https://economy.roblox.com/v1/assets/${item.id}/resellers?limit=10`;
                 const res = await rbxFetch(url);
+                if (res.status === 429) {
+                    return { ok: false, minPrice: null, rateLimited: true, retryAfterMs: parseRetryAfterMs(res) };
+                }
                 if (res.ok) {
                     const json = await res.json();
                     const prices = (json?.data || [])
@@ -1179,13 +1271,19 @@
         }
 
         let itemType = parsed.itemType;
-        let detailMap = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
-        let detail = detailMap.get(`${itemType}_${parsed.id}`);
+        let detailRes = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
+        if (detailRes.rateLimited) {
+            return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+        }
+        let detail = detailRes.map.get(`${itemType}_${parsed.id}`);
 
         if (!detail && !parsed.explicitType) {
             itemType = 'Bundle';
-            detailMap = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
-            detail = detailMap.get(`Bundle_${parsed.id}`);
+            detailRes = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
+            if (detailRes.rateLimited) {
+                return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+            }
+            detail = detailRes.map.get(`Bundle_${parsed.id}`);
         }
 
         if (!detail) {
@@ -1195,6 +1293,9 @@
         let liveResale = null;
         if (isLimitedDetail(detail)) {
             liveResale = await fetchLiveResellerMinPrice(detail, { id: parsed.id, itemType });
+            if (liveResale?.rateLimited) {
+                return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+            }
         }
 
         const snap = resolvePriceSnapshot(detail, liveResale);
@@ -1248,27 +1349,62 @@
 
         const now = Date.now();
         sharedState = loadState();
-        if (!force && now - sharedState.lastPriceCheckAt < PRICE_CHECK_COOLDOWN_MS) {
-            return { checked: 0, alerts: 0 };
+
+        if (now < sharedState.priceBackoffUntil) {
+            return {
+                checked: 0,
+                alerts: 0,
+                rateLimited: true,
+                waitSec: Math.max(1, Math.ceil((sharedState.priceBackoffUntil - now) / 1000)),
+            };
+        }
+
+        const requiredGapMs = force
+            ? MANUAL_PRICE_CHECK_GAP_MS
+            : settings.priceCheckMin * 60 * 1000;
+        const elapsedMs = now - sharedState.lastPriceCheckAt;
+
+        if (elapsedMs < requiredGapMs) {
+            return {
+                checked: 0,
+                alerts: 0,
+                throttled: force,
+                waitSec: Math.max(1, Math.ceil((requiredGapMs - elapsedMs) / 1000)),
+            };
         }
 
         priceCheckInProgress = true;
         saveState({ lastPriceCheckAt: now });
 
         try {
-            const detailMap = await fetchCatalogDetailsBatch(trackedItems);
+            const detailRes = await fetchCatalogDetailsBatch(trackedItems);
+            if (detailRes.rateLimited) {
+                const retryMs = detailRes.retryAfterMs || RATE_LIMIT_BACKOFF_MS;
+                saveState({ priceBackoffUntil: Date.now() + retryMs });
+                return { checked: 0, alerts: 0, rateLimited: true, waitSec: Math.ceil(retryMs / 1000) };
+            }
+
             const snapshots = new Map();
+            let hitRateLimit = false;
+            let backoffWaitSec = 0;
 
             for (let i = 0; i < trackedItems.length; i++) {
                 const item = trackedItems[i];
-                const detail = detailMap.get(`${item.itemType}_${item.id}`);
+                const detail = detailRes.map.get(`${item.itemType}_${item.id}`);
                 if (!detail) continue;
 
                 let liveResale = null;
                 if (isLimitedDetail(detail)) {
                     liveResale = await fetchLiveResellerMinPrice(detail, item);
+                    if (liveResale?.rateLimited) {
+                        const retryMs = liveResale.retryAfterMs || RATE_LIMIT_BACKOFF_MS;
+                        saveState({ priceBackoffUntil: Date.now() + retryMs });
+                        hitRateLimit = true;
+                        backoffWaitSec = Math.ceil(retryMs / 1000);
+                        break;
+                    }
                     if (i < trackedItems.length - 1) {
-                        await new Promise((r) => setTimeout(r, 120));
+                        await new Promise((r) => setTimeout(r, 150));
                     }
                 }
 
@@ -1308,7 +1444,12 @@
                 await dispatchNotifications(alerts);
             }
 
-            return { checked: snapshots.size, alerts: alerts.length };
+            return {
+                checked: snapshots.size,
+                alerts: alerts.length,
+                rateLimited: hitRateLimit,
+                waitSec: backoffWaitSec,
+            };
         } catch {
             return { checked: 0, alerts: 0 };
         } finally {
@@ -1548,6 +1689,7 @@
     let checkInProgress = false;
     let lastLocalCheckAt = 0;
     let pollTimer = null;
+    let pricePollTimer = null;
     let lastHref = window.location.href;
 
     function waitForFullPageLoad() {
@@ -1581,7 +1723,8 @@
         sharedState = loadState();
 
         if (!force) {
-            if (fromPoll && now - sharedState.lastPollAt < BG_POLL_INTERVAL_MS - 3000) return;
+            const bgPollMs = settings.backgroundPollSec * 1000;
+            if (fromPoll && now - sharedState.lastPollAt < Math.max(1000, bgPollMs - 3000)) return;
             if (!fromPoll && now - lastLocalCheckAt < MIN_NAV_CHECK_GAP_MS) return;
         }
 
@@ -1645,10 +1788,18 @@
             clearInterval(pollTimer);
             pollTimer = null;
         }
+        if (pricePollTimer) {
+            clearInterval(pricePollTimer);
+            pricePollTimer = null;
+        }
         if (settings.backgroundPolling) {
             pollTimer = setInterval(() => {
-                runAllChecks({ fromPoll: true });
-            }, BG_POLL_INTERVAL_MS);
+                checkForNewNotifications({ fromPoll: true });
+            }, settings.backgroundPollSec * 1000);
+
+            pricePollTimer = setInterval(() => {
+                checkTrackedItemPrices({ force: false });
+            }, settings.priceCheckMin * 60 * 1000);
         }
     }
 
@@ -1679,6 +1830,16 @@
         document.querySelectorAll('.rnp-settings-panel .rnp-switch[data-rnp-key]').forEach((sw) => {
             const key = sw.dataset.rnpKey;
             sw.setAttribute('aria-checked', String(Boolean(settings[key])));
+        });
+        document.querySelectorAll('.rnp-settings-panel .rnp-num-input[data-rnp-key]').forEach((inp) => {
+            const key = inp.dataset.rnpKey;
+            if (document.activeElement !== inp) {
+                inp.value = String(settings[key]);
+            }
+        });
+        document.querySelectorAll('.rnp-settings-panel .rnp-interval-row[data-rnp-requires]').forEach((row) => {
+            const reqKey = row.dataset.rnpRequires;
+            row.classList.toggle('rnp-dimmed', !settings[reqKey]);
         });
     }
 
@@ -1853,6 +2014,101 @@
             panel.appendChild(row);
         }
 
+        // Configurable check frequency controls (clamped to safe minimums)
+        const intervalConfigs = [
+            {
+                key: 'backgroundPollSec',
+                label: 'Notification Check Rate',
+                sub: `Min ${MIN_BG_POLL_SEC}s · Used when Background Check is on`,
+                unit: 'sec',
+                min: MIN_BG_POLL_SEC,
+                max: MAX_BG_POLL_SEC,
+                fallback: DEFAULT_BG_POLL_SEC,
+                requires: 'backgroundPolling',
+            },
+            {
+                key: 'priceCheckMin',
+                label: 'Item Price Check Rate',
+                sub: `Min ${MIN_PRICE_CHECK_MIN}m · Cooldown & background interval`,
+                unit: 'min',
+                min: MIN_PRICE_CHECK_MIN,
+                max: MAX_PRICE_CHECK_MIN,
+                fallback: DEFAULT_PRICE_CHECK_MIN,
+                requires: null,
+            },
+        ];
+
+        for (const cfg of intervalConfigs) {
+            const row = document.createElement('div');
+            row.className = 'rnp-interval-row';
+            if (cfg.requires) {
+                row.dataset.rnpRequires = cfg.requires;
+                row.classList.toggle('rnp-dimmed', !settings[cfg.requires]);
+            }
+
+            const info = document.createElement('div');
+            info.className = 'rnp-setting-info';
+
+            const labelEl = document.createElement('span');
+            labelEl.className = 'rnp-setting-label';
+            labelEl.textContent = cfg.label;
+
+            const subEl = document.createElement('span');
+            subEl.className = 'rnp-setting-sub';
+            subEl.textContent = cfg.sub;
+
+            info.appendChild(labelEl);
+            info.appendChild(subEl);
+
+            const ctrl = document.createElement('div');
+            ctrl.className = 'rnp-interval-control';
+
+            const numInput = document.createElement('input');
+            numInput.type = 'number';
+            numInput.className = 'rnp-num-input';
+            numInput.min = String(cfg.min);
+            numInput.max = String(cfg.max);
+            numInput.step = '1';
+            numInput.value = String(settings[cfg.key]);
+            numInput.dataset.rnpKey = cfg.key;
+            numInput.setAttribute('aria-label', cfg.label);
+
+            const commitValue = () => {
+                const clamped = clampInt(numInput.value, cfg.min, cfg.max, cfg.fallback);
+                numInput.value = String(clamped);
+                if (settings[cfg.key] !== clamped) {
+                    saveSettings({ [cfg.key]: clamped });
+                }
+            };
+
+            numInput.addEventListener('change', commitValue);
+            numInput.addEventListener('blur', commitValue);
+            numInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    numInput.blur();
+                    setPanelOpen(toggleBtn, panel, false);
+                    return;
+                }
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitValue();
+                    numInput.blur();
+                }
+            });
+
+            const unitEl = document.createElement('span');
+            unitEl.className = 'rnp-unit-label';
+            unitEl.textContent = cfg.unit;
+
+            ctrl.appendChild(numInput);
+            ctrl.appendChild(unitEl);
+            row.appendChild(info);
+            row.appendChild(ctrl);
+            panel.appendChild(row);
+        }
+
         // Tracked Items Price Watcher section
         const divider = document.createElement('div');
         divider.className = 'rnp-section-divider';
@@ -1963,12 +2219,18 @@
             span.textContent = 'Checking...';
             try {
                 const res = await checkTrackedItemPrices({ force: true });
-                showFormStatus(
-                    res.alerts > 0
-                        ? `Checked ${res.checked} item(s) — ${res.alerts} change(s) found.`
-                        : `Checked ${res.checked} item(s) — no price changes.`,
-                    false,
-                );
+                if (res.rateLimited) {
+                    showFormStatus(`Rate limited by Roblox — try again in ${res.waitSec || 60}s.`, true);
+                } else if (res.throttled) {
+                    showFormStatus(`Please wait ${res.waitSec}s before checking prices again.`, true);
+                } else {
+                    showFormStatus(
+                        res.alerts > 0
+                            ? `Checked ${res.checked} item(s) — ${res.alerts} change(s) found.`
+                            : `Checked ${res.checked} item(s) — no price changes.`,
+                        false,
+                    );
+                }
             } finally {
                 checkNowBtn.disabled = false;
                 span.textContent = 'Check Prices';
