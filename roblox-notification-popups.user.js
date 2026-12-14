@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.7
+// @version      1.3.8
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -1157,18 +1157,21 @@
     function isLimitedDetail(detail) {
         const restrictions = Array.isArray(detail.itemRestrictions) ? detail.itemRestrictions : [];
         return Boolean(
-            detail.collectibleItemId
-            || detail.hasResellers
-            || restrictions.includes('Limited')
+            restrictions.includes('Limited')
             || restrictions.includes('LimitedUnique')
-            || restrictions.includes('Collectible'),
+            || restrictions.includes('Collectible')
+            || detail.hasResellers === true
+            || Number(detail.totalQuantity) > 0,
         );
     }
 
     function resolvePriceSnapshot(detail, liveResale = null) {
         const restrictions = Array.isArray(detail.itemRestrictions) ? detail.itemRestrictions : [];
-        const isCollectible = Boolean(detail.collectibleItemId) || restrictions.includes('Collectible');
         const isLimited = isLimitedDetail(detail);
+        const isUgcLimited = isLimited && (
+            restrictions.includes('Collectible')
+            || (Number(detail.totalQuantity) > 0 && !restrictions.includes('Limited'))
+        );
 
         const priceStatus = String(detail.priceStatus || '');
         const isOffSale = /off\s*sale/i.test(priceStatus);
@@ -1177,7 +1180,7 @@
         const saleLoc = String(detail.saleLocationType ?? '');
         const isInExperienceOnly = saleLoc === '3' || saleLoc === '0' || /experience|devapi|notapplicable/i.test(saleLoc);
 
-        const kindTag = isCollectible
+        const kindTag = isUgcLimited
             ? 'UGC Ltd'
             : (isLimited ? 'Limited' : (String(detail.itemType || '').toLowerCase() === 'bundle' ? 'Bundle' : ''));
 
@@ -1459,7 +1462,7 @@
                 return {
                     ...item,
                     name: snap.name || item.name,
-                    kindTag: snap.kindTag || item.kindTag || '',
+                    kindTag: snap.kindTag ?? '',
                     source: snap.source || '',
                     lastPrice: snap.price,
                     lastStatus: snap.status,
