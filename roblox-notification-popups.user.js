@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.4
+// @version      1.3.5
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -1272,7 +1272,7 @@
             return null;
         }
 
-        if (snap.source === 'Reseller' && nextPrice !== null) {
+        if (snap.source === 'Reseller' && nextPrice !== null && !/reseller/i.test(body)) {
             body += ' · Reseller';
         }
 
