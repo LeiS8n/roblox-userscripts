@@ -121,10 +121,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="279" height="301" alt="Screenshot 2026-12-13 165626" src="https://github.com/user-attachments/assets/3c3a9db8-af2c-4f91-b1dd-0da2e79c8848" />
-<img width="286" height="364" alt="Screenshot 2026-12-13 164047" src="https://github.com/user-attachments/assets/77be3df9-872b-4b00-a140-d9232b933ed1" />
-<img width="285" height="306" alt="Screenshot 2026-12-13 170508" src="https://github.com/user-attachments/assets/41a05945-e537-47f2-a012-6f9aeb7bf23a" />
-<img width="283" height="326" alt="Screenshot 2026-12-13 170433" src="https://github.com/user-attachments/assets/ee08b3de-5f60-49f4-893e-081254a0ea6b" />
+<img width="633" height="720" alt="ResizedImage_2026-12-13_17-17-50_4062" src="https://github.com/user-attachments/assets/69590403-fdff-4e73-b026-7e83f1f6304e" />
 
 </details>
 
