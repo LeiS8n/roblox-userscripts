@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.1
+// @version      1.3.2
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -217,11 +217,12 @@
 
         /* Bell Popover Header Integration */
         .notification-stream-header:has(.rnp-header-btn) {
-            position: relative !important;
-            overflow: visible !important;
             display: flex !important;
             align-items: center !important;
             gap: 12px !important;
+        }
+        .rnp-panel-open > :not(.notification-stream-header):not(.rnp-settings-panel) {
+            display: none !important;
         }
         .notification-stream-header .rnp-header-btn {
             margin-left: auto !important;
@@ -257,27 +258,29 @@
             flex-shrink: 0 !important;
         }
 
-        /* Inline Settings Dropdown inside Bell Popover */
+        /* Full-Body Settings View inside Bell Popover */
         .rnp-settings-panel {
-            position: absolute !important;
-            top: 100% !important;
-            left: 0 !important;
-            right: 0 !important;
-            z-index: 200 !important;
-            max-height: 540px !important;
+            position: relative !important;
+            width: 100% !important;
+            height: 600px !important;
+            max-height: calc(100vh - 120px) !important;
             overflow-y: auto !important;
+            scrollbar-width: thin !important;
             background: var(--rnp-bg) !important;
             color: var(--rnp-text) !important;
             border-top: 1px solid var(--rnp-border) !important;
-            border-bottom: 1px solid var(--rnp-border) !important;
-            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48) !important;
-            padding: 10px 14px 12px !important;
+            border-radius: 0 0 8px 8px !important;
+            padding: 12px 14px !important;
             box-sizing: border-box !important;
             display: none !important;
+            flex-direction: column !important;
             text-align: left !important;
         }
         .rnp-settings-panel.rnp-open {
-            display: block !important;
+            display: flex !important;
+        }
+        .rnp-settings-panel > * {
+            flex-shrink: 0 !important;
         }
         .rnp-settings-title-row {
             display: flex !important;
@@ -467,7 +470,8 @@
         }
         .rnp-tracked-list {
             margin-top: 8px !important;
-            max-height: 196px !important;
+            flex: 1 1 auto !important;
+            min-height: 76px !important;
             overflow-y: auto !important;
             scrollbar-width: thin !important;
             padding-right: 2px !important;
@@ -1968,6 +1972,8 @@
     }
 
     function setPanelOpen(btn, panel, open) {
+        const base = panel.closest('.notification-stream-base') || panel.parentElement;
+        base?.classList.toggle('rnp-panel-open', open);
         panel.classList.toggle('rnp-open', open);
         btn.classList.toggle('rnp-active', open);
         btn.setAttribute('aria-expanded', String(open));
@@ -2345,7 +2351,14 @@
         } else {
             header.appendChild(btn);
         }
-        header.appendChild(panel);
+
+        const base = header.closest('.notification-stream-base') || header.parentElement;
+        if (base) {
+            base.querySelectorAll(':scope > .rnp-settings-panel').forEach((old) => old.remove());
+            header.insertAdjacentElement('afterend', panel);
+        } else {
+            header.appendChild(panel);
+        }
     }
 
     function scanForBellHeaders(root = document) {
@@ -2358,11 +2371,14 @@
     document.addEventListener('pointerdown', (e) => {
         const openPanel = document.querySelector('.rnp-settings-panel.rnp-open');
         if (!openPanel) return;
-        const header = openPanel.closest('.notification-stream-header');
-        const btn = header?.querySelector(':scope > .rnp-header-btn');
+        const base = openPanel.closest('.notification-stream-base') || openPanel.parentElement;
+        const btn = base?.querySelector('.notification-stream-header > .rnp-header-btn');
         if (openPanel.contains(e.target) || btn?.contains(e.target)) return;
         if (btn) setPanelOpen(btn, openPanel, false);
-        else openPanel.classList.remove('rnp-open');
+        else {
+            base?.classList.remove('rnp-panel-open');
+            openPanel.classList.remove('rnp-open');
+        }
     }, true);
 
     const bellObserver = new MutationObserver((mutations) => {
