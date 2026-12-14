@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.3
+// @version      1.3.4
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -60,8 +60,8 @@
 
     const PRICE_DROPS_SETTING = {
         key: 'priceDropsOnly',
-        label: 'Drops & Restocks Only',
-        sub: 'Ignore price increases & off-sale alerts',
+        label: 'Price Drops Only',
+        sub: 'Turn off to alert on all price changes',
     };
 
     const ICONS = {
