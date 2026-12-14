@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.2
+// @version      1.3.3
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -192,6 +192,8 @@
     GM_addStyle(`
         :root {
             --rnp-bg: #1e2024;
+            --rnp-well: #15171b;
+            --rnp-card: #272a30;
             --rnp-surface: #272a30;
             --rnp-surface-hover: #32363e;
             --rnp-border: rgba(255, 255, 255, 0.12);
@@ -206,6 +208,8 @@
         }
         body.light-theme {
             --rnp-bg: #ffffff;
+            --rnp-well: #eef0f3;
+            --rnp-card: #ffffff;
             --rnp-surface: #f2f4f5;
             --rnp-surface-hover: #e5e8eb;
             --rnp-border: rgba(0, 0, 0, 0.12);
@@ -367,9 +371,7 @@
             transition: opacity 0.14s ease !important;
         }
         .rnp-interval-row.rnp-interval-nested {
-            margin: -2px 0 4px 10px !important;
-            padding: 3px 6px 3px 10px !important;
-            border-left: 2px solid var(--rnp-border) !important;
+            margin: -2px 0 2px !important;
         }
         .rnp-interval-row.rnp-interval-tracked {
             margin-top: 8px !important;
@@ -416,7 +418,8 @@
             font-size: 11px !important;
             font-weight: 600 !important;
             color: var(--rnp-muted) !important;
-            min-width: 22px !important;
+            min-width: 24px !important;
+            text-align: left !important;
         }
 
         /* Tracked Items Price Watcher Section */
@@ -474,18 +477,22 @@
             min-height: 76px !important;
             overflow-y: auto !important;
             scrollbar-width: thin !important;
-            padding-right: 2px !important;
+            padding: 6px !important;
+            border-radius: 8px !important;
+            background: var(--rnp-well) !important;
+            border: 1px solid var(--rnp-border) !important;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22) !important;
+            box-sizing: border-box !important;
             display: flex !important;
             flex-direction: column !important;
             gap: 5px !important;
         }
         .rnp-tracked-empty {
+            margin: auto !important;
             font-size: 11.5px !important;
             color: var(--rnp-muted) !important;
-            padding: 8px 6px !important;
+            padding: 12px 10px !important;
             text-align: center !important;
-            background: var(--rnp-surface) !important;
-            border-radius: 6px !important;
         }
         .rnp-tracked-row {
             display: flex !important;
@@ -493,8 +500,9 @@
             gap: 8px !important;
             padding: 6px 7px !important;
             border-radius: 7px !important;
-            background: var(--rnp-surface) !important;
+            background: var(--rnp-card) !important;
             border: 1px solid var(--rnp-border) !important;
+            flex-shrink: 0 !important;
         }
         .rnp-tracked-thumb {
             width: 34px !important;
