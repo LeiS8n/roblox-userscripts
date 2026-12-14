@@ -194,8 +194,9 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
 
 Several features and quality-of-life ideas in this collection were inspired by classic Roblox browser extensions:
 
-* [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
-* [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Owned Item Indicators, Embedded Profile Inventories, and Notification Popups.
+- [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
+- [**BTRoblox**](https://github.com/antiboomz/BTRoblox) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
+- [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Notification Popups.
 * **Google Gemini** — Assisted with development and optimization.
 
 ## License
