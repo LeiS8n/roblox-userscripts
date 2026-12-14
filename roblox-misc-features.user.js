@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.2
+// @version      1.0.3
 // @description  Modular collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
 // @author       LeiSatan
 // @license      MIT
@@ -929,11 +929,11 @@
             if (data.latestItem) {
                 lines.push(`Latest ${data.latestItem.typeLabel}: "${data.latestItem.name}" — ${fullDateFmt.format(new Date(data.latestItem.ts))} (${formatRelativeAge(data.latestItem.ts)})`);
             } else if (data.inventoryPrivate) {
-                lines.push('Inventory: Private');
+                lines.push('Inventory & Badges: Private');
             }
             if (data.latestBadge) {
                 lines.push(`Latest Badge: "${data.latestBadge.name}" — ${fullDateFmt.format(new Date(data.latestBadge.ts))} (${formatRelativeAge(data.latestBadge.ts)})`);
-            } else {
+            } else if (!data.inventoryPrivate) {
                 lines.push('Badges: None found');
             }
             return lines.join('\n');
