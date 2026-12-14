@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.5
+// @version      1.3.6
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -1262,7 +1262,7 @@
         } else if (prevPrice === null && nextPrice !== null) {
             headerLabel = prevStatus === 'no_resellers' ? 'Reseller Listed' : 'Back On Sale';
             accentColor = '#02b757';
-            body = `${prevStatus === 'no_resellers' ? 'Now available from reseller' : 'Now on sale'}: ${formatRobux(nextPrice)}`;
+            body = `${prevStatus === 'no_resellers' ? 'Now available' : 'Now on sale'}: ${formatRobux(nextPrice)}`;
         } else if (prevPrice !== null && nextPrice === null) {
             if (dropsOnly) return null;
             headerLabel = nextStatus === 'no_resellers' ? 'No Resellers' : 'Off Sale';
@@ -1270,10 +1270,6 @@
             body = `${nextStatus === 'no_resellers' ? 'No resellers remaining' : 'Went off sale'} (was ${formatRobux(prevPrice)})`;
         } else {
             return null;
-        }
-
-        if (snap.source === 'Reseller' && nextPrice !== null && !/reseller/i.test(body)) {
-            body += ' · Reseller';
         }
 
         return {
@@ -1931,12 +1927,6 @@
             priceEl.className = `rnp-price-pill ${isOff ? 'rnp-price-off' : ''}`;
             priceEl.textContent = formatTrackedPriceDisplay(item);
             sub.appendChild(priceEl);
-
-            if (item.source === 'Reseller' && !isOff) {
-                const srcEl = document.createElement('span');
-                srcEl.textContent = '· Reseller';
-                sub.appendChild(srcEl);
-            }
 
             if (item.kindTag) {
                 const tagEl = document.createElement('span');
