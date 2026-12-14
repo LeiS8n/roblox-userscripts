@@ -111,7 +111,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 7. Roblox Misc Features
-<img width="119" height="181" alt="Screenshot 2026-12-13 170108" src="https://github.com/user-attachments/assets/12b95a80-7424-4e56-a7eb-fa782898d692" />
+<img width="207" height="298" alt="Screenshot 2026-12-13 170654" src="https://github.com/user-attachments/assets/538e9346-b15e-4ffa-8221-96189c131bd3" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
 * Modular collection of small Roblox quality-of-life features with reload-free toggles in your userscript manager menu.
@@ -123,7 +123,8 @@ All scripts work independently (no external extensions required), support locali
 
 <img width="279" height="301" alt="Screenshot 2026-12-13 165626" src="https://github.com/user-attachments/assets/3c3a9db8-af2c-4f91-b1dd-0da2e79c8848" />
 <img width="286" height="364" alt="Screenshot 2026-12-13 164047" src="https://github.com/user-attachments/assets/77be3df9-872b-4b00-a140-d9232b933ed1" />
-
+<img width="285" height="306" alt="Screenshot 2026-12-13 170508" src="https://github.com/user-attachments/assets/41a05945-e537-47f2-a012-6f9aeb7bf23a" />
+<img width="283" height="326" alt="Screenshot 2026-12-13 170433" src="https://github.com/user-attachments/assets/ee08b3de-5f60-49f4-893e-081254a0ea6b" />
 
 </details>
 
