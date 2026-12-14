@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.8
+// @version      1.3.9
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -26,6 +26,11 @@
     const SETTINGS_KEY = 'roblox_notif_popups_settings_v1';
     const STATE_KEY = 'roblox_notif_popups_state_v1';
     const TRACKED_ITEMS_KEY = 'roblox_notif_popups_tracked_items_v1';
+    const ACTIVE_TAB_KEY = 'roblox_notif_popups_active_tab_v1';
+    const TOAST_RELAY_KEY = 'roblox_notif_popups_toast_relay_v1';
+    const TOAST_ACK_KEY = 'roblox_notif_popups_toast_ack_v1';
+
+    const TAB_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     const MAX_SEEN_IDS = 150;
     const MAX_VISIBLE_TOASTS = 4;
@@ -150,6 +155,39 @@
         renderAllTrackedLists();
     }
 
+    function loadActiveTab() {
+        try {
+            const raw = GM_getValue(ACTIVE_TAB_KEY, null);
+            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+            return parsed && typeof parsed.tabId === 'string' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function claimActiveTab() {
+        GM_setValue(ACTIVE_TAB_KEY, JSON.stringify({
+            tabId: TAB_ID,
+            updatedAt: Date.now(),
+        }));
+    }
+
+    if (document.visibilityState === 'visible' || !loadActiveTab()) {
+        claimActiveTab();
+    }
+    window.addEventListener('focus', claimActiveTab);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') claimActiveTab();
+    });
+    window.addEventListener('pagehide', () => {
+        const cur = loadActiveTab();
+        if (cur?.tabId === TAB_ID) {
+            GM_setValue(ACTIVE_TAB_KEY, '');
+        }
+    });
+
+    const pendingRelayAcks = new Map();
+
     if (typeof GM_addValueChangeListener === 'function') {
         GM_addValueChangeListener(SETTINGS_KEY, () => {
             settings = loadSettings();
@@ -162,6 +200,26 @@
         GM_addValueChangeListener(TRACKED_ITEMS_KEY, () => {
             trackedItems = loadTrackedItems();
             renderAllTrackedLists();
+        });
+        GM_addValueChangeListener(TOAST_RELAY_KEY, (_name, _oldVal, newVal, remote) => {
+            if (!remote || !newVal) return;
+            try {
+                const payload = typeof newVal === 'string' ? JSON.parse(newVal) : newVal;
+                if (!payload || payload.targetTabId !== TAB_ID || !Array.isArray(payload.items)) return;
+                GM_setValue(TOAST_ACK_KEY, JSON.stringify({ relayId: payload.relayId, ackAt: Date.now() }));
+                renderInPageBatch(payload.items, Boolean(payload.playChime));
+            } catch {}
+        });
+        GM_addValueChangeListener(TOAST_ACK_KEY, (_name, _oldVal, newVal, remote) => {
+            if (!remote || !newVal) return;
+            try {
+                const ack = typeof newVal === 'string' ? JSON.parse(newVal) : newVal;
+                const cancelFallback = pendingRelayAcks.get(ack?.relayId);
+                if (cancelFallback) {
+                    cancelFallback();
+                    pendingRelayAcks.delete(ack.relayId);
+                }
+            } catch {}
         });
     }
 
@@ -1691,6 +1749,15 @@
         } catch {}
     }
 
+    function renderInPageBatch(orderedItems, shouldPlayChime) {
+        orderedItems.forEach((n, idx) => {
+            setTimeout(() => showInPageToast(n), idx * 110);
+        });
+        if (shouldPlayChime) {
+            playNotificationChime();
+        }
+    }
+
     async function dispatchNotifications(items) {
         if (!items || items.length === 0) return;
 
@@ -1700,19 +1767,44 @@
         const willPlayChime = Boolean(
             settings.soundEnabled && (settings.inPageToasts || settings.osNotifications),
         );
-        const canAutoplayChime = Boolean(
-            navigator.userActivation?.hasBeenActive || sharedAudioCtx?.state === 'running',
+
+        const activeTab = loadActiveTab();
+        const shouldRelay = Boolean(
+            settings.inPageToasts
+            && typeof GM_addValueChangeListener === 'function'
+            && document.visibilityState !== 'visible'
+            && activeTab?.tabId
+            && activeTab.tabId !== TAB_ID,
         );
 
-        if (settings.inPageToasts) {
-            ordered.forEach((n, idx) => {
-                setTimeout(() => showInPageToast(n), idx * 110);
-            });
-        }
         if (settings.osNotifications) {
+            const canAutoplayChime = Boolean(
+                shouldRelay
+                || navigator.userActivation?.hasBeenActive
+                || sharedAudioCtx?.state === 'running',
+            );
             ordered.forEach((n) => showOsNotification(n, willPlayChime && canAutoplayChime));
         }
-        if (willPlayChime) {
+
+        if (settings.inPageToasts) {
+            if (shouldRelay) {
+                const relayId = `${TAB_ID}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+                const timer = setTimeout(() => {
+                    pendingRelayAcks.delete(relayId);
+                    renderInPageBatch(ordered, willPlayChime);
+                }, 500);
+                pendingRelayAcks.set(relayId, () => clearTimeout(timer));
+
+                GM_setValue(TOAST_RELAY_KEY, JSON.stringify({
+                    relayId,
+                    targetTabId: activeTab.tabId,
+                    items: ordered,
+                    playChime: willPlayChime,
+                }));
+            } else {
+                renderInPageBatch(ordered, willPlayChime);
+            }
+        } else if (willPlayChime) {
             playNotificationChime();
         }
     }
