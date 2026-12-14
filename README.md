@@ -20,7 +20,7 @@ All scripts work independently (no external extensions required), support locali
 | [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
 | [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| [**Roblox Misc Features**](#7-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, starting with Inventory Acquired Dates on your own and public inventories. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| [**Roblox Misc Features**](#7-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | [**Roblox Owned Indicators**](#8-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
 | [**Roblox Search by Creator**](#9-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
@@ -114,6 +114,7 @@ All scripts work independently (no external extensions required), support locali
 
 * Modular collection of small Roblox quality-of-life features with reload-free toggles in your userscript manager menu.
 * **Inventory Acquired Dates:** Displays when each asset or badge was acquired as a hover overlay on the item thumbnail across your own inventory, other users' public inventories, and embedded profile inventories.
+* **Estimated Last Active:** Adds an estimated last-active row under **Statistics** in profile **About** dialogs using live presence, latest badge awarded, and latest acquired inventory item (across all major asset types in a single request), showing the date, relative age, and source type with item details on hover.
 
 ---
 
