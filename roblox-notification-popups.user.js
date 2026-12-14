@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.6
+// @version      1.3.7
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -641,7 +641,7 @@
             border: 1px solid var(--rnp-border) !important;
             background: var(--rnp-bg) !important;
             color: var(--rnp-muted) !important;
-            font-size: 11.5px !important;
+            font-size: 12px !important;
             font-weight: 700 !important;
             cursor: pointer !important;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
@@ -658,7 +658,7 @@
             background: var(--rnp-bg) !important;
             color: var(--rnp-text) !important;
             border: 1px solid var(--rnp-border) !important;
-            border-left: 3.5px solid var(--rnp-toast-accent, var(--rnp-accent)) !important;
+            border-left: 4px solid var(--rnp-toast-accent, var(--rnp-accent)) !important;
             border-radius: 10px !important;
             box-shadow: var(--rnp-shadow) !important;
             padding: 11px 12px 12px !important;
@@ -667,10 +667,9 @@
             transform: translateX(calc(100% + 28px)) !important;
             opacity: 0 !important;
             transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease !important;
-            will-change: transform, opacity !important;
         }
         .rnp-toast.rnp-visible {
-            transform: translateX(0) !important;
+            transform: none !important;
             opacity: 1 !important;
         }
         .rnp-toast.rnp-leaving {
@@ -763,7 +762,7 @@
             min-width: 0 !important;
         }
         .rnp-title {
-            font-size: 13.5px !important;
+            font-size: 14px !important;
             font-weight: 700 !important;
             line-height: 1.3 !important;
             color: var(--rnp-text) !important;
@@ -771,7 +770,7 @@
             word-break: break-word !important;
         }
         .rnp-body {
-            font-size: 12.5px !important;
+            font-size: 13px !important;
             font-weight: 400 !important;
             line-height: 1.38 !important;
             color: var(--rnp-muted) !important;
