@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.1.0
-// @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) when new Roblox notifications arrive, configurable from the Roblox Notifications bell header.
+// @version      1.2.0
+// @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js
@@ -25,31 +25,37 @@
     // =========================================================================
     const SETTINGS_KEY = 'roblox_notif_popups_settings_v1';
     const STATE_KEY = 'roblox_notif_popups_state_v1';
+    const TRACKED_ITEMS_KEY = 'roblox_notif_popups_tracked_items_v1';
 
     const MAX_SEEN_IDS = 150;
     const MAX_VISIBLE_TOASTS = 4;
     const MIN_NAV_CHECK_GAP_MS = 8000;
     const BG_POLL_INTERVAL_MS = 60000;
+    const PRICE_CHECK_COOLDOWN_MS = 45000;
 
     const DEFAULT_SETTINGS = {
         inPageToasts: true,
         osNotifications: false,
         soundEnabled: true,
         backgroundPolling: false,
+        priceDropsOnly: true,
     };
 
     const SETTING_ITEMS = [
         { key: 'inPageToasts', label: 'In-Page Popups', sub: 'Bottom-right sliding cards' },
         { key: 'osNotifications', label: 'OS / Desktop Notifications', sub: 'System notification alerts' },
         { key: 'soundEnabled', label: 'Notification Sound', sub: 'Play chime on new alerts' },
-        { key: 'backgroundPolling', label: 'Background Check (60s)', sub: 'Check automatically while open' },
+        { key: 'backgroundPolling', label: 'Background Check (60s)', sub: 'Check notifications & prices while open' },
+        { key: 'priceDropsOnly', label: 'Price Drops & Restocks Only', sub: 'Ignore price increases & off-sale alerts' },
     ];
 
     const ICONS = {
         bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+        tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
         sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
         extLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+        refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
     };
 
     function loadSettings() {
@@ -71,14 +77,27 @@
                 baselineTs: Number.isFinite(Number(parsed.baselineTs)) ? Number(parsed.baselineTs) : 0,
                 seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds.filter((x) => typeof x === 'string') : [],
                 lastPollAt: Number.isFinite(Number(parsed.lastPollAt)) ? Number(parsed.lastPollAt) : 0,
+                lastPriceCheckAt: Number.isFinite(Number(parsed.lastPriceCheckAt)) ? Number(parsed.lastPriceCheckAt) : 0,
             };
         } catch {
-            return { initialized: false, baselineTs: 0, seenIds: [], lastPollAt: 0 };
+            return { initialized: false, baselineTs: 0, seenIds: [], lastPollAt: 0, lastPriceCheckAt: 0 };
+        }
+    }
+
+    function loadTrackedItems() {
+        try {
+            const raw = GM_getValue(TRACKED_ITEMS_KEY, null);
+            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter((x) => x && Number.isFinite(Number(x.id)) && (x.itemType === 'Asset' || x.itemType === 'Bundle'));
+        } catch {
+            return [];
         }
     }
 
     let settings = loadSettings();
     let sharedState = loadState();
+    let trackedItems = loadTrackedItems();
 
     function saveSettings(partial) {
         settings = { ...settings, ...partial };
@@ -96,6 +115,12 @@
         GM_setValue(STATE_KEY, JSON.stringify(sharedState));
     }
 
+    function saveTrackedItems(nextItems) {
+        trackedItems = nextItems;
+        GM_setValue(TRACKED_ITEMS_KEY, JSON.stringify(trackedItems));
+        renderAllTrackedLists();
+    }
+
     if (typeof GM_addValueChangeListener === 'function') {
         GM_addValueChangeListener(SETTINGS_KEY, () => {
             settings = loadSettings();
@@ -105,10 +130,35 @@
         GM_addValueChangeListener(STATE_KEY, () => {
             sharedState = loadState();
         });
+        GM_addValueChangeListener(TRACKED_ITEMS_KEY, () => {
+            trackedItems = loadTrackedItems();
+            renderAllTrackedLists();
+        });
+    }
+
+    // Shared Roblox fetch helper (cookie auth + automatic CSRF token retry)
+    let csrfToken = '';
+    async function rbxFetch(url, options = {}) {
+        const method = (options.method || 'GET').toUpperCase();
+        const headers = { ...(options.headers || {}) };
+        if (options.body && !headers['Content-Type']) {
+            headers['Content-Type'] = 'application/json';
+        }
+        if (method !== 'GET' && csrfToken) {
+            headers['x-csrf-token'] = csrfToken;
+        }
+
+        let res = await fetch(url, { credentials: 'include', ...options, method, headers });
+        if (res.status === 403 && res.headers.has('x-csrf-token')) {
+            csrfToken = res.headers.get('x-csrf-token');
+            headers['x-csrf-token'] = csrfToken;
+            res = await fetch(url, { credentials: 'include', ...options, method, headers });
+        }
+        return res;
     }
 
     // =========================================================================
-    // 2. STYLES (TOAST STACK + BELL HEADER SETTINGS MENU)
+    // 2. STYLES (TOAST STACK + BELL HEADER SETTINGS & TRACKED ITEMS PANEL)
     // =========================================================================
     GM_addStyle(`
         :root {
@@ -122,6 +172,7 @@
             --rnp-accent-hover: #4b72ff;
             --rnp-toggle-off: #4a4f5a;
             --rnp-toggle-on: #02b757;
+            --rnp-danger: #ef4444;
             --rnp-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
         }
         body.light-theme {
@@ -184,6 +235,8 @@
             left: 0 !important;
             right: 0 !important;
             z-index: 200 !important;
+            max-height: 540px !important;
+            overflow-y: auto !important;
             background: var(--rnp-bg) !important;
             color: var(--rnp-text) !important;
             border-top: 1px solid var(--rnp-border) !important;
@@ -201,10 +254,10 @@
             display: flex !important;
             align-items: center !important;
             justify-content: space-between !important;
-            margin-bottom: 8px !important;
+            margin-bottom: 6px !important;
         }
         .rnp-settings-title {
-            font-size: 12px !important;
+            font-size: 11.5px !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
             letter-spacing: 0.04em !important;
@@ -215,7 +268,7 @@
             align-items: center !important;
             justify-content: space-between !important;
             gap: 12px !important;
-            padding: 7px 6px !important;
+            padding: 6px 6px !important;
             border-radius: 7px !important;
             cursor: pointer !important;
             user-select: none !important;
@@ -230,13 +283,13 @@
             min-width: 0 !important;
         }
         .rnp-setting-label {
-            font-size: 13px !important;
+            font-size: 12.5px !important;
             font-weight: 600 !important;
             line-height: 1.25 !important;
             color: var(--rnp-text) !important;
         }
         .rnp-setting-sub {
-            font-size: 11.5px !important;
+            font-size: 11px !important;
             line-height: 1.25 !important;
             color: var(--rnp-muted) !important;
             margin-top: 1px !important;
@@ -271,6 +324,174 @@
         .rnp-switch[aria-checked="true"]::after {
             transform: translateX(14px) !important;
         }
+
+        /* Tracked Items Price Watcher Section */
+        .rnp-section-divider {
+            margin: 10px 0 9px !important;
+            border-top: 1px solid var(--rnp-border) !important;
+        }
+        .rnp-tracked-header {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            margin-bottom: 7px !important;
+        }
+        .rnp-tracked-form {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+        .rnp-input {
+            flex: 1 !important;
+            min-width: 0 !important;
+            height: 28px !important;
+            padding: 0 9px !important;
+            border-radius: 6px !important;
+            border: 1px solid var(--rnp-border) !important;
+            background: var(--rnp-surface) !important;
+            color: var(--rnp-text) !important;
+            font-size: 12px !important;
+            box-sizing: border-box !important;
+            outline: none !important;
+        }
+        .rnp-input:focus {
+            border-color: var(--rnp-accent) !important;
+        }
+        .rnp-input::placeholder {
+            color: var(--rnp-muted) !important;
+            opacity: 0.8 !important;
+        }
+        .rnp-form-status {
+            margin-top: 5px !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            min-height: 0 !important;
+            color: var(--rnp-muted) !important;
+        }
+        .rnp-form-status.rnp-status-err {
+            color: #f87171 !important;
+        }
+        .rnp-form-status.rnp-status-ok {
+            color: #34d399 !important;
+        }
+        .rnp-tracked-list {
+            margin-top: 8px !important;
+            max-height: 196px !important;
+            overflow-y: auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 5px !important;
+        }
+        .rnp-tracked-empty {
+            font-size: 11.5px !important;
+            color: var(--rnp-muted) !important;
+            padding: 8px 6px !important;
+            text-align: center !important;
+            background: var(--rnp-surface) !important;
+            border-radius: 6px !important;
+        }
+        .rnp-tracked-row {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            padding: 6px 7px !important;
+            border-radius: 7px !important;
+            background: var(--rnp-surface) !important;
+            border: 1px solid var(--rnp-border) !important;
+        }
+        .rnp-tracked-thumb {
+            width: 34px !important;
+            height: 34px !important;
+            border-radius: 6px !important;
+            background: var(--rnp-bg) !important;
+            overflow: hidden !important;
+            flex-shrink: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            color: var(--rnp-muted) !important;
+        }
+        .rnp-tracked-thumb img {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            display: block !important;
+        }
+        .rnp-tracked-thumb svg {
+            width: 16px !important;
+            height: 16px !important;
+        }
+        .rnp-tracked-meta {
+            flex: 1 !important;
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 2px !important;
+        }
+        .rnp-tracked-name {
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            color: var(--rnp-text) !important;
+            text-decoration: none !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            display: block !important;
+        }
+        .rnp-tracked-name:hover {
+            text-decoration: underline !important;
+        }
+        .rnp-tracked-sub {
+            font-size: 11px !important;
+            color: var(--rnp-muted) !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            flex-wrap: wrap !important;
+        }
+        .rnp-price-pill {
+            font-weight: 700 !important;
+            color: #34d399 !important;
+        }
+        .rnp-price-pill.rnp-price-off {
+            color: var(--rnp-muted) !important;
+        }
+        .rnp-kind-tag {
+            font-size: 9.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            padding: 1px 4px !important;
+            border-radius: 4px !important;
+            background: rgba(255, 255, 255, 0.08) !important;
+            color: var(--rnp-muted) !important;
+        }
+        body.light-theme .rnp-kind-tag {
+            background: rgba(0, 0, 0, 0.08) !important;
+        }
+        .rnp-remove-btn {
+            width: 24px !important;
+            height: 24px !important;
+            padding: 0 !important;
+            border: none !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: var(--rnp-muted) !important;
+            cursor: pointer !important;
+            flex-shrink: 0 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: background 0.12s ease, color 0.12s ease !important;
+        }
+        .rnp-remove-btn:hover {
+            background: rgba(239, 68, 68, 0.16) !important;
+            color: var(--rnp-danger) !important;
+        }
+        .rnp-remove-btn svg {
+            width: 13px !important;
+            height: 13px !important;
+        }
+
         .rnp-settings-footer {
             display: flex !important;
             align-items: center !important;
@@ -282,7 +503,7 @@
         }
         .rnp-test-hint {
             margin-right: auto !important;
-            font-size: 11.5px !important;
+            font-size: 11px !important;
             color: #f59e0b !important;
             font-weight: 600 !important;
         }
@@ -332,7 +553,7 @@
             background: var(--rnp-bg) !important;
             color: var(--rnp-text) !important;
             border: 1px solid var(--rnp-border) !important;
-            border-left: 3.5px solid var(--rnp-accent) !important;
+            border-left: 3.5px solid var(--rnp-toast-accent, var(--rnp-accent)) !important;
             border-radius: 10px !important;
             box-shadow: var(--rnp-shadow) !important;
             padding: 11px 12px 12px !important;
@@ -367,7 +588,7 @@
         .rnp-toast-top svg {
             width: 13px !important;
             height: 13px !important;
-            color: var(--rnp-accent) !important;
+            color: var(--rnp-toast-accent, var(--rnp-accent)) !important;
             flex-shrink: 0 !important;
         }
         .rnp-toast-time {
@@ -480,10 +701,15 @@
             cursor: pointer !important;
             text-decoration: none !important;
             box-sizing: border-box !important;
+            white-space: nowrap !important;
             transition: background 0.14s ease, border-color 0.14s ease !important;
         }
         .rnp-btn:hover {
             background: var(--rnp-surface-hover) !important;
+        }
+        .rnp-btn:disabled {
+            opacity: 0.55 !important;
+            cursor: default !important;
         }
         .rnp-btn.rnp-btn-primary {
             background: var(--rnp-accent) !important;
@@ -700,7 +926,398 @@
     }
 
     // =========================================================================
-    // 5. TOAST STACK & OS NOTIFICATION DISPATCHER
+    // 5. ITEM PRICE TRACKER (NORMAL ITEMS, BUNDLES, CLASSIC & UGC LIMITEDS)
+    // =========================================================================
+    function getItemWebUrl(item) {
+        return item.itemType === 'Bundle'
+            ? `https://www.roblox.com/bundles/${item.id}`
+            : `https://www.roblox.com/catalog/${item.id}`;
+    }
+
+    function parseTrackedItemInput(raw) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return null;
+
+        const bundleUrl = trimmed.match(/\/bundles\/(\d+)/i);
+        if (bundleUrl) return { id: Number(bundleUrl[1]), itemType: 'Bundle', explicitType: true };
+
+        const assetUrl = trimmed.match(/\/catalog\/(\d+)/i);
+        if (assetUrl) return { id: Number(assetUrl[1]), itemType: 'Asset', explicitType: true };
+
+        const bundlePrefix = trimmed.match(/^(?:bundle|b)[:\s#/-]+(\d+)$/i);
+        if (bundlePrefix) return { id: Number(bundlePrefix[1]), itemType: 'Bundle', explicitType: true };
+
+        const pureNum = trimmed.match(/^(\d+)$/);
+        if (pureNum) return { id: Number(pureNum[1]), itemType: 'Asset', explicitType: false };
+
+        return null;
+    }
+
+    function formatRobux(price) {
+        if (price === 0) return 'Free';
+        if (typeof price === 'number' && Number.isFinite(price)) {
+            return `${price.toLocaleString()} R$`;
+        }
+        return 'Unavailable';
+    }
+
+    function formatTrackedPriceDisplay(item) {
+        if (typeof item.lastPrice === 'number' && Number.isFinite(item.lastPrice)) {
+            return item.lastPrice === 0 ? 'Free' : `${item.lastPrice.toLocaleString()} R$`;
+        }
+        if (item.lastStatus === 'no_resellers') return 'No Resellers';
+        if (item.lastStatus === 'off_sale') return 'Off Sale';
+        return 'Checking...';
+    }
+
+    async function fetchCatalogDetailsBatch(entries) {
+        const map = new Map();
+        for (let i = 0; i < entries.length; i += 120) {
+            const chunk = entries.slice(i, i + 120);
+            try {
+                const res = await rbxFetch('https://catalog.roblox.com/v1/catalog/items/details', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        items: chunk.map((e) => ({ itemType: e.itemType, id: Number(e.id) })),
+                    }),
+                });
+                if (!res.ok) continue;
+                const json = await res.json();
+                for (const d of json?.data || []) {
+                    if (!d || !Number.isFinite(Number(d.id))) continue;
+                    const type = String(d.itemType || '').toLowerCase() === 'bundle' ? 'Bundle' : 'Asset';
+                    map.set(`${type}_${Number(d.id)}`, d);
+                }
+            } catch {}
+        }
+        return map;
+    }
+
+    async function fetchLiveResellerMinPrice(detail, item) {
+        // 1. Collectibles / UGC Limiteds (and migrated collectibles) live resellers endpoint
+        if (detail.collectibleItemId) {
+            try {
+                const url = `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(detail.collectibleItemId)}/resellers?limit=10`;
+                const res = await rbxFetch(url);
+                if (res.ok) {
+                    const json = await res.json();
+                    const prices = (json?.data || [])
+                        .map((r) => Number(r?.price))
+                        .filter((p) => Number.isFinite(p) && p > 0);
+                    return { ok: true, minPrice: prices.length > 0 ? Math.min(...prices) : null };
+                }
+            } catch {}
+        }
+
+        // 2. Classic Roblox Limiteds live resellers endpoint
+        if (item.itemType === 'Asset') {
+            try {
+                const url = `https://economy.roblox.com/v1/assets/${item.id}/resellers?limit=10`;
+                const res = await rbxFetch(url);
+                if (res.ok) {
+                    const json = await res.json();
+                    const prices = (json?.data || [])
+                        .map((r) => Number(r?.price))
+                        .filter((p) => Number.isFinite(p) && p > 0);
+                    return { ok: true, minPrice: prices.length > 0 ? Math.min(...prices) : null };
+                }
+            } catch {}
+        }
+
+        return { ok: false, minPrice: null };
+    }
+
+    function isLimitedDetail(detail) {
+        const restrictions = Array.isArray(detail.itemRestrictions) ? detail.itemRestrictions : [];
+        return Boolean(
+            detail.collectibleItemId
+            || detail.hasResellers
+            || restrictions.includes('Limited')
+            || restrictions.includes('LimitedUnique')
+            || restrictions.includes('Collectible'),
+        );
+    }
+
+    function resolvePriceSnapshot(detail, liveResale = null) {
+        const restrictions = Array.isArray(detail.itemRestrictions) ? detail.itemRestrictions : [];
+        const isCollectible = Boolean(detail.collectibleItemId) || restrictions.includes('Collectible');
+        const isLimited = isLimitedDetail(detail);
+
+        const priceStatus = String(detail.priceStatus || '');
+        const isOffSale = /off\s*sale/i.test(priceStatus);
+        const rawPrice = typeof detail.price === 'number' && Number.isFinite(detail.price) ? detail.price : null;
+        const unitsLeft = Number(detail.unitsAvailableForConsumption || 0);
+        const saleLoc = String(detail.saleLocationType ?? '');
+        const isInExperienceOnly = saleLoc === '3' || saleLoc === '0' || /experience|devapi|notapplicable/i.test(saleLoc);
+
+        const kindTag = isCollectible
+            ? 'UGC Ltd'
+            : (isLimited ? 'Limited' : (String(detail.itemType || '').toLowerCase() === 'bundle' ? 'Bundle' : ''));
+
+        if (isLimited) {
+            let resalePrice = null;
+            if (liveResale?.ok) {
+                resalePrice = liveResale.minPrice;
+            } else {
+                // Fallback if live reseller endpoint was temporarily unavailable
+                if (typeof detail.lowestResalePrice === 'number' && detail.lowestResalePrice > 0) {
+                    resalePrice = detail.lowestResalePrice;
+                } else if (!isInExperienceOnly && unitsLeft === 0 && typeof detail.lowestPrice === 'number' && detail.lowestPrice > 0) {
+                    resalePrice = detail.lowestPrice;
+                } else if (liveResale && !liveResale.ok) {
+                    // Don't overwrite valid data with an ambiguous fallback when live check failed
+                    return null;
+                }
+            }
+
+            // Only count original primary stock if it is actually buyable on the website
+            const webPrimaryPrice = (!isInExperienceOnly && unitsLeft > 0 && !isOffSale && rawPrice !== null)
+                ? rawPrice
+                : null;
+
+            if (webPrimaryPrice !== null && resalePrice !== null) {
+                if (webPrimaryPrice <= resalePrice) {
+                    return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag };
+                }
+                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag };
+            }
+            if (resalePrice !== null) {
+                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag };
+            }
+            if (webPrimaryPrice !== null) {
+                return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag };
+            }
+            return { name: detail.name, price: null, status: 'no_resellers', source: 'Reseller', kindTag };
+        }
+
+        // Standard non-limited asset or bundle
+        if (isOffSale) {
+            return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag };
+        }
+        if (rawPrice !== null) {
+            return { name: detail.name, price: rawPrice, status: 'on_sale', source: '', kindTag };
+        }
+        if (/free/i.test(priceStatus)) {
+            return { name: detail.name, price: 0, status: 'on_sale', source: '', kindTag };
+        }
+        if (typeof detail.lowestPrice === 'number' && Number.isFinite(detail.lowestPrice)) {
+            return { name: detail.name, price: detail.lowestPrice, status: 'on_sale', source: '', kindTag };
+        }
+        return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag };
+    }
+
+    function buildPriceChangeAlert(item, prevPrice, prevStatus, snap) {
+        const nextPrice = snap.price;
+        const nextStatus = snap.status;
+        if (prevPrice === nextPrice && prevStatus === nextStatus) return null;
+
+        const dropsOnly = Boolean(settings.priceDropsOnly);
+        let body = '';
+        let accentColor = '#02b757';
+        let headerLabel = 'Price Alert';
+
+        if (prevPrice !== null && nextPrice !== null) {
+            if (nextPrice < prevPrice) {
+                const diff = prevPrice - nextPrice;
+                headerLabel = 'Price Drop';
+                accentColor = '#02b757';
+                body = nextPrice === 0
+                    ? `Now Free! (was ${formatRobux(prevPrice)})`
+                    : `${formatRobux(prevPrice)} → ${formatRobux(nextPrice)} (-${diff.toLocaleString()} R$)`;
+            } else {
+                if (dropsOnly) return null;
+                const diff = nextPrice - prevPrice;
+                headerLabel = 'Price Increase';
+                accentColor = '#f59e0b';
+                body = `${formatRobux(prevPrice)} → ${formatRobux(nextPrice)} (+${diff.toLocaleString()} R$)`;
+            }
+        } else if (prevPrice === null && nextPrice !== null) {
+            headerLabel = prevStatus === 'no_resellers' ? 'Reseller Listed' : 'Back On Sale';
+            accentColor = '#02b757';
+            body = `${prevStatus === 'no_resellers' ? 'Now available from reseller' : 'Now on sale'}: ${formatRobux(nextPrice)}`;
+        } else if (prevPrice !== null && nextPrice === null) {
+            if (dropsOnly) return null;
+            headerLabel = nextStatus === 'no_resellers' ? 'No Resellers' : 'Off Sale';
+            accentColor = '#f59e0b';
+            body = `${nextStatus === 'no_resellers' ? 'No resellers remaining' : 'Went off sale'} (was ${formatRobux(prevPrice)})`;
+        } else {
+            return null;
+        }
+
+        if (snap.source === 'Reseller' && nextPrice !== null) {
+            body += ' · Reseller';
+        }
+
+        return {
+            id: `price_${item.itemType}_${item.id}_${Date.now()}`,
+            eventTs: Date.now(),
+            timeLabel: 'Just now',
+            isInteracted: false,
+            headerLabel,
+            headerIcon: ICONS.tag,
+            accentColor,
+            title: snap.name || item.name || `${item.itemType} #${item.id}`,
+            body,
+            webUrl: getItemWebUrl(item),
+            actionLabel: 'View Item',
+            thumbId: String(item.id),
+            thumbType: item.itemType === 'Bundle' ? 'bundle' : 'asset',
+            isCircleThumb: false,
+            thumbUrl: item.thumbUrl || '',
+        };
+    }
+
+    async function addTrackedItemFromInput(rawInput) {
+        const parsed = parseTrackedItemInput(rawInput);
+        if (!parsed) {
+            return { ok: false, message: 'Enter a valid item ID or Roblox catalog/bundle URL.' };
+        }
+
+        trackedItems = loadTrackedItems();
+        if (trackedItems.some((x) => Number(x.id) === parsed.id && (!parsed.explicitType || x.itemType === parsed.itemType))) {
+            return { ok: false, message: 'Already tracking this item.' };
+        }
+
+        let itemType = parsed.itemType;
+        let detailMap = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
+        let detail = detailMap.get(`${itemType}_${parsed.id}`);
+
+        if (!detail && !parsed.explicitType) {
+            itemType = 'Bundle';
+            detailMap = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
+            detail = detailMap.get(`Bundle_${parsed.id}`);
+        }
+
+        if (!detail) {
+            return { ok: false, message: 'Item not found on Roblox catalog.' };
+        }
+
+        let liveResale = null;
+        if (isLimitedDetail(detail)) {
+            liveResale = await fetchLiveResellerMinPrice(detail, { id: parsed.id, itemType });
+        }
+
+        const snap = resolvePriceSnapshot(detail, liveResale);
+        if (!snap) {
+            return { ok: false, message: 'Could not read live price. Try again in a moment.' };
+        }
+
+        const thumbHolder = {
+            thumbId: String(parsed.id),
+            thumbType: itemType === 'Bundle' ? 'bundle' : 'asset',
+            thumbUrl: '',
+        };
+        const thumbUrl = await resolveThumbnailUrl(thumbHolder);
+
+        const newItem = {
+            id: parsed.id,
+            itemType,
+            name: snap.name || `${itemType} #${parsed.id}`,
+            kindTag: snap.kindTag || '',
+            source: snap.source || '',
+            lastPrice: snap.price,
+            lastStatus: snap.status,
+            thumbUrl,
+            lastCheckedAt: Date.now(),
+        };
+
+        trackedItems = loadTrackedItems();
+        if (trackedItems.some((x) => Number(x.id) === newItem.id && x.itemType === newItem.itemType)) {
+            return { ok: false, message: 'Already tracking this item.' };
+        }
+        saveTrackedItems([newItem, ...trackedItems]);
+
+        return {
+            ok: true,
+            message: `Tracking ${newItem.name} (${formatTrackedPriceDisplay(newItem)})`,
+        };
+    }
+
+    let priceCheckInProgress = false;
+
+    async function checkTrackedItemPrices({ force = false } = {}) {
+        if (priceCheckInProgress) return { checked: 0, alerts: 0 };
+        if (!isLoggedIn()) return { checked: 0, alerts: 0 };
+
+        trackedItems = loadTrackedItems();
+        if (trackedItems.length === 0) return { checked: 0, alerts: 0 };
+
+        if (!force && !settings.inPageToasts && !settings.osNotifications) {
+            return { checked: 0, alerts: 0 };
+        }
+
+        const now = Date.now();
+        sharedState = loadState();
+        if (!force && now - sharedState.lastPriceCheckAt < PRICE_CHECK_COOLDOWN_MS) {
+            return { checked: 0, alerts: 0 };
+        }
+
+        priceCheckInProgress = true;
+        saveState({ lastPriceCheckAt: now });
+
+        try {
+            const detailMap = await fetchCatalogDetailsBatch(trackedItems);
+            const snapshots = new Map();
+
+            for (let i = 0; i < trackedItems.length; i++) {
+                const item = trackedItems[i];
+                const detail = detailMap.get(`${item.itemType}_${item.id}`);
+                if (!detail) continue;
+
+                let liveResale = null;
+                if (isLimitedDetail(detail)) {
+                    liveResale = await fetchLiveResellerMinPrice(detail, item);
+                    if (i < trackedItems.length - 1) {
+                        await new Promise((r) => setTimeout(r, 120));
+                    }
+                }
+
+                const snap = resolvePriceSnapshot(detail, liveResale);
+                if (snap) snapshots.set(`${item.itemType}_${item.id}`, snap);
+            }
+
+            // Re-read fresh tracked list right before diffing so removals/other tabs stay in sync
+            const freshList = loadTrackedItems();
+            const alerts = [];
+            let changed = false;
+
+            const updatedList = freshList.map((item) => {
+                const snap = snapshots.get(`${item.itemType}_${item.id}`);
+                if (!snap) return item;
+
+                const alert = buildPriceChangeAlert(item, item.lastPrice ?? null, item.lastStatus || '', snap);
+                if (alert) alerts.push(alert);
+
+                changed = true;
+                return {
+                    ...item,
+                    name: snap.name || item.name,
+                    kindTag: snap.kindTag || item.kindTag || '',
+                    source: snap.source || '',
+                    lastPrice: snap.price,
+                    lastStatus: snap.status,
+                    lastCheckedAt: Date.now(),
+                };
+            });
+
+            if (changed) {
+                saveTrackedItems(updatedList);
+            }
+
+            if (alerts.length > 0 && (settings.inPageToasts || settings.osNotifications)) {
+                await dispatchNotifications(alerts);
+            }
+
+            return { checked: snapshots.size, alerts: alerts.length };
+        } catch {
+            return { checked: 0, alerts: 0 };
+        } finally {
+            priceCheckInProgress = false;
+        }
+    }
+
+    // =========================================================================
+    // 6. TOAST STACK & OS NOTIFICATION DISPATCHER
     // =========================================================================
     let stackEl = null;
     let dismissAllWrap = null;
@@ -775,10 +1392,14 @@
         const toast = document.createElement('div');
         toast.className = 'rnp-toast';
         toast.setAttribute('role', 'status');
+        if (notif.accentColor) {
+            toast.style.setProperty('--rnp-toast-accent', notif.accentColor);
+        }
 
         const top = document.createElement('div');
         top.className = 'rnp-toast-top';
-        top.innerHTML = `${ICONS.bell}<span>Roblox Notification</span>`;
+        top.innerHTML = `${notif.headerIcon || ICONS.bell}<span></span>`;
+        top.querySelector('span').textContent = notif.headerLabel || 'Roblox Notification';
 
         const timeEl = document.createElement('span');
         timeEl.className = 'rnp-toast-time';
@@ -803,10 +1424,10 @@
             const img = document.createElement('img');
             img.src = notif.thumbUrl;
             img.alt = '';
-            img.addEventListener('error', () => { thumb.innerHTML = ICONS.bell; });
+            img.addEventListener('error', () => { thumb.innerHTML = notif.headerIcon || ICONS.bell; });
             thumb.appendChild(img);
         } else {
-            thumb.innerHTML = ICONS.bell;
+            thumb.innerHTML = notif.headerIcon || ICONS.bell;
         }
 
         const textCol = document.createElement('div');
@@ -877,7 +1498,9 @@
         if (!settings.osNotifications || typeof GM_notification !== 'function') return;
         try {
             GM_notification({
-                title: notif.title,
+                title: notif.headerLabel && notif.headerLabel !== 'Roblox Notification'
+                    ? `${notif.headerLabel}: ${notif.title}`
+                    : notif.title,
                 text: notif.body || 'New Roblox notification',
                 image: notif.thumbUrl || undefined,
                 silent: !settings.soundEnabled || suppressOsSound,
@@ -920,7 +1543,7 @@
     }
 
     // =========================================================================
-    // 6. NOTIFICATION CHECKER (LOAD, NAVIGATION & OPTIONAL 60S POLL)
+    // 7. NOTIFICATION CHECKER (LOAD, NAVIGATION & OPTIONAL 60S POLL)
     // =========================================================================
     let checkInProgress = false;
     let lastLocalCheckAt = 0;
@@ -1012,6 +1635,11 @@
         }
     }
 
+    function runAllChecks(opts = {}) {
+        checkForNewNotifications(opts);
+        checkTrackedItemPrices({ force: false });
+    }
+
     function syncPollingTimer() {
         if (pollTimer) {
             clearInterval(pollTimer);
@@ -1019,7 +1647,7 @@
         }
         if (settings.backgroundPolling) {
             pollTimer = setInterval(() => {
-                checkForNewNotifications({ fromPoll: true });
+                runAllChecks({ fromPoll: true });
             }, BG_POLL_INTERVAL_MS);
         }
     }
@@ -1027,7 +1655,7 @@
     function handleRouteChange() {
         if (window.location.href === lastHref) return;
         lastHref = window.location.href;
-        setTimeout(() => checkForNewNotifications(), 450);
+        setTimeout(() => runAllChecks(), 450);
     }
 
     const origPush = history.pushState;
@@ -1045,12 +1673,112 @@
     window.addEventListener('popstate', handleRouteChange);
 
     // =========================================================================
-    // 7. BELL HEADER SETTINGS BUTTON & DROPDOWN PANEL
+    // 8. BELL HEADER SETTINGS BUTTON & DROPDOWN PANEL
     // =========================================================================
     function syncSettingsPanelUI() {
         document.querySelectorAll('.rnp-settings-panel .rnp-switch[data-rnp-key]').forEach((sw) => {
             const key = sw.dataset.rnpKey;
             sw.setAttribute('aria-checked', String(Boolean(settings[key])));
+        });
+    }
+
+    function renderTrackedListInto(listEl, countEl) {
+        if (!listEl) return;
+        if (countEl) {
+            countEl.textContent = trackedItems.length > 0
+                ? `Tracked Items (${trackedItems.length})`
+                : 'Tracked Items';
+        }
+
+        listEl.textContent = '';
+        if (trackedItems.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'rnp-tracked-empty';
+            empty.textContent = 'No items tracked yet. Paste an Asset/Bundle ID or URL above.';
+            listEl.appendChild(empty);
+            return;
+        }
+
+        for (const item of trackedItems) {
+            const row = document.createElement('div');
+            row.className = 'rnp-tracked-row';
+
+            const thumb = document.createElement('div');
+            thumb.className = 'rnp-tracked-thumb';
+            if (item.thumbUrl) {
+                const img = document.createElement('img');
+                img.src = item.thumbUrl;
+                img.alt = '';
+                img.addEventListener('error', () => { thumb.innerHTML = ICONS.tag; });
+                thumb.appendChild(img);
+            } else {
+                thumb.innerHTML = ICONS.tag;
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'rnp-tracked-meta';
+
+            const nameLink = document.createElement('a');
+            nameLink.className = 'rnp-tracked-name';
+            nameLink.href = getItemWebUrl(item);
+            nameLink.target = '_blank';
+            nameLink.rel = 'noopener noreferrer';
+            nameLink.textContent = item.name || `${item.itemType} #${item.id}`;
+            nameLink.title = nameLink.textContent;
+
+            const sub = document.createElement('div');
+            sub.className = 'rnp-tracked-sub';
+
+            const priceEl = document.createElement('span');
+            const isOff = item.lastPrice == null;
+            priceEl.className = `rnp-price-pill ${isOff ? 'rnp-price-off' : ''}`;
+            priceEl.textContent = formatTrackedPriceDisplay(item);
+            sub.appendChild(priceEl);
+
+            if (item.source === 'Reseller' && !isOff) {
+                const srcEl = document.createElement('span');
+                srcEl.textContent = '· Reseller';
+                sub.appendChild(srcEl);
+            }
+
+            if (item.kindTag) {
+                const tagEl = document.createElement('span');
+                tagEl.className = 'rnp-kind-tag';
+                tagEl.textContent = item.kindTag;
+                sub.appendChild(tagEl);
+            }
+
+            meta.appendChild(nameLink);
+            meta.appendChild(sub);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'rnp-remove-btn';
+            removeBtn.title = 'Stop tracking';
+            removeBtn.setAttribute('aria-label', `Stop tracking ${item.name || item.id}`);
+            removeBtn.innerHTML = ICONS.close;
+            removeBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const fresh = loadTrackedItems().filter(
+                    (x) => !(Number(x.id) === Number(item.id) && x.itemType === item.itemType),
+                );
+                saveTrackedItems(fresh);
+            });
+
+            row.appendChild(thumb);
+            row.appendChild(meta);
+            row.appendChild(removeBtn);
+            listEl.appendChild(row);
+        }
+    }
+
+    function renderAllTrackedLists() {
+        document.querySelectorAll('.rnp-settings-panel').forEach((panel) => {
+            renderTrackedListInto(
+                panel.querySelector('.rnp-tracked-list'),
+                panel.querySelector('.rnp-tracked-title'),
+            );
         });
     }
 
@@ -1125,6 +1853,134 @@
             panel.appendChild(row);
         }
 
+        // Tracked Items Price Watcher section
+        const divider = document.createElement('div');
+        divider.className = 'rnp-section-divider';
+        panel.appendChild(divider);
+
+        const trackedHeader = document.createElement('div');
+        trackedHeader.className = 'rnp-tracked-header';
+
+        const trackedTitle = document.createElement('span');
+        trackedTitle.className = 'rnp-settings-title rnp-tracked-title';
+        trackedTitle.textContent = 'Tracked Items';
+        trackedHeader.appendChild(trackedTitle);
+
+        const checkNowBtn = document.createElement('button');
+        checkNowBtn.type = 'button';
+        checkNowBtn.className = 'rnp-btn';
+        checkNowBtn.style.height = '24px';
+        checkNowBtn.style.padding = '0 8px';
+        checkNowBtn.style.fontSize = '11px';
+        checkNowBtn.innerHTML = `${ICONS.refresh}<span>Check Prices</span>`;
+        trackedHeader.appendChild(checkNowBtn);
+        panel.appendChild(trackedHeader);
+
+        const form = document.createElement('div');
+        form.className = 'rnp-tracked-form';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'rnp-input';
+        input.placeholder = 'Item ID or catalog/bundle URL...';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'rnp-btn rnp-btn-primary';
+        addBtn.textContent = 'Add';
+
+        form.appendChild(input);
+        form.appendChild(addBtn);
+        panel.appendChild(form);
+
+        const formStatus = document.createElement('div');
+        formStatus.className = 'rnp-form-status';
+        formStatus.style.display = 'none';
+        panel.appendChild(formStatus);
+
+        let statusTimer = null;
+        function showFormStatus(msg, isError = false) {
+            formStatus.textContent = msg;
+            formStatus.className = `rnp-form-status ${isError ? 'rnp-status-err' : 'rnp-status-ok'}`;
+            formStatus.style.display = 'block';
+            if (statusTimer) clearTimeout(statusTimer);
+            statusTimer = setTimeout(() => {
+                formStatus.style.display = 'none';
+            }, 3500);
+        }
+
+        async function handleAdd() {
+            const val = input.value.trim();
+            if (!val) return;
+            addBtn.disabled = true;
+            input.disabled = true;
+            addBtn.textContent = '...';
+            try {
+                const res = await addTrackedItemFromInput(val);
+                if (res.ok) {
+                    input.value = '';
+                    showFormStatus(res.message, false);
+                } else {
+                    showFormStatus(res.message, true);
+                }
+            } finally {
+                addBtn.disabled = false;
+                input.disabled = false;
+                addBtn.textContent = 'Add';
+                input.focus();
+            }
+        }
+
+        addBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleAdd();
+        });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                setPanelOpen(toggleBtn, panel, false);
+                return;
+            }
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAdd();
+            }
+        });
+
+        checkNowBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (loadTrackedItems().length === 0) {
+                showFormStatus('Add an item ID first.', true);
+                return;
+            }
+            checkNowBtn.disabled = true;
+            const span = checkNowBtn.querySelector('span');
+            span.textContent = 'Checking...';
+            try {
+                const res = await checkTrackedItemPrices({ force: true });
+                showFormStatus(
+                    res.alerts > 0
+                        ? `Checked ${res.checked} item(s) — ${res.alerts} change(s) found.`
+                        : `Checked ${res.checked} item(s) — no price changes.`,
+                    false,
+                );
+            } finally {
+                checkNowBtn.disabled = false;
+                span.textContent = 'Check Prices';
+            }
+        });
+
+        const trackedList = document.createElement('div');
+        trackedList.className = 'rnp-tracked-list';
+        panel.appendChild(trackedList);
+        renderTrackedListInto(trackedList, trackedTitle);
+
+        // Footer
         const footer = document.createElement('div');
         footer.className = 'rnp-settings-footer';
 
@@ -1159,7 +2015,7 @@
                 timeLabel: 'Just now',
                 isInteracted: false,
                 title: 'Test Roblox Notification',
-                body: 'New invites, events, and announcements will slide in here.',
+                body: 'New invites, events, announcements, and price alerts will slide in here.',
                 webUrl: null,
                 actionLabel: 'Open Bell',
                 thumbId: '',
@@ -1192,6 +2048,7 @@
             e.stopPropagation();
             const willOpen = !panel.classList.contains('rnp-open');
             syncSettingsPanelUI();
+            renderAllTrackedLists();
             setPanelOpen(btn, panel, willOpen);
         });
 
@@ -1211,7 +2068,6 @@
         root.querySelectorAll?.('.notification-stream-header').forEach(injectBellHeaderButton);
     }
 
-    // Close the inline panel if clicking elsewhere inside the Notifications popover
     document.addEventListener('pointerdown', (e) => {
         const openPanel = document.querySelector('.rnp-settings-panel.rnp-open');
         if (!openPanel) return;
@@ -1240,5 +2096,6 @@
     syncPollingTimer();
     waitForFullPageLoad().then(() => {
         checkForNewNotifications({ force: true });
+        checkTrackedItemPrices({ force: false });
     });
 })();
