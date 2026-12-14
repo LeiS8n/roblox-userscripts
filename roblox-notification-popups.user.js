@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.0
+// @version      1.3.1
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -56,8 +56,13 @@
         { key: 'osNotifications', label: 'OS / Desktop Notifications', sub: 'System notification alerts' },
         { key: 'soundEnabled', label: 'Notification Sound', sub: 'Play chime on new alerts' },
         { key: 'backgroundPolling', label: 'Background Check', sub: 'Auto-check notifications & prices while open' },
-        { key: 'priceDropsOnly', label: 'Price Drops & Restocks Only', sub: 'Ignore price increases & off-sale alerts' },
     ];
+
+    const PRICE_DROPS_SETTING = {
+        key: 'priceDropsOnly',
+        label: 'Drops & Restocks Only',
+        sub: 'Ignore price increases & off-sale alerts',
+    };
 
     const ICONS = {
         bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
@@ -349,18 +354,37 @@
             transform: translateX(14px) !important;
         }
 
-        /* Check Interval Rows */
+        /* Compact Check Interval Sub-Rows */
         .rnp-interval-row {
             display: flex !important;
             align-items: center !important;
             justify-content: space-between !important;
             gap: 10px !important;
-            padding: 5px 6px !important;
-            border-radius: 7px !important;
+            padding: 4px 6px !important;
             transition: opacity 0.14s ease !important;
         }
+        .rnp-interval-row.rnp-interval-nested {
+            margin: -2px 0 4px 10px !important;
+            padding: 3px 6px 3px 10px !important;
+            border-left: 2px solid var(--rnp-border) !important;
+        }
+        .rnp-interval-row.rnp-interval-tracked {
+            margin-top: 8px !important;
+        }
         .rnp-interval-row.rnp-dimmed {
-            opacity: 0.55 !important;
+            opacity: 0.5 !important;
+        }
+        .rnp-interval-prompt {
+            font-size: 11.5px !important;
+            font-weight: 500 !important;
+            color: var(--rnp-muted) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+        }
+        .rnp-interval-min {
+            font-size: 10.5px !important;
+            opacity: 0.72 !important;
         }
         .rnp-interval-control {
             display: inline-flex !important;
@@ -369,14 +393,14 @@
             flex-shrink: 0 !important;
         }
         .rnp-num-input {
-            width: 62px !important;
-            height: 26px !important;
+            width: 58px !important;
+            height: 24px !important;
             padding: 0 6px !important;
             border-radius: 6px !important;
             border: 1px solid var(--rnp-border) !important;
             background: var(--rnp-surface) !important;
             color: var(--rnp-text) !important;
-            font-size: 12px !important;
+            font-size: 11.5px !important;
             font-weight: 600 !important;
             text-align: right !important;
             box-sizing: border-box !important;
@@ -389,7 +413,7 @@
             font-size: 11px !important;
             font-weight: 600 !important;
             color: var(--rnp-muted) !important;
-            min-width: 24px !important;
+            min-width: 22px !important;
         }
 
         /* Tracked Items Price Watcher Section */
@@ -1977,7 +2001,7 @@
         titleRow.appendChild(closeBtn);
         panel.appendChild(titleRow);
 
-        for (const item of SETTING_ITEMS) {
+        function createToggleRow(item) {
             const row = document.createElement('div');
             row.className = 'rnp-setting-row';
 
@@ -2011,54 +2035,25 @@
 
             row.appendChild(info);
             row.appendChild(sw);
-            panel.appendChild(row);
+            return row;
         }
 
-        // Configurable check frequency controls (clamped to safe minimums)
-        const intervalConfigs = [
-            {
-                key: 'backgroundPollSec',
-                label: 'Notification Check Rate',
-                sub: `Min ${MIN_BG_POLL_SEC}s · Used when Background Check is on`,
-                unit: 'sec',
-                min: MIN_BG_POLL_SEC,
-                max: MAX_BG_POLL_SEC,
-                fallback: DEFAULT_BG_POLL_SEC,
-                requires: 'backgroundPolling',
-            },
-            {
-                key: 'priceCheckMin',
-                label: 'Item Price Check Rate',
-                sub: `Min ${MIN_PRICE_CHECK_MIN}m · Cooldown & background interval`,
-                unit: 'min',
-                min: MIN_PRICE_CHECK_MIN,
-                max: MAX_PRICE_CHECK_MIN,
-                fallback: DEFAULT_PRICE_CHECK_MIN,
-                requires: null,
-            },
-        ];
-
-        for (const cfg of intervalConfigs) {
+        function createIntervalRow(cfg) {
             const row = document.createElement('div');
-            row.className = 'rnp-interval-row';
+            row.className = `rnp-interval-row ${cfg.extraClass || ''}`.trim();
             if (cfg.requires) {
                 row.dataset.rnpRequires = cfg.requires;
                 row.classList.toggle('rnp-dimmed', !settings[cfg.requires]);
             }
 
-            const info = document.createElement('div');
-            info.className = 'rnp-setting-info';
+            const prompt = document.createElement('span');
+            prompt.className = 'rnp-interval-prompt';
+            prompt.append('Check every');
 
-            const labelEl = document.createElement('span');
-            labelEl.className = 'rnp-setting-label';
-            labelEl.textContent = cfg.label;
-
-            const subEl = document.createElement('span');
-            subEl.className = 'rnp-setting-sub';
-            subEl.textContent = cfg.sub;
-
-            info.appendChild(labelEl);
-            info.appendChild(subEl);
+            const minHint = document.createElement('span');
+            minHint.className = 'rnp-interval-min';
+            minHint.textContent = `(min ${cfg.min}${cfg.shortUnit})`;
+            prompt.appendChild(minHint);
 
             const ctrl = document.createElement('div');
             ctrl.className = 'rnp-interval-control';
@@ -2071,7 +2066,7 @@
             numInput.step = '1';
             numInput.value = String(settings[cfg.key]);
             numInput.dataset.rnpKey = cfg.key;
-            numInput.setAttribute('aria-label', cfg.label);
+            numInput.setAttribute('aria-label', cfg.ariaLabel);
 
             const commitValue = () => {
                 const clamped = clampInt(numInput.value, cfg.min, cfg.max, cfg.fallback);
@@ -2104,9 +2099,26 @@
 
             ctrl.appendChild(numInput);
             ctrl.appendChild(unitEl);
-            row.appendChild(info);
+            row.appendChild(prompt);
             row.appendChild(ctrl);
-            panel.appendChild(row);
+            return row;
+        }
+
+        for (const item of SETTING_ITEMS) {
+            panel.appendChild(createToggleRow(item));
+            if (item.key === 'backgroundPolling') {
+                panel.appendChild(createIntervalRow({
+                    key: 'backgroundPollSec',
+                    ariaLabel: 'Notification background check interval in seconds',
+                    unit: 'sec',
+                    shortUnit: 's',
+                    min: MIN_BG_POLL_SEC,
+                    max: MAX_BG_POLL_SEC,
+                    fallback: DEFAULT_BG_POLL_SEC,
+                    requires: 'backgroundPolling',
+                    extraClass: 'rnp-interval-nested',
+                }));
+            }
         }
 
         // Tracked Items Price Watcher section
@@ -2241,6 +2253,19 @@
         trackedList.className = 'rnp-tracked-list';
         panel.appendChild(trackedList);
         renderTrackedListInto(trackedList, trackedTitle);
+
+        panel.appendChild(createIntervalRow({
+            key: 'priceCheckMin',
+            ariaLabel: 'Tracked item price check interval in minutes',
+            unit: 'min',
+            shortUnit: 'm',
+            min: MIN_PRICE_CHECK_MIN,
+            max: MAX_PRICE_CHECK_MIN,
+            fallback: DEFAULT_PRICE_CHECK_MIN,
+            requires: null,
+            extraClass: 'rnp-interval-tracked',
+        }));
+        panel.appendChild(createToggleRow(PRICE_DROPS_SETTING));
 
         // Footer
         const footer = document.createElement('div');
