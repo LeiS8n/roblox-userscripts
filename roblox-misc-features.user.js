@@ -1,19 +1,14 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.3
-// @description  Modular collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
+// @version      1.0.4
+// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
 // @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
 // @match        *://*.roblox.com/*
 // @grant        GM_addStyle
-// @grant        GM_getValue
-// @grant        GM_setValue
-// @grant        GM_addValueChangeListener
-// @grant        GM_registerMenuCommand
-// @grant        GM_unregisterMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -21,33 +16,8 @@
     'use strict';
 
     // =========================================================================
-    // 1. SHARED SETTINGS, FEATURE REGISTRY & MENU TOGGLES
+    // 1. SHARED HELPERS
     // =========================================================================
-    const SETTINGS_KEY = 'roblox_misc_features_settings_v1';
-
-    const DEFAULT_SETTINGS = {
-        inventoryAcquiredDates: true,
-        profileEstimatedLastActive: true,
-    };
-
-    function loadSettings() {
-        try {
-            const raw = GM_getValue(SETTINGS_KEY, null);
-            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
-            return { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
-        } catch {
-            return { ...DEFAULT_SETTINGS };
-        }
-    }
-
-    let settings = loadSettings();
-
-    function saveSettings(partial) {
-        settings = { ...settings, ...partial };
-        GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
-        syncAllFeatures();
-        rebuildMenu();
-    }
 
     // Shared Roblox fetch helper (cookie auth + automatic CSRF token retry)
     let csrfToken = '';
@@ -1057,7 +1027,7 @@
     })();
 
     // =========================================================================
-    // 3. FEATURE REGISTRY, SPA HOOKS & MENU SYNC
+    // 3. FEATURE REGISTRY & SPA HOOKS
     // =========================================================================
     const FEATURES = [
         InventoryAcquiredDatesFeature,
@@ -1065,37 +1035,9 @@
         // Future public misc features go here
     ];
 
-    function syncAllFeatures() {
-        for (const feature of FEATURES) {
-            if (settings[feature.key]) {
-                feature.enable();
-            } else {
-                feature.disable();
-            }
-        }
-    }
-
-    let menuIds = [];
-    function rebuildMenu() {
-        if (typeof GM_registerMenuCommand !== 'function') return;
-        if (typeof GM_unregisterMenuCommand === 'function') {
-            menuIds.forEach((id) => {
-                try { GM_unregisterMenuCommand(id); } catch {}
-            });
-            menuIds = [];
-        }
-        for (const feature of FEATURES) {
-            const on = Boolean(settings[feature.key]);
-            const id = GM_registerMenuCommand(`${on ? '✅' : '⬜'} ${feature.label}`, () => {
-                saveSettings({ [feature.key]: !settings[feature.key] });
-            });
-            menuIds.push(id);
-        }
-    }
-
     const notifyRouteChange = () => {
         for (const feature of FEATURES) {
-            if (settings[feature.key]) feature.onNavigate?.();
+            feature.onNavigate?.();
         }
     };
 
@@ -1112,14 +1054,7 @@
         return res;
     };
 
-    if (typeof GM_addValueChangeListener === 'function') {
-        GM_addValueChangeListener(SETTINGS_KEY, () => {
-            settings = loadSettings();
-            syncAllFeatures();
-            rebuildMenu();
-        });
+    for (const feature of FEATURES) {
+        feature.enable();
     }
-
-    syncAllFeatures();
-    rebuildMenu();
 })();
