@@ -18,12 +18,13 @@ All scripts work independently (no external extensions required), support locali
 | [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
 | [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
 | [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
-| [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
-| [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| [**Roblox Misc Features**](#7-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
-| [**Roblox Notification Popups**](#8-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications and tracked item price changes. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| [**Roblox Owned Indicators**](#9-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| [**Roblox Search by Creator**](#10-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| [**Roblox Catalog Uncapper**](#5-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
+| [**Roblox Discord Notifier Helper**](#6-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
+| [**Roblox Embedded Profile Inventory**](#7-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
+| [**Roblox Misc Features**](#8-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| [**Roblox Notification Popups**](#9-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications and tracked item price changes. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
+| [**Roblox Owned Indicators**](#10-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| [**Roblox Search by Creator**](#11-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
@@ -87,7 +88,19 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 5. Roblox Discord Notifier Helper
+### 5. Roblox Catalog Uncapper
+
+* Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters into separate price-range queries, giving each price bracket its own 1,000-item allowance.
+* **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
+* **Adaptive & Custom Price Splits:** Reads the prices of the native items on the page to build switchable price-range pills (isolating crowded price floors marked with `★` into 1-Robux splits), with a **Custom Range** builder and a **Split Further** button to halve any multi-Robux bracket that hits 1,000 items.
+* **Automatic Deduplication:** Caches every native item above the cutoff divider and silently skips duplicates inside each price range so only unseen items are shown.
+* **Lazy-Loaded & Tab-Cached:** Zero requests are made until you click a price-range pill, and loaded splits remain cached in memory while you stay on the same catalog filters so switching back and forth is instant.
+* **Manual or Auto-Load + Rate-Limit Safe:** Load batches on demand with **Load More** or toggle **Auto-Load**, with batched thumbnails, automatic HTTP 429 cooldown retries, and a **Stop** button.
+* **Native Card Compatibility:** Renders standard Roblox catalog cards synced to your live grid columns so other catalog userscripts and extensions (such as Duplicate Creator Highlighter, Creator Blocker, and Owned Indicators) continue working on uncapped tiles.
+
+---
+
+### 6. Roblox Discord Notifier Helper
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
@@ -103,7 +116,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 6. Roblox Embedded Profile Inventory
+### 7. Roblox Embedded Profile Inventory
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
@@ -111,7 +124,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 7. Roblox Misc Features
+### 8. Roblox Misc Features
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
@@ -128,7 +141,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 8. Roblox Notification Popups
+### 9. Roblox Notification Popups
 <img width="408" height="631" alt="Screenshot 2026-12-13 224517" src="https://github.com/user-attachments/assets/73cec40a-6114-4031-a382-46df4919d33a" />
 
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
@@ -146,7 +159,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 9. Roblox Owned Indicators (Catalog, Wiki & Discord)
+### 10. Roblox Owned Indicators (Catalog, Wiki & Discord)
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
@@ -165,7 +178,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 10. Roblox Search by Creator
+### 11. Roblox Search by Creator
 <img width="137" height="90" alt="Screenshot 2026-12-13 024211" src="https://github.com/user-attachments/assets/dd49c581-65fa-4985-be31-d3485e7e46fc" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
