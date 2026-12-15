@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.0
+// @version      2.0.1
 // @description  Hide catalog items from blocked creators or groups, show blocked creator indicators on inventories/favorites/item pages, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -12,7 +12,6 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
-// @grant        GM_registerMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -3324,9 +3323,6 @@
     });
 
     if (!IS_IN_IFRAME) {
-        if (typeof GM_registerMenuCommand === 'function') {
-            GM_registerMenuCommand('Manage Blocked & Allowed Creators', () => openManagerModal());
-        }
         pruneStaleBlockedCreators(true);
     }
 
