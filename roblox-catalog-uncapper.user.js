@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Uncapper
 // @namespace    https://github.com/LeiS8n/roblox-userscripts
-// @version      1.0.2
+// @version      1.0.3
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
 // @homepageURL  https://github.com/LeiS8n/roblox-userscripts
@@ -12,6 +12,8 @@
 // @match        https://www.roblox.com/*/catalog*
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -37,6 +39,7 @@
 
     const DEFAULT_SETTINGS = {
         autoLoad: false,
+        disableOnCreatorFilter: true,
     };
 
     function loadSettings() {
@@ -56,6 +59,24 @@
     }
 
     const settings = loadSettings();
+    let creatorMenuCommandId = null;
+
+    function registerMenuCommands() {
+        if (typeof GM_registerMenuCommand !== 'function') return;
+        if (creatorMenuCommandId !== null && typeof GM_unregisterMenuCommand === 'function') {
+            try {
+                GM_unregisterMenuCommand(creatorMenuCommandId);
+            } catch {}
+            creatorMenuCommandId = null;
+        }
+        const label = `Disable on Creator/Group Filter: ${settings.disableOnCreatorFilter ? 'ON' : 'OFF'}`;
+        creatorMenuCommandId = GM_registerMenuCommand(label, () => {
+            settings.disableOnCreatorFilter = !settings.disableOnCreatorFilter;
+            saveSettings();
+            registerMenuCommands();
+            syncPage();
+        });
+    }
 
     // =========================================================================
     // 2. Styles (Roblox Dark & Light Theme Compatible)
@@ -589,6 +610,24 @@
         const params = new URLSearchParams(location.search);
         const raw = getParamCaseInsensitive(params, 'SortType');
         return raw !== null && /^\d+$/.test(raw) ? parseInt(raw, 10) : null;
+    }
+
+    function isCreatorOrGroupFiltered() {
+        const params = new URLSearchParams(location.search);
+        const creatorName = getParamCaseInsensitive(params, 'creatorName');
+        const creatorTargetId = getParamCaseInsensitive(params, 'creatorTargetId');
+        const creatorId = getParamCaseInsensitive(params, 'creatorId');
+        return Boolean(
+            (creatorName && creatorName.trim() !== '') ||
+            (creatorTargetId && creatorTargetId.trim() !== '') ||
+            (creatorId && creatorId.trim() !== ''),
+        );
+    }
+
+    function shouldActivateUncapper() {
+        if (!isCatalogListingPage()) return false;
+        if (settings.disableOnCreatorFilter && isCreatorOrGroupFiltered()) return false;
+        return true;
     }
 
     function slugify(name) {
@@ -2104,15 +2143,29 @@
             listResizeObserver.disconnect();
             listResizeObserver = null;
         }
+        if (state.lastNativeCardEl) {
+            state.lastNativeCardEl.classList.remove('rcu-last-native-card');
+            state.lastNativeCardEl = null;
+        }
+        if (state.nativeListEl) {
+            for (const el of state.nativeListEl.querySelectorAll('[data-rcu-scanned]')) {
+                delete el.dataset.rcuScanned;
+            }
+        }
         if (ui.root && ui.root.isConnected) {
             ui.root.remove();
         }
         state.nativeListEl = null;
-        state.lastNativeCardEl = null;
+        state.nativeSeenKeys.clear();
+        state.nativePriceCounts.clear();
+        state.nativePricedTotal = 0;
+        state.splits = [];
+        state.activeSplitId = null;
+        state.splitsLocked = false;
     }
 
     function syncPage() {
-        if (!isCatalogListingPage()) {
+        if (!shouldActivateUncapper()) {
             state.currentUrlKey = '';
             teardownUI();
             return;
@@ -2152,11 +2205,12 @@
     }
 
     function init() {
+        registerMenuCommands();
         hookHistoryNavigation();
         syncPage();
 
         bodyMutationObserver = new MutationObserver(() => {
-            if (!isCatalogListingPage()) return;
+            if (!shouldActivateUncapper()) return;
             const listEl = document.querySelector('ul.organic-items-wrapper');
             if (listEl && (listEl !== state.nativeListEl || !ui.root?.isConnected)) {
                 mountUnderNativeList(listEl);
@@ -2166,7 +2220,7 @@
 
         // Fallback URL check in case Roblox updates history before hook or via another frame
         setInterval(() => {
-            if (isCatalogListingPage() && getUrlKey() !== state.currentUrlKey) {
+            if (shouldActivateUncapper() && getUrlKey() !== state.currentUrlKey) {
                 syncPage();
             }
         }, 700);
