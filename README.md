@@ -34,7 +34,7 @@ All scripts work independently (no external extensions required), support locali
 * Standalone replacement for RoSeal's Avatar Item Lists.
 * **Fast & Scalable:** Virtualized item grid and viewport-driven thumbnail caching so large lists stay smooth.
 * **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, per-list/group toggles in Organize Mode to hide lists from the **Add to List** popover, and unlisted tile highlighting on `/my/avatar`.
-* **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar`, adds a quick-add button to `/catalog/<id>` pages, and includes a userscript menu shortcut.
+* **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar` and a quick-add button to `/catalog/<id>` pages.
 * **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
 * **Batch Unfavorite Mode:** Toggle **Unfavorite** from the My Lists header on `/my/avatar` to turn both `/my/avatar` tiles and My Lists cards into select-only mode (persisting across pages) and sequentially unfavorite selected items from a floating bottom bar with live progress and per-tile status feedback.
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
