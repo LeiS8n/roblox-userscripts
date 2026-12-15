@@ -129,7 +129,7 @@ All scripts work independently (no external extensions required), support locali
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
-* Modular collection of small Roblox quality-of-life features with reload-free toggles in your userscript manager menu.
+* Collection of small Roblox quality-of-life features bundled into one lightweight script.
 * **Inventory Acquired Dates:** Displays when each asset or badge was acquired as a hover overlay on the item thumbnail across your own inventory, other users' public inventories, and embedded profile inventories.
 * **Estimated Last Active:** Adds an estimated last-active row under **Statistics** in profile **About** dialogs using live presence, latest badge awarded, and latest acquired inventory item (across all major asset types in a single request), showing the date, relative age, and source type with item details on hover.
 
