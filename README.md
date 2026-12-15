@@ -91,8 +91,9 @@ All scripts work independently (no external extensions required), support locali
 ### 5. Roblox Catalog Uncapper
 <img width="2431" height="1220" alt="Screenshot 2026-12-14 222637" src="https://github.com/user-attachments/assets/bdfa0210-7552-4124-ae55-9be292aaffe3" />
 
-* Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters into separate price-range queries, giving each price bracket its own 1,000-item allowance.
+* Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
 * **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
+* **Auto-Pause on Creator/Group Filters:** Automatically disables and hides itself when filtering by a specific user or group store, with a reload-free **Disable on Creator/Group Filter** toggle in your userscript manager menu.
 * **Adaptive & Custom Price Splits:** Reads the prices of the native items on the page to build switchable price-range pills (isolating crowded price floors marked with `★` into 1-Robux splits), with a **Custom Range** builder and a **Split Further** button to halve any multi-Robux bracket that hits 1,000 items.
 * **Automatic Deduplication:** Caches every native item above the cutoff divider and silently skips duplicates inside each price range so only unseen items are shown.
 * **Lazy-Loaded & Tab-Cached:** Zero requests are made until you click a price-range pill, and loaded splits remain cached in memory while you stay on the same catalog filters so switching back and forth is instant.
