@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Performance Optimizer
 // @namespace    roblox-catalog-performance-optimizer
-// @version      1.0
+// @version      1.0.1
 // @description  Reduces CPU, GPU, and memory usage during deep Roblox Catalog scrolling using offscreen rendering virtualization and buffered thumbnail hibernation.
 // @author       LeiSatan
 // @license      MIT
@@ -10,9 +10,6 @@
 // @match        *://*.roblox.com/*
 // @noframes
 // @grant        GM_addStyle
-// @grant        GM_getValue
-// @grant        GM_setValue
-// @grant        GM_registerMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -22,7 +19,6 @@
     // =========================================================================
     // 1. CONFIG & SETTINGS
     // =========================================================================
-    const SETTINGS_KEY = 'roblox_catalog_perf_optimizer_settings_v1';
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
     // ~7-8 rows above & below the 5 visible rows on mobile (smooth scroll-back from disk cache)
@@ -36,27 +32,11 @@
 
     const HIDDEN_TILE_CLASSES = ['rcb-hidden-tile', 'rwci-hidden-tile'];
 
-    function loadSettings() {
-        try {
-            const raw = GM_getValue(SETTINGS_KEY, null);
-            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
-            return {
-                enabled: parsed.enabled !== false,
-                hibernateImages: parsed.hibernateImages !== false,
-                reduceAnimations: parsed.reduceAnimations !== false,
-            };
-        } catch {
-            return { enabled: true, hibernateImages: true, reduceAnimations: true };
-        }
-    }
-
-    let settings = loadSettings();
-
-    function saveSettings(partial) {
-        settings = { ...settings, ...partial };
-        GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
-        applyState();
-    }
+    const settings = {
+        enabled: true,
+        hibernateImages: true,
+        reduceAnimations: true,
+    };
 
     // =========================================================================
     // 2. STYLES (NATIVE CHROMIUM OFFSCREEN VIRTUALIZATION)
@@ -327,27 +307,6 @@
         childList: true,
         subtree: true,
     });
-
-    // =========================================================================
-    // 6. VIOLENTMONKEY MENU COMMANDS
-    // =========================================================================
-    if (typeof GM_registerMenuCommand === 'function') {
-        GM_registerMenuCommand('Toggle Catalog Optimizer (Reload-free)', () => {
-            const next = !settings.enabled;
-            saveSettings({ enabled: next });
-            alert(`Roblox Catalog Performance Optimizer: ${next ? 'ENABLED' : 'DISABLED'}`);
-        });
-        GM_registerMenuCommand('Toggle Offscreen Image Hibernation', () => {
-            const next = !settings.hibernateImages;
-            saveSettings({ hibernateImages: next });
-            alert(`Offscreen Image Hibernation: ${next ? 'ENABLED' : 'DISABLED'}`);
-        });
-        GM_registerMenuCommand('Toggle Disable Catalog Animations', () => {
-            const next = !settings.reduceAnimations;
-            saveSettings({ reduceAnimations: next });
-            alert(`Disable Catalog Animations: ${next ? 'ENABLED' : 'DISABLED'}`);
-        });
-    }
 
     applyState();
 })();
