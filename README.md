@@ -89,6 +89,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 5. Roblox Catalog Uncapper
+<img width="2431" height="1220" alt="Screenshot 2026-12-14 222637" src="https://github.com/user-attachments/assets/bdfa0210-7552-4124-ae55-9be292aaffe3" />
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters into separate price-range queries, giving each price bracket its own 1,000-item allowance.
 * **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
