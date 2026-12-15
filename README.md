@@ -84,7 +84,6 @@ All scripts work independently (no external extensions required), support locali
 * **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM.
 * **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
 * **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog grid.
-* **Clean Controls:** Includes reload-free toggles in your userscript manager menu.
 
 ---
 
