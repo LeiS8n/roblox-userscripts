@@ -4959,7 +4959,7 @@
     dataChangeListeners.add(refreshAllVisibleBadges);
 
     // =========================================================================
-    // 10. ROUTE WATCHER, BATCHED MUTATION OBSERVER & MENU COMMAND
+    // 10. ROUTE WATCHER & BATCHED MUTATION OBSERVER
     // =========================================================================
     let lastHref = window.location.href;
     const cardSelector = SELECTORS.avatarPageCards.join(', ');
