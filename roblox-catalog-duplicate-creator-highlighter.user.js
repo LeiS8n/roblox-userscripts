@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.1
+// @version      1.4.2
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -216,8 +216,8 @@
         const li = wrap.parentElement?.tagName === 'LI' ? wrap.parentElement : null;
         return (
             wrap.classList.contains('rcb-hidden-tile') ||
-            wrap.classList.contains('rwci-hidden-tile') ||
-            Boolean(li && (li.classList.contains('rcb-hidden-tile') || li.classList.contains('rwci-hidden-tile')))
+            wrap.classList.contains('rwci-hidden-owned-tile') ||
+            Boolean(li && (li.classList.contains('rcb-hidden-tile') || li.classList.contains('rwci-hidden-owned-tile')))
         );
     }
 
@@ -357,13 +357,13 @@
         entries.forEach(clearTileHighlight);
     });
 
-    // Recalculate visible duplicate counts when Hide Blocked or Hide Owned is toggled
+    // Recalculate visible duplicate counts when Hide Blocked, Hide Owned, or Uncapper splits change
     document.addEventListener('click', (e) => {
         if (isDisabledRoute) return;
-        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm')) {
-            resetStateAndRescan();
+        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm, .rcu-pill')) {
+            setTimeout(resetStateAndRescan, 50);
         }
-    });
+    }, true);
 
     // ==========================================
     // 4. DOM OBSERVERS (INFINITE SCROLL)
