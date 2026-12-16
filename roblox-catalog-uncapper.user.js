@@ -5,8 +5,6 @@
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
 // @license      MIT
-// @homepageURL  https://github.com/LeiS8n/roblox-userscripts
-// @supportURL   https://github.com/LeiS8n/roblox-userscripts/issues
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js
 // @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js
 // @match        *://*.roblox.com/*
