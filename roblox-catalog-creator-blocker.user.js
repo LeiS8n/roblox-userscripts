@@ -3020,7 +3020,7 @@
     }
 
     // =========================================================================
-    // 10. ROUTE WATCHER, MUTATION OBSERVER & MENU COMMAND
+    // 10. ROUTE WATCHER & MUTATION OBSERVER
     // =========================================================================
     let lastHref = window.location.href;
     let rafId = null;
