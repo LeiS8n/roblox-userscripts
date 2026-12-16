@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.2
+// @version      1.4.3
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -107,7 +107,7 @@
     // ==========================================
     // 2. STATE & ROUTE MANAGEMENT
     // ==========================================
-    const RESULTS_ROOT_SELECTOR = '#react-items-container';
+    const RESULTS_ROOT_SELECTOR = '#react-items-container, ul.organic-items-wrapper, #rcu-root';
     const CARD_SELECTOR = '.item-card, .item-card-container';
     const BATCH_DELAY_MS = 60;
 
@@ -115,6 +115,7 @@
     const creatorColors = new Map();
     const dismissedTileHighlights = new Set();
     const pendingCards = new Set();
+    let countedElements = new WeakSet();
 
     let currentHue = Math.floor(Math.random() * 360);
     let lastUrl = window.location.href;
@@ -227,8 +228,14 @@
     }
 
     function queueAllExistingCards() {
-        const root = document.querySelector(RESULTS_ROOT_SELECTOR) || document;
-        root.querySelectorAll(CARD_SELECTOR).forEach((card) => pendingCards.add(card));
+        const roots = document.querySelectorAll(RESULTS_ROOT_SELECTOR);
+        if (roots.length > 0) {
+            roots.forEach((root) => {
+                root.querySelectorAll(CARD_SELECTOR).forEach((card) => pendingCards.add(card));
+            });
+        } else {
+            document.querySelectorAll(CARD_SELECTOR).forEach((card) => pendingCards.add(card));
+        }
         if (pendingCards.size > 0) scheduleBatch();
     }
 
@@ -241,9 +248,9 @@
         creatorRegistry.clear();
         creatorColors.clear();
         dismissedTileHighlights.clear();
+        countedElements = new WeakSet();
 
-        document.querySelectorAll('[data-counted]').forEach((el) => {
-            delete el.dataset.counted;
+        document.querySelectorAll('.custom-duplicate-creator').forEach((el) => {
             clearCreatorHighlight(el);
         });
 
@@ -297,8 +304,8 @@
         if (isDisabledRoute || !card || !card.isConnected || isHiddenTile(card)) return;
 
         const creatorEl = findCreatorElement(card);
-        if (!creatorEl || creatorEl.dataset.counted) return;
-        creatorEl.dataset.counted = 'true';
+        if (!creatorEl || countedElements.has(creatorEl)) return;
+        countedElements.add(creatorEl);
 
         const rawText = creatorEl.textContent || '';
         const cleanName = rawText.replace(/^By\s+/i, '').trim().toLowerCase();
@@ -306,6 +313,11 @@
 
         const tileEl = creatorEl.closest('.item-card-container, .item-card') || card;
         const wrapEl = tileEl.closest('.catalog-item-container') || tileEl.parentElement;
+
+        if (creatorEl.classList.contains('custom-duplicate-creator')) {
+            clearCreatorHighlight(creatorEl);
+            clearTileHighlight({ tileEl, wrapEl });
+        }
 
         // Prune detached or hidden nodes so counts reflect visible cards only
         const existing = (creatorRegistry.get(cleanName) || []).filter(
@@ -376,19 +388,23 @@
         for (const mutation of mutations) {
             if (mutation.addedNodes.length === 0) continue;
 
-            const targetInResults =
-                mutation.target.id === 'react-items-container' ||
-                Boolean(mutation.target.closest?.(RESULTS_ROOT_SELECTOR));
+            const targetInResults = Boolean(
+                mutation.target.matches?.(RESULTS_ROOT_SELECTOR) ||
+                mutation.target.closest?.(RESULTS_ROOT_SELECTOR),
+            );
 
             for (const node of mutation.addedNodes) {
                 if (node.nodeType !== 1) continue;
 
                 if (!targetInResults) {
-                    const resultsRoot = node.id === 'react-items-container'
-                        ? node
-                        : node.querySelector?.(RESULTS_ROOT_SELECTOR);
-                    if (resultsRoot) {
-                        resultsRoot.querySelectorAll(CARD_SELECTOR).forEach((card) => {
+                    const matchedRoots = [];
+                    if (node.matches?.(RESULTS_ROOT_SELECTOR)) {
+                        matchedRoots.push(node);
+                    } else if (node.querySelectorAll) {
+                        matchedRoots.push(...node.querySelectorAll(RESULTS_ROOT_SELECTOR));
+                    }
+                    for (const root of matchedRoots) {
+                        root.querySelectorAll(CARD_SELECTOR).forEach((card) => {
                             pendingCards.add(card);
                             queued = true;
                         });
