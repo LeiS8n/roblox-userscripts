@@ -1,19 +1,18 @@
 // ==UserScript==
 // @name         Roblox Catalog Uncapper
 // @namespace    https://github.com/LeiS8n/roblox-userscripts
-// @version      1.0.3
+// @version      1.0.4
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
+// @license      MIT
 // @homepageURL  https://github.com/LeiS8n/roblox-userscripts
 // @supportURL   https://github.com/LeiS8n/roblox-userscripts/issues
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js
 // @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js
-// @match        https://www.roblox.com/catalog*
-// @match        https://www.roblox.com/*/catalog*
+// @match        *://*.roblox.com/*
+// @noframes
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_registerMenuCommand
-// @grant        GM_unregisterMenuCommand
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -39,7 +38,6 @@
 
     const DEFAULT_SETTINGS = {
         autoLoad: false,
-        disableOnCreatorFilter: true,
     };
 
     function loadSettings() {
@@ -59,24 +57,6 @@
     }
 
     const settings = loadSettings();
-    let creatorMenuCommandId = null;
-
-    function registerMenuCommands() {
-        if (typeof GM_registerMenuCommand !== 'function') return;
-        if (creatorMenuCommandId !== null && typeof GM_unregisterMenuCommand === 'function') {
-            try {
-                GM_unregisterMenuCommand(creatorMenuCommandId);
-            } catch {}
-            creatorMenuCommandId = null;
-        }
-        const label = `Disable on Creator/Group Filter: ${settings.disableOnCreatorFilter ? 'ON' : 'OFF'}`;
-        creatorMenuCommandId = GM_registerMenuCommand(label, () => {
-            settings.disableOnCreatorFilter = !settings.disableOnCreatorFilter;
-            saveSettings();
-            registerMenuCommands();
-            syncPage();
-        });
-    }
 
     // =========================================================================
     // 2. Styles (Roblox Dark & Light Theme Compatible)
@@ -555,7 +535,7 @@
     let nativeScanScheduled = false;
 
     function isCatalogListingPage() {
-        return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?catalog\/?$/i.test(location.pathname);
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(location.pathname);
     }
 
     function getUrlKey() {
@@ -626,7 +606,7 @@
 
     function shouldActivateUncapper() {
         if (!isCatalogListingPage()) return false;
-        if (settings.disableOnCreatorFilter && isCreatorOrGroupFiltered()) return false;
+        if (isCreatorOrGroupFiltered()) return false;
         return true;
     }
 
@@ -2205,7 +2185,6 @@
     }
 
     function init() {
-        registerMenuCommands();
         hookHistoryNavigation();
         syncPage();
 
@@ -2220,7 +2199,10 @@
 
         // Fallback URL check in case Roblox updates history before hook or via another frame
         setInterval(() => {
-            if (shouldActivateUncapper() && getUrlKey() !== state.currentUrlKey) {
+            const active = shouldActivateUncapper();
+            if (active && getUrlKey() !== state.currentUrlKey) {
+                syncPage();
+            } else if (!active && (state.currentUrlKey !== '' || ui.root?.isConnected)) {
                 syncPage();
             }
         }, 700);
