@@ -23,7 +23,7 @@ All scripts work independently (no external extensions required), support locali
 | 7 | 🎒 [**Roblox Embedded Profile Inventory**](#7-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
 | 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications and tracked item price changes. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
 | 11 | 🔍 [**Roblox Search by Creator**](#11-roblox-search-by-creator) | Adds a magnifying glass button to the item page header to open the creator's Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
@@ -160,7 +160,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 10. Roblox Owned Indicators (Catalog, Wiki & Discord)
+### 10. Roblox Owned Indicators
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
