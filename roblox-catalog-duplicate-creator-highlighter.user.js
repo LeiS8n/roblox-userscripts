@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.3
+// @version      1.4.4
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -119,7 +119,17 @@
 
     let currentHue = Math.floor(Math.random() * 360);
     let lastUrl = window.location.href;
+    let lastUncapperSig = '';
     let batchTimer = null;
+
+    function getUncapperSignature() {
+        const root = document.getElementById('rcu-root');
+        if (!root) return '';
+        const statusText = root.querySelector('.rcu-status-text')?.textContent || '';
+        const activePill = root.querySelector('.rcu-pill.is-active')?.textContent || '';
+        const cardCount = root.querySelectorAll('.rcu-uncapped-grid .catalog-item-container').length;
+        return `${activePill}|${statusText}|${cardCount}`;
+    }
 
     function isCatalogBrowsePage(urlObj) {
         return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(urlObj.pathname);
@@ -249,6 +259,7 @@
         creatorColors.clear();
         dismissedTileHighlights.clear();
         countedElements = new WeakSet();
+        lastUncapperSig = getUncapperSignature();
 
         document.querySelectorAll('.custom-duplicate-creator').forEach((el) => {
             clearCreatorHighlight(el);
@@ -351,6 +362,9 @@
                 const colors = getCreatorColor(cleanName);
                 const hideTileHighlight = dismissedTileHighlights.has(cleanName);
                 existing.forEach((entry) => applyHighlight(entry, existing.length, colors, hideTileHighlight));
+            } else if (existing.length === 1) {
+                clearCreatorHighlight(existing[0].creatorEl);
+                clearTileHighlight(existing[0]);
             }
         }
     }
@@ -383,6 +397,12 @@
     const observer = new MutationObserver((mutations) => {
         handleUrlChange();
         if (isDisabledRoute) return;
+
+        const nextUncapperSig = getUncapperSignature();
+        if (nextUncapperSig && nextUncapperSig !== lastUncapperSig) {
+            resetStateAndRescan();
+            return;
+        }
 
         let queued = false;
         for (const mutation of mutations) {
@@ -437,6 +457,7 @@
 
     observer.observe(document.body, { childList: true, subtree: true });
     if (!isDisabledRoute) {
+        lastUncapperSig = getUncapperSignature();
         queueAllExistingCards();
     }
 })();
