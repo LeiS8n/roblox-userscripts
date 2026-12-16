@@ -21,10 +21,10 @@ All scripts work independently (no external extensions required), support locali
 | 5 | 🔓 [**Roblox Catalog Uncapper**](#5-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
 | 6 | 📋 [**Roblox Discord Notifier Helper**](#6-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | 7 | 🎒 [**Roblox Embedded Profile Inventory**](#7-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Modular collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications and tracked item price changes. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
 | 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators-catalog-wiki--discord) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| 11 | 🔍 [**Roblox Search by Creator**](#11-roblox-search-by-creator) | Adds a magnifying glass button next to the creator name on item pages to open their Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| 11 | 🔍 [**Roblox Search by Creator**](#11-roblox-search-by-creator) | Adds a magnifying glass button to the item page header to open the creator's Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
@@ -92,7 +92,7 @@ All scripts work independently (no external extensions required), support locali
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
 * **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
-* **Auto-Pause on Creator/Group Filters:** Automatically disables and hides itself when filtering by a specific user or group store, with a reload-free **Disable on Creator/Group Filter** toggle in your userscript manager menu.
+* **Auto-Pause on Creator/Group Filters:** Automatically disables and hides itself when filtering by a specific user or group store.
 * **Adaptive & Custom Price Splits:** Reads the prices of the native items on the page to build switchable price-range pills (isolating crowded price floors marked with `★` into 1-Robux splits), with a **Custom Range** builder and a **Split Further** button to halve any multi-Robux bracket that hits 1,000 items.
 * **Automatic Deduplication:** Caches every native item above the cutoff divider and silently skips duplicates inside each price range so only unseen items are shown.
 * **Lazy-Loaded & Tab-Cached:** Zero requests are made until you click a price-range pill, and loaded splits remain cached in memory while you stay on the same catalog filters so switching back and forth is instant.
@@ -208,9 +208,9 @@ Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8
 
 Several features and quality-of-life ideas in this collection were inspired by classic Roblox browser extensions:
 
-- [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
-- [**BTRoblox**](https://github.com/antiboomz/BTRoblox) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
-- [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Notification Popups.
+* [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
+* [**BTRoblox**](https://github.com/antiboomz/BTRoblox) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
+* [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Notification Popups.
 * **Google Gemini** — Assisted with development and optimization.
 
 ## License
