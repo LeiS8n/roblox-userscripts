@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Roblox Owned Indicators (Catalog, Wiki & Discord)
+// @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.7.1
+// @version      1.7.2
 // @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
 // @author       LeiSatan
 // @license      MIT
