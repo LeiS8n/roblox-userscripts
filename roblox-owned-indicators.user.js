@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators (Catalog, Wiki & Discord)
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.7
+// @version      1.7.1
 // @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
 // @author       LeiSatan
 // @license      MIT
@@ -917,7 +917,7 @@
         // ==========================================
         // MENU COMMAND: CACHE CLEAR
         // ==========================================
-        if (typeof GM_registerMenuCommand === 'function') {
+        if (window.self === window.top && typeof GM_registerMenuCommand === 'function') {
             GM_registerMenuCommand('Clear Owned Items Cache', () => {
                 const count = Object.keys(permanentOwnedCache).length;
                 if (!confirm(`Clear ${count.toLocaleString()} cached owned item(s)? Visit your Avatar or Inventory page to rebuild the cache.`)) return;
