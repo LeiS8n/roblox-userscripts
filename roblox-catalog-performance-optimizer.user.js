@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Performance Optimizer
 // @namespace    roblox-catalog-performance-optimizer
-// @version      1.0.1
+// @version      1.0.2
 // @description  Reduces CPU, GPU, and memory usage during deep Roblox Catalog scrolling using offscreen rendering virtualization and buffered thumbnail hibernation.
 // @author       LeiSatan
 // @license      MIT
@@ -30,7 +30,7 @@
         thumbImg: '.catalog-item-card-thumbnail-2d img, .thumbnail-2d-container img',
     };
 
-    const HIDDEN_TILE_CLASSES = ['rcb-hidden-tile', 'rwci-hidden-tile'];
+    const HIDDEN_TILE_CLASSES = ['rcb-hidden-tile', 'rwci-hidden-owned-tile'];
 
     const settings = {
         enabled: true,
@@ -42,7 +42,7 @@
     // 2. STYLES (NATIVE CHROMIUM OFFSCREEN VIRTUALIZATION)
     // =========================================================================
     GM_addStyle(`
-        body.rcpo-active #react-items-container .catalog-item-container:not(.rcb-hidden-tile):not(.rwci-hidden-tile) {
+        body.rcpo-active #react-items-container .catalog-item-container:not(.rcb-hidden-tile):not(.rwci-hidden-owned-tile) {
             content-visibility: auto !important;
             contain-intrinsic-block-size: 210px !important;
             contain-intrinsic-block-size: auto 210px !important;
@@ -66,7 +66,10 @@
     }
 
     function isCardHiddenByScript(card) {
-        return HIDDEN_TILE_CLASSES.some((cls) => card.classList.contains(cls));
+        const li = card.parentElement?.tagName === 'LI' ? card.parentElement : null;
+        return HIDDEN_TILE_CLASSES.some(
+            (cls) => card.classList.contains(cls) || Boolean(li && li.classList.contains(cls)),
+        );
     }
 
     function prepareImage(img) {
