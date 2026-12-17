@@ -122,7 +122,7 @@
     let batchTimer = null;
 
     function isCatalogBrowsePage(urlObj) {
-        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?\$/i.test(urlObj.pathname);
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(urlObj.pathname);
     }
 
     function isDisabledCatalogRoute(urlStr) {
@@ -356,4 +356,87 @@
     }
 
     // Dismiss only the tile gradient on right-click / mobile long-press (keeps bubble & colored name intact)
-    document.body.addEventListener('contextmenu', (
+    document.body.addEventListener('contextmenu', (e) => {
+        const creatorEl = e.target.closest('.custom-duplicate-creator');
+        if (!creatorEl) return;
+
+        const rawText = creatorEl.textContent || '';
+        const cleanName = rawText.replace(/^By\s+/i, '').trim().toLowerCase();
+        if (!cleanName || dismissedTileHighlights.has(cleanName)) return;
+
+        dismissedTileHighlights.add(cleanName);
+        const entries = creatorRegistry.get(cleanName) || [];
+        entries.forEach(clearTileHighlight);
+    });
+
+    // Recalculate visible duplicate counts when Hide Blocked, Hide Owned, or Uncapper splits change
+    document.addEventListener('click', (e) => {
+        if (isDisabledRoute) return;
+        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm, .rcu-pill')) {
+            setTimeout(resetStateAndRescan, 50);
+        }
+    }, true);
+
+    // ==========================================
+    // 4. DOM OBSERVERS (INFINITE SCROLL)
+    // ==========================================
+    const observer = new MutationObserver((mutations) => {
+        handleUrlChange();
+        if (isDisabledRoute) return;
+
+        let queued = false;
+        for (const mutation of mutations) {
+            if (mutation.addedNodes.length === 0) continue;
+
+            const targetInResults = Boolean(
+                mutation.target.matches?.(RESULTS_ROOT_SELECTOR) ||
+                mutation.target.closest?.(RESULTS_ROOT_SELECTOR),
+            );
+
+            for (const node of mutation.addedNodes) {
+                if (node.nodeType !== 1) continue;
+
+                if (!targetInResults) {
+                    const matchedRoots = [];
+                    if (node.matches?.(RESULTS_ROOT_SELECTOR)) {
+                        matchedRoots.push(node);
+                    } else if (node.querySelectorAll) {
+                        matchedRoots.push(...node.querySelectorAll(RESULTS_ROOT_SELECTOR));
+                    }
+                    for (const root of matchedRoots) {
+                        root.querySelectorAll(CARD_SELECTOR).forEach((card) => {
+                            pendingCards.add(card);
+                            queued = true;
+                        });
+                    }
+                    continue;
+                }
+
+                if (node.matches?.(CARD_SELECTOR)) {
+                    pendingCards.add(node);
+                    queued = true;
+                    continue;
+                }
+
+                const enclosingCard = node.closest?.(CARD_SELECTOR);
+                if (enclosingCard) {
+                    pendingCards.add(enclosingCard);
+                    queued = true;
+                    continue;
+                }
+
+                node.querySelectorAll?.(CARD_SELECTOR).forEach((card) => {
+                    pendingCards.add(card);
+                    queued = true;
+                });
+            }
+        }
+
+        if (queued) scheduleBatch();
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+    if (!isDisabledRoute) {
+        queueAllExistingCards();
+    }
+})();
