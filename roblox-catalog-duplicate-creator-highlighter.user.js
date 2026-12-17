@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.4
+// @version      1.4.3
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -119,20 +119,10 @@
 
     let currentHue = Math.floor(Math.random() * 360);
     let lastUrl = window.location.href;
-    let lastUncapperSig = '';
     let batchTimer = null;
 
-    function getUncapperSignature() {
-        const root = document.getElementById('rcu-root');
-        if (!root) return '';
-        const statusText = root.querySelector('.rcu-status-text')?.textContent || '';
-        const activePill = root.querySelector('.rcu-pill.is-active')?.textContent || '';
-        const cardCount = root.querySelectorAll('.rcu-uncapped-grid .catalog-item-container').length;
-        return `${activePill}|${statusText}|${cardCount}`;
-    }
-
     function isCatalogBrowsePage(urlObj) {
-        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(urlObj.pathname);
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?\$/i.test(urlObj.pathname);
     }
 
     function isDisabledCatalogRoute(urlStr) {
@@ -259,7 +249,6 @@
         creatorColors.clear();
         dismissedTileHighlights.clear();
         countedElements = new WeakSet();
-        lastUncapperSig = getUncapperSignature();
 
         document.querySelectorAll('.custom-duplicate-creator').forEach((el) => {
             clearCreatorHighlight(el);
@@ -362,102 +351,9 @@
                 const colors = getCreatorColor(cleanName);
                 const hideTileHighlight = dismissedTileHighlights.has(cleanName);
                 existing.forEach((entry) => applyHighlight(entry, existing.length, colors, hideTileHighlight));
-            } else if (existing.length === 1) {
-                clearCreatorHighlight(existing[0].creatorEl);
-                clearTileHighlight(existing[0]);
             }
         }
     }
 
     // Dismiss only the tile gradient on right-click / mobile long-press (keeps bubble & colored name intact)
-    document.body.addEventListener('contextmenu', (e) => {
-        const creatorEl = e.target.closest('.custom-duplicate-creator');
-        if (!creatorEl) return;
-
-        const rawText = creatorEl.textContent || '';
-        const cleanName = rawText.replace(/^By\s+/i, '').trim().toLowerCase();
-        if (!cleanName || dismissedTileHighlights.has(cleanName)) return;
-
-        dismissedTileHighlights.add(cleanName);
-        const entries = creatorRegistry.get(cleanName) || [];
-        entries.forEach(clearTileHighlight);
-    });
-
-    // Recalculate visible duplicate counts when Hide Blocked, Hide Owned, or Uncapper splits change
-    document.addEventListener('click', (e) => {
-        if (isDisabledRoute) return;
-        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm, .rcu-pill')) {
-            setTimeout(resetStateAndRescan, 50);
-        }
-    }, true);
-
-    // ==========================================
-    // 4. DOM OBSERVERS (INFINITE SCROLL)
-    // ==========================================
-    const observer = new MutationObserver((mutations) => {
-        handleUrlChange();
-        if (isDisabledRoute) return;
-
-        const nextUncapperSig = getUncapperSignature();
-        if (nextUncapperSig && nextUncapperSig !== lastUncapperSig) {
-            resetStateAndRescan();
-            return;
-        }
-
-        let queued = false;
-        for (const mutation of mutations) {
-            if (mutation.addedNodes.length === 0) continue;
-
-            const targetInResults = Boolean(
-                mutation.target.matches?.(RESULTS_ROOT_SELECTOR) ||
-                mutation.target.closest?.(RESULTS_ROOT_SELECTOR),
-            );
-
-            for (const node of mutation.addedNodes) {
-                if (node.nodeType !== 1) continue;
-
-                if (!targetInResults) {
-                    const matchedRoots = [];
-                    if (node.matches?.(RESULTS_ROOT_SELECTOR)) {
-                        matchedRoots.push(node);
-                    } else if (node.querySelectorAll) {
-                        matchedRoots.push(...node.querySelectorAll(RESULTS_ROOT_SELECTOR));
-                    }
-                    for (const root of matchedRoots) {
-                        root.querySelectorAll(CARD_SELECTOR).forEach((card) => {
-                            pendingCards.add(card);
-                            queued = true;
-                        });
-                    }
-                    continue;
-                }
-
-                if (node.matches?.(CARD_SELECTOR)) {
-                    pendingCards.add(node);
-                    queued = true;
-                    continue;
-                }
-
-                const enclosingCard = node.closest?.(CARD_SELECTOR);
-                if (enclosingCard) {
-                    pendingCards.add(enclosingCard);
-                    queued = true;
-                    continue;
-                }
-
-                node.querySelectorAll?.(CARD_SELECTOR).forEach((card) => {
-                    pendingCards.add(card);
-                    queued = true;
-                });
-            }
-        }
-
-        if (queued) scheduleBatch();
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-    if (!isDisabledRoute) {
-        lastUncapperSig = getUncapperSignature();
-        queueAllExistingCards();
-    }
-})();
+    document.body.addEventListener('contextmenu', (
