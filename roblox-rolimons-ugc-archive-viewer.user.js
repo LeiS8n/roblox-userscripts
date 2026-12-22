@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.4
+// @version      1.0.5
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -833,6 +833,15 @@
         }
     }
 
+    const ASSET_TYPE_NAMES = {
+        8: 'Hat Accessory', 18: 'Face', 19: 'Gear', 41: 'Hair Accessory', 42: 'Face Accessory',
+        43: 'Neck Accessory', 44: 'Shoulder Accessory', 45: 'Front Accessory', 46: 'Back Accessory',
+        47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Sweater Accessory',
+        67: 'Jacket Accessory', 68: 'Pants Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
+        71: 'Right Shoe', 72: 'Dress / Skirt Accessory', 76: 'Eyebrow Accessory', 77: 'Eyelash Accessory',
+        79: 'Dynamic Head',
+    };
+
     async function fetchBatchDetails(items) {
         for (let i = 0; i < items.length; i += 100) {
             const slice = items.slice(i, i + 100);
@@ -853,6 +862,14 @@
             for (const row of payload?.data || []) {
                 const key = `${row.itemType || 'Asset'}_${row.id}`;
                 state.detailsCache.set(key, row);
+                const item = state.byKey.get(key);
+                if (item && (!item.rawType || item.rawType === 'Unknown') && row.assetType) {
+                    const mapped = ASSET_TYPE_NAMES[row.assetType];
+                    if (mapped) {
+                        item.rawType = mapped;
+                        item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
+                    }
+                }
             }
         }
     }
@@ -948,6 +965,15 @@
             const name = String(raw.name || `Item ${id}`);
             const rawType = String(raw.rawType || 'Unknown');
             const creatorName = String(raw.creatorName || '');
+            const creatorUrl = raw.creatorUrl || '';
+            let creatorType = raw.creatorType || 'Unknown';
+            let creatorId = raw.creatorId || null;
+            if ((!creatorId || creatorType === 'Unknown') && creatorUrl) {
+                const gm = creatorUrl.match(/rolimons\.com\/ugc-group-store\/(\d+)/i);
+                const um = creatorUrl.match(/rolimons\.com\/ugc-creator-store\/(\d+)/i);
+                if (gm) { creatorType = 'Group'; creatorId = gm[1]; }
+                else if (um) { creatorType = 'User'; creatorId = um[1]; }
+            }
             const price = typeof raw.price === 'number' ? raw.price : null;
 
             const entry = {
@@ -959,9 +985,9 @@
                 price,
                 priceRaw: raw.priceRaw || (price === 0 ? 'Free' : (price !== null ? String(price) : '')),
                 creatorName,
-                creatorType: raw.creatorType || 'Unknown',
-                creatorId: raw.creatorId || null,
-                creatorUrl: raw.creatorUrl || '',
+                creatorType,
+                creatorId,
+                creatorUrl,
                 publishedAt,
                 ts,
                 url: raw.url || `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
@@ -1306,6 +1332,12 @@
         grid.appendChild(frag);
         state.renderedCount += nextSlice.length;
 
+        const visBtn = document.querySelector(`#${BAR_ID} .ruc-fetch-vis-btn`);
+        if (visBtn) {
+            visBtn.textContent = `Fetch Rendered (${state.renderedCount.toLocaleString()})`;
+            visBtn.disabled = state.renderedCount === 0;
+        }
+
         const sentinel = document.getElementById('ruc-sentinel');
         if (sentinel) {
             sentinel.textContent = state.renderedCount < filteredItems.length
@@ -1314,8 +1346,29 @@
         }
     }
 
+    function refreshTypeChips() {
+        const chipsEl = document.querySelector(`#${BAR_ID} .ruc-chips`);
+        if (!chipsEl) return;
+        chipsEl.innerHTML = '';
+        const typeCounts = new Map();
+        for (const it of state.items) typeCounts.set(it.rawType, (typeCounts.get(it.rawType) || 0) + 1);
+        Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1]).forEach(([t, c]) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `ruc-chip ${state.types.has(t) ? 'is-active' : ''}`;
+            chip.textContent = `${t} (${c.toLocaleString()})`;
+            chip.addEventListener('click', () => {
+                if (state.types.has(t)) state.types.delete(t);
+                else state.types.add(t);
+                renderArchiveView();
+            });
+            chipsEl.appendChild(chip);
+        });
+    }
+
     function rerenderGridPreserveScroll() {
         const y = window.scrollY;
+        refreshTypeChips();
         const filtered = getFilteredSortedItems();
         renderChunks(filtered, true);
         window.scrollTo(0, y);
@@ -1399,7 +1452,7 @@
                     : '';
 
                 const meta = {
-                    version: '1.0.4',
+                    version: '1.0.5',
                     exportedAt,
                     mergedFiles: state.loadedFiles.length,
                     ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
@@ -1477,14 +1530,14 @@
         state.selectedKeys.clear();
         state.types.clear();
         state.renderedCount = 0;
-        state.busyText = '';
+        state.busyText = 'RAM cleared. Import or drop JSON files below.';
         state.busyTone = 'normal';
         if (sentinelObserver) {
             sentinelObserver.disconnect();
             sentinelObserver = null;
         }
-        document.getElementById(SHELL_ID)?.remove();
-        setArchiveOpen(false);
+        syncSlotButtons();
+        renderArchiveView();
     }
 
     function renderArchiveView() {
@@ -1594,22 +1647,7 @@
             return;
         }
 
-        // Dynamic rawType filter chips
-        const typeCounts = new Map();
-        for (const it of state.items) typeCounts.set(it.rawType, (typeCounts.get(it.rawType) || 0) + 1);
-        const chipsEl = bar.querySelector('.ruc-chips');
-        Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1]).forEach(([t, c]) => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = `ruc-chip ${state.types.has(t) ? 'is-active' : ''}`;
-            chip.textContent = `${t} (${c})`;
-            chip.addEventListener('click', () => {
-                if (state.types.has(t)) state.types.delete(t);
-                else state.types.add(t);
-                renderArchiveView();
-            });
-            chipsEl.appendChild(chip);
-        });
+        refreshTypeChips();
 
         const triggerFilter = () => {
             clearTimeout(searchDebounceTimer);
