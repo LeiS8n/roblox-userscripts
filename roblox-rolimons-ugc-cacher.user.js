@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.6
+// @version      1.4.7
 // @description  Safely caches Rolimon's UGC notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.6';
+    const SCRIPT_VERSION = '1.4.7';
     const BAR_ID = 'rruc-toolbar';
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
@@ -41,7 +41,7 @@
 
     const PACE_PROFILES = {
         cautious: {
-            label: 'Cautious (~9s/pg)',
+            label: 'Cautious (~9s)',
             pageMin: 7600,
             pageMax: 10800,
             restEvery: 18,
@@ -51,7 +51,7 @@
             splitRestMax: 30000,
         },
         safe: {
-            label: 'Safe (~6s/pg)',
+            label: 'Safe (~6s)',
             pageMin: 5000,
             pageMax: 7400,
             restEvery: 25,
@@ -61,7 +61,7 @@
             splitRestMax: 22000,
         },
         faster: {
-            label: 'Faster (~4s/pg)',
+            label: 'Faster (~4s)',
             pageMin: 3400,
             pageMax: 4900,
             restEvery: 35,
@@ -162,6 +162,7 @@
     let cachingActive = false;
     let confirmingClear = false;
     let addingPreset = false;
+    let dataMenuOpen = false;
     let autoRunToken = 0;
     let autoStatusText = '';
     let autoStatusTone = 'normal';
@@ -618,6 +619,140 @@
             color: #4ade80 !important;
             vertical-align: middle !important;
         }
+        #${BAR_ID} .rruc-top-row {
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            gap: 5px !important;
+        }
+        #${BAR_ID} .rruc-top-left,
+        #${BAR_ID} .rruc-top-right {
+            display: flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            min-width: 0 !important;
+        }
+        #${BAR_ID} .rruc-top-row .rruc-btn,
+        #${BAR_ID} .rruc-top-row .rruc-select {
+            padding: 0 8px !important;
+        }
+        #${BAR_ID} .rruc-menu-wrap {
+            position: relative !important;
+        }
+        #${BAR_ID} .rruc-data-dot {
+            width: 6px !important;
+            height: 6px !important;
+            border-radius: 50% !important;
+            background: #4ade80 !important;
+            display: inline-block !important;
+            flex-shrink: 0 !important;
+        }
+        #${BAR_ID} .rruc-popover {
+            position: absolute !important;
+            left: 0 !important;
+            top: calc(100% + 5px) !important;
+            width: 248px !important;
+            max-width: 82vw !important;
+            padding: 9px !important;
+            border-radius: 7px !important;
+            background: #111214 !important;
+            border: 1px solid rgba(255, 255, 255, 0.18) !important;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7) !important;
+            z-index: 9999 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 8px !important;
+        }
+        #${BAR_ID} .rruc-switch-row {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 8px !important;
+            font-size: 11.5px !important;
+            color: #dbdee1 !important;
+            cursor: pointer !important;
+            user-select: none !important;
+        }
+        #${BAR_ID} .rruc-switch {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            position: relative !important;
+            width: 34px !important;
+            height: 18px !important;
+            margin: 0 !important;
+            border-radius: 999px !important;
+            background: #4e5058 !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            cursor: pointer !important;
+            flex-shrink: 0 !important;
+            transition: background 0.16s ease, border-color 0.16s ease !important;
+        }
+        #${BAR_ID} .rruc-switch::after {
+            content: '' !important;
+            position: absolute !important;
+            top: 2px !important;
+            left: 2px !important;
+            width: 12px !important;
+            height: 12px !important;
+            border-radius: 50% !important;
+            background: #ffffff !important;
+            transition: transform 0.16s ease !important;
+        }
+        #${BAR_ID} .rruc-switch:checked {
+            background: #23a55a !important;
+            border-color: #23a55a !important;
+        }
+        #${BAR_ID} .rruc-switch:checked::after {
+            transform: translateX(16px) !important;
+        }
+        #${BAR_ID} .rruc-switch:disabled {
+            opacity: 0.45 !important;
+            cursor: not-allowed !important;
+        }
+        #${BAR_ID} .rruc-popover-actions {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+        #${BAR_ID} .rruc-popover-actions .rruc-btn {
+            flex: 1 !important;
+        }
+        #${BAR_ID} .rruc-inline-row {
+            flex-wrap: nowrap !important;
+            gap: 6px !important;
+        }
+        #${BAR_ID} .rruc-split-join {
+            display: inline-flex !important;
+            align-items: center !important;
+            flex-shrink: 0 !important;
+        }
+        #${BAR_ID} .rruc-split-join .rruc-input {
+            width: 42px !important;
+            border-top-right-radius: 0 !important;
+            border-bottom-right-radius: 0 !important;
+            padding: 0 5px !important;
+        }
+        #${BAR_ID} .rruc-split-join .rruc-btn {
+            border-top-left-radius: 0 !important;
+            border-bottom-left-radius: 0 !important;
+            border-left: 0 !important;
+            padding: 0 7px !important;
+            font-size: 11px !important;
+        }
+        #${BAR_ID} .rruc-stepper-row {
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            gap: 6px !important;
+        }
+        #${BAR_ID} .rruc-stepper-left {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            min-width: 0 !important;
+        }
+        #${BAR_ID} .rruc-icon-btn {
+            width: 26px !important;
+            padding: 0 !important;
+        }
         #${BAR_ID} .rruc-hidden,
         .rruc-hidden {
             display: none !important;
@@ -840,10 +975,11 @@
 
     function getTotalSearchResultsCount(section) {
         if (!section) return null;
-        const header = section.querySelector('[class*="searchHeader_"], [class*="totalResults_"], header') || section;
+        const totalEl = section.querySelector('[class*="totalResults_"]');
+        const header = totalEl || section.querySelector('[class*="searchHeader_"], header') || section;
         const txt = (header.textContent || '').replace(/,/g, '');
         if (/\bNo Results\b/i.test(txt)) return 0;
-        const m = txt.match(/(\d+)\s+Results?\b/i);
+        const m = txt.match(/(\d+)\s+Results?/i);
         return m ? parseInt(m[1], 10) : null;
     }
 
@@ -1784,6 +1920,7 @@
         cachingActive = false;
         confirmingClear = false;
         addingPreset = false;
+        dataMenuOpen = false;
 
         runProgress.splitDone = 0;
         runProgress.splitTotal = planned;
@@ -2078,45 +2215,38 @@
         const allBtn = box.querySelector('.rruc-b-all');
         if (allBtn) allBtn.disabled = autoPaging || runInfo.remaining <= 0;
 
-        const autoExp = box.querySelector('.rruc-b-autoexp');
-        if (autoExp) {
-            autoExp.checked = Boolean(settings.autoExportEach);
-            autoExp.disabled = autoPaging;
-        }
-
-        const { batches, clampedIndex, endBatch } = runInfo;
+        const { batches, clampedIndex } = runInfo;
         const prevBtn = box.querySelector('.rruc-batch-prev');
         const nextBtn = box.querySelector('.rruc-batch-next');
         const copyBtn = box.querySelector('.rruc-batch-copy');
         const labelEl = box.querySelector('.rruc-batch-label');
-        const codeEl = box.querySelector('.rruc-batch-code');
 
         if (!batches.length) {
-            if (labelEl) labelEl.textContent = 'Select a preset or set Start & End dates.';
-            if (codeEl) codeEl.textContent = '';
+            if (labelEl) labelEl.textContent = 'Pick a preset or dates';
             if (prevBtn) prevBtn.disabled = true;
             if (nextBtn) nextBtn.disabled = true;
-            if (copyBtn) copyBtn.disabled = true;
+            if (copyBtn) {
+                copyBtn.disabled = true;
+                copyBtn.title = 'Copy current split filter';
+            }
             return;
         }
 
         const cur = batches[clampedIndex];
         const lastPgNote = session.lastPage && session.lastPage > 1
-            ? ` · Resume pg <b>${session.lastPage}</b>${autoPaging ? '' : '<button type="button" class="rruc-reset-pg" title="Reset resume page back to Page 1">×</button>'}`
+            ? ` · Pg <b>${session.lastPage}</b>${autoPaging ? '' : '<button type="button" class="rruc-reset-pg" title="Reset resume page back to Page 1">×</button>'}`
             : '';
 
         if (labelEl) {
-            labelEl.innerHTML =
-                `Batch <b>${clampedIndex + 1}/${batches.length}</b> (${cur.startLabel}→${cur.endLabel})` +
-                ` · Run → <b>${endBatch.startLabel}</b>${lastPgNote}`;
-        }
-        if (codeEl) {
-            codeEl.textContent = cur.query;
-            codeEl.title = cur.query;
+            labelEl.innerHTML = `Batch <b>${clampedIndex + 1}/${batches.length}</b>${lastPgNote}`;
+            labelEl.title = `${cur.startLabel} → ${cur.endLabel}`;
         }
         if (prevBtn) prevBtn.disabled = autoPaging || clampedIndex <= 0;
         if (nextBtn) nextBtn.disabled = autoPaging || clampedIndex >= batches.length - 1;
-        if (copyBtn) copyBtn.disabled = false;
+        if (copyBtn) {
+            copyBtn.disabled = false;
+            copyBtn.title = cur.query;
+        }
     }
 
     function renderProgressBars(bar, runInfo) {
@@ -2255,6 +2385,22 @@
         const batchToggleBtn = bar.querySelector('.rruc-batch-toggle-btn');
         if (batchToggleBtn) batchToggleBtn.classList.toggle('rruc-btn-primary', Boolean(settings.showBatches));
 
+        const dataBtn = bar.querySelector('.rruc-data-btn');
+        if (dataBtn) {
+            dataBtn.classList.toggle('rruc-btn-primary', dataMenuOpen);
+            const dot = dataBtn.querySelector('.rruc-data-dot');
+            if (dot) dot.classList.toggle('rruc-hidden', totalItems === 0);
+        }
+
+        const popover = bar.querySelector('.rruc-popover');
+        if (popover) popover.classList.toggle('rruc-hidden', !dataMenuOpen);
+
+        const autoExp = bar.querySelector('.rruc-b-autoexp');
+        if (autoExp) {
+            autoExp.checked = Boolean(settings.autoExportEach);
+            autoExp.disabled = autoPaging;
+        }
+
         const exportBtn = bar.querySelector('.rruc-export-btn');
         if (exportBtn) {
             exportBtn.disabled = totalItems === 0;
@@ -2314,11 +2460,12 @@
         if (tipEl) {
             const paceLabel = PACE_PROFILES[settings.pace]?.label || settings.pace;
             const estMb = ((totalItems * 390) / (1024 * 1024)).toFixed(2);
-            const batchInfo = autoPaging && runProgress.totalBatches
-                ? `B${runProgress.batchNum}/${runProgress.totalBatches} (${runProgress.dateSpan})`
-                : (curBatch ? `B${curBatch.index + 1}/${runInfo.batches.length} (${curBatch.startLabel} → ${curBatch.endLabel})` : 'None');
-            const pageStr = lastPageStats.page
-                ? `${lastPageStats.page}${lastPageStats.totalPages ? ` / ${lastPageStats.totalPages}` : ''} (${lastPageStats.total} embeds${cachingActive && !autoPaused ? `, +${lastPageStats.added} new` : ''})`
+            const spanStr = autoPaging && runProgress.dateSpan
+                ? runProgress.dateSpan
+                : (curBatch ? `${curBatch.startLabel} → ${curBatch.endLabel}` : '—');
+            const runEndStr = runInfo.endBatch && runInfo.planned > 1 ? runInfo.endBatch.startLabel : '';
+            const embedsStr = lastPageStats.page
+                ? `${lastPageStats.total} embeds${cachingActive && !autoPaused ? ` (+${lastPageStats.added} new)` : ''}`
                 : '—';
             const totalResStr = lastPageStats.totalSearchResults !== null
                 ? lastPageStats.totalSearchResults.toLocaleString()
@@ -2328,10 +2475,11 @@
             tipEl.innerHTML = `
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Version</span><span class="rruc-tip-v">v${SCRIPT_VERSION} · ${escapeHtml(paceLabel)}</span></div>
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Cache</span><span class="rruc-tip-v">${totalItems.toLocaleString()} items · ${uniqueTypes} types (~${estMb} MB)</span></div>
-                <div class="rruc-tip-row"><span class="rruc-tip-k">Batch</span><span class="rruc-tip-v">${escapeHtml(batchInfo)}</span></div>
-                <div class="rruc-tip-row"><span class="rruc-tip-k">Page</span><span class="rruc-tip-v">${escapeHtml(pageStr)}</span></div>
+                <div class="rruc-tip-row"><span class="rruc-tip-k">Auto-export</span><span class="rruc-tip-v">${settings.autoExportEach ? 'On (each split)' : 'Off'}</span></div>
+                <div class="rruc-tip-row"><span class="rruc-tip-k">Date Span</span><span class="rruc-tip-v">${escapeHtml(spanStr)}</span></div>
+                ${runEndStr ? `<div class="rruc-tip-row"><span class="rruc-tip-k">Run Target</span><span class="rruc-tip-v">→ ${escapeHtml(runEndStr)}</span></div>` : ''}
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Discord Results</span><span class="rruc-tip-v">${escapeHtml(totalResStr)}</span></div>
-                ${autoStatusText ? `<div class="rruc-tip-row"><span class="rruc-tip-k">Status</span><span class="rruc-tip-v">${escapeHtml(autoStatusText)}</span></div>` : ''}
+                <div class="rruc-tip-row"><span class="rruc-tip-k">Page Embeds</span><span class="rruc-tip-v">${escapeHtml(embedsStr)}</span></div>
                 ${activeQuery ? `<div class="rruc-tip-code">${escapeHtml(activeQuery)}</div>` : ''}
             `;
         }
@@ -2359,20 +2507,42 @@
         const bar = document.createElement('div');
         bar.id = BAR_ID;
         bar.innerHTML = `
-            <div class="rruc-row">
-                <button type="button" class="rruc-btn rruc-btn-recording rruc-run-btn">Select Preset</button>
-                <button type="button" class="rruc-btn rruc-btn-warn rruc-pause-btn rruc-hidden">
-                    <span class="rruc-dot"></span><span>Pause</span>
-                </button>
-                <button type="button" class="rruc-btn rruc-btn-danger-solid rruc-stop-btn rruc-hidden">Stop</button>
-                <select class="rruc-select rruc-pace-sel" title="Auto-paging speed & rest intervals">
-                    <option value="cautious">${PACE_PROFILES.cautious.label}</option>
-                    <option value="safe">${PACE_PROFILES.safe.label}</option>
-                    <option value="faster">${PACE_PROFILES.faster.label}</option>
-                </select>
-                <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Show or hide batch & preset settings">Batches</button>
-                <button type="button" class="rruc-btn rruc-export-btn">Export JSON</button>
-                <button type="button" class="rruc-btn rruc-btn-danger rruc-clear-btn">Clear</button>
+            <div class="rruc-row rruc-top-row">
+                <div class="rruc-top-left">
+                    <select class="rruc-select rruc-pace-sel" title="Auto-paging speed & rest intervals">
+                        <option value="cautious">${PACE_PROFILES.cautious.label}</option>
+                        <option value="safe">${PACE_PROFILES.safe.label}</option>
+                        <option value="faster">${PACE_PROFILES.faster.label}</option>
+                    </select>
+                    <div class="rruc-menu-wrap">
+                        <button type="button" class="rruc-btn rruc-data-btn" title="Export, Clear, and Auto-export settings">
+                            <span class="rruc-data-dot rruc-hidden"></span><span>Data ▾</span>
+                        </button>
+                        <div class="rruc-popover rruc-hidden">
+                            <label class="rruc-switch-row" title="Automatically download JSON and clear browser cache after each split finishes">
+                                <span>Auto-export each split</span>
+                                <input type="checkbox" class="rruc-switch rruc-b-autoexp" ${settings.autoExportEach ? 'checked' : ''}>
+                            </label>
+                            <div class="rruc-popover-actions">
+                                <button type="button" class="rruc-btn rruc-export-btn">Export JSON</button>
+                                <button type="button" class="rruc-btn rruc-btn-danger rruc-clear-btn">Clear</button>
+                            </div>
+                            <div class="rruc-confirm rruc-hidden">
+                                <span>Clear all cached items?</span>
+                                <button type="button" class="rruc-btn rruc-confirm-no">No</button>
+                                <button type="button" class="rruc-btn rruc-btn-danger-solid rruc-confirm-yes">Yes</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="rruc-top-right">
+                    <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Show or hide preset & date split settings">Batches</button>
+                    <button type="button" class="rruc-btn rruc-btn-recording rruc-run-btn">Select Preset</button>
+                    <button type="button" class="rruc-btn rruc-btn-warn rruc-pause-btn rruc-hidden">
+                        <span class="rruc-dot"></span><span>Pause</span>
+                    </button>
+                    <button type="button" class="rruc-btn rruc-btn-danger-solid rruc-stop-btn rruc-hidden">Stop</button>
+                </div>
             </div>
             <div class="rruc-batch-box rruc-hidden">
                 <div class="rruc-row">
@@ -2385,39 +2555,26 @@
                     <button type="button" class="rruc-btn rruc-btn-primary rruc-b-preset-confirm">Save</button>
                     <button type="button" class="rruc-btn rruc-b-preset-cancel">Cancel</button>
                 </div>
-                <div class="rruc-row">
-                    <label class="rruc-field-lbl">Channel <input type="text" class="rruc-input rruc-b-channel" style="width:92px;" placeholder="auto-detected"></label>
-                    <label class="rruc-field-lbl">Days/split <input type="number" class="rruc-input rruc-b-step" min="1" max="30" style="width:46px;"></label>
-                    <label class="rruc-field-lbl">Splits <input type="number" class="rruc-input rruc-b-count" min="0" max="500" style="width:50px;" title="How many splits to cache in this run (0 = all remaining)"></label>
-                    <button type="button" class="rruc-btn rruc-b-all" title="Set Splits to all remaining">All</button>
+                <div class="rruc-row rruc-inline-row">
+                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">Channel <input type="text" class="rruc-input rruc-b-channel" style="flex:1; min-width:56px;" placeholder="auto"></label>
+                    <label class="rruc-field-lbl" style="flex-shrink:0;" title="Days per split">Days <input type="number" class="rruc-input rruc-b-step" min="1" max="30" style="width:42px; padding:0 5px;"></label>
+                    <label class="rruc-field-lbl" style="flex-shrink:0;">Splits <span class="rruc-split-join"><input type="number" class="rruc-input rruc-b-count" min="0" max="500" title="How many splits to cache in this run (0 = all remaining)"><button type="button" class="rruc-btn rruc-b-all" title="Set Splits to all remaining">All</button></span></label>
                 </div>
                 <div class="rruc-row">
                     <label class="rruc-field-lbl" style="flex:1; min-width:0;">Keyword(s) <input type="text" class="rruc-input rruc-b-keywords" style="flex:1; min-width:120px;" placeholder="Optional (placed between in:channel and after:date)"></label>
                 </div>
-                <div class="rruc-row">
-                    <label class="rruc-field-lbl">Start <input type="date" class="rruc-input rruc-b-start"></label>
-                    <label class="rruc-field-lbl">End <input type="date" class="rruc-input rruc-b-end"></label>
+                <div class="rruc-row rruc-inline-row">
+                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">Start <input type="date" class="rruc-input rruc-b-start" style="flex:1; min-width:0;"></label>
+                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">End <input type="date" class="rruc-input rruc-b-end" style="flex:1; min-width:0;"></label>
                 </div>
-                <div class="rruc-row">
-                    <label class="rruc-check-lbl">
-                        <input type="checkbox" class="rruc-b-autoexp" ${settings.autoExportEach ? 'checked' : ''}>
-                        <span>Auto-export &amp; clear cache after each split</span>
-                    </label>
+                <div class="rruc-row rruc-stepper-row">
+                    <div class="rruc-stepper-left">
+                        <button type="button" class="rruc-btn rruc-icon-btn rruc-batch-prev" title="Previous batch">◀</button>
+                        <span class="rruc-stats rruc-batch-label"></span>
+                        <button type="button" class="rruc-btn rruc-icon-btn rruc-batch-next" title="Next batch">▶</button>
+                    </div>
+                    <button type="button" class="rruc-btn rruc-batch-copy" title="Copy current split filter">Copy Filter</button>
                 </div>
-                <div class="rruc-row">
-                    <span class="rruc-stats rruc-batch-label" style="flex:1;"></span>
-                    <button type="button" class="rruc-btn rruc-batch-prev">Prev</button>
-                    <button type="button" class="rruc-btn rruc-batch-next">Next</button>
-                </div>
-                <div class="rruc-row">
-                    <span class="rruc-batch-code" title="Current batch filter"></span>
-                    <button type="button" class="rruc-btn rruc-batch-copy">Copy</button>
-                </div>
-            </div>
-            <div class="rruc-confirm rruc-hidden">
-                <span>Clear all cached items?</span>
-                <button type="button" class="rruc-btn rruc-confirm-no">Cancel</button>
-                <button type="button" class="rruc-btn rruc-btn-danger-solid rruc-confirm-yes">Delete</button>
             </div>
             <div class="rruc-mem-warn rruc-hidden"></div>
             <div class="rruc-prog-wrap rruc-hidden">
@@ -2471,6 +2628,13 @@
             updateToolbarUI();
         });
 
+        bar.querySelector('.rruc-data-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            dataMenuOpen = !dataMenuOpen;
+            if (!dataMenuOpen) confirmingClear = false;
+            updateToolbarUI();
+        });
+
         bar.querySelector('.rruc-export-btn').addEventListener('click', () => exportCacheJSON());
 
         bar.querySelector('.rruc-clear-btn').addEventListener('click', () => {
@@ -2486,6 +2650,7 @@
             storageSaveFailed = false;
             session.lastPage = null;
             confirmingClear = false;
+            dataMenuOpen = false;
             flushCacheNow();
             syncActivePresetProgress();
             scanVisibleResults();
@@ -2632,6 +2797,14 @@
                 scanVisibleResults();
             }
         }, 250);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (dataMenuOpen && !e.target.closest?.('.rruc-menu-wrap')) {
+            dataMenuOpen = false;
+            confirmingClear = false;
+            updateToolbarUI();
+        }
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
