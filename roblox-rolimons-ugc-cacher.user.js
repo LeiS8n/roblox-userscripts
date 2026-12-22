@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.3
+// @version      1.4.4
 // @description  Safely caches Rolimon's UGC notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.3';
+    const SCRIPT_VERSION = '1.4.4';
     const BAR_ID = 'rruc-toolbar';
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
@@ -1004,8 +1004,10 @@
                 const cLink = fValEl?.querySelector('a[href]');
                 if (cLink) {
                     creatorUrl = cLink.href;
-                    const um = creatorUrl.match(/roblox\.com\/users\/(\d+)/i);
-                    const gm = creatorUrl.match(/roblox\.com\/(?:groups|communities)\/(\d+)/i);
+                    const um = creatorUrl.match(/roblox\.com\/users\/(\d+)/i)
+                        || creatorUrl.match(/rolimons\.com\/ugc-creator-store\/(\d+)/i);
+                    const gm = creatorUrl.match(/roblox\.com\/(?:groups|communities)\/(\d+)/i)
+                        || creatorUrl.match(/rolimons\.com\/ugc-group-store\/(\d+)/i);
                     if (um) {
                         creatorType = 'User';
                         creatorId = um[1];
@@ -1036,6 +1038,23 @@
                     creatorUrl = href;
                     break;
                 }
+            }
+        }
+
+        if (!rawType) {
+            const descEl = embed.querySelector('[class*="embedDescription_"]');
+            if (descEl) {
+                const clone = descEl.cloneNode(true);
+                clone.querySelectorAll('a, img, svg').forEach((el) => el.remove());
+                const firstLine = (clone.textContent || '')
+                    .split(/\r?\n/)
+                    .map((l) => l.replace(/\s+/g, ' ').trim())
+                    .find((l) => /[a-z]/i.test(l)) || '';
+                const cleaned = firstLine
+                    .replace(/^New\s+(?:UGC\s+)?/i, '')
+                    .replace(/^UGC\s+/i, '')
+                    .trim();
+                if (cleaned && cleaned.length <= 48) rawType = cleaned;
             }
         }
 
