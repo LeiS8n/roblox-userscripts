@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.2
+// @version      1.0.3
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -1381,7 +1381,7 @@
             : '';
 
         const meta = {
-            version: '1.0.2',
+            version: '1.0.3',
             exportedAt: new Date().toISOString(),
             mergedFiles: state.loadedFiles.length,
             dateSpan,
@@ -1466,8 +1466,7 @@
                 <button type="button" class="ruc-btn ruc-fetch-sel-btn" ${state.items.length ? '' : 'disabled'}>Fetch Selected</button>
                 <button type="button" class="ruc-btn ruc-fetch-vis-btn" ${state.items.length ? '' : 'disabled'}>Fetch Rendered (${CHUNK_SIZE})</button>
                 <span class="ruc-status ruc-sel-count">${state.selectedKeys.size} selected</span>
-                <button type="button" class="ruc-btn ruc-hide-btn" style="margin-left:auto;">Back to Catalog</button>
-                <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn">Unload RAM</button>
+                <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;">Unload RAM</button>
             </div>
             <div class="ruc-row">
                 <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${state.search.replace(/"/g, '&quot;')}">
@@ -1540,7 +1539,6 @@
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
         bar.querySelector('.ruc-fetch-sel-btn').addEventListener('click', () => runManualFetch(getSelectedItems()));
         bar.querySelector('.ruc-fetch-vis-btn').addEventListener('click', () => runManualFetch(getRenderedItems()));
-        bar.querySelector('.ruc-hide-btn').addEventListener('click', () => setArchiveOpen(false));
         bar.querySelector('.ruc-unload-btn').addEventListener('click', unloadArchive);
 
         if (state.items.length === 0) {
