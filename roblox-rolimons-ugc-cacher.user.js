@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.5
+// @version      1.4.6
 // @description  Safely caches Rolimon's UGC notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.5';
+    const SCRIPT_VERSION = '1.4.6';
     const BAR_ID = 'rruc-toolbar';
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
@@ -1022,8 +1022,10 @@
         if (!creatorName) {
             for (const a of links) {
                 const href = a.href || '';
-                const um = href.match(/roblox\.com\/users\/(\d+)/i);
-                const gm = href.match(/roblox\.com\/(?:groups|communities)\/(\d+)/i);
+                const um = href.match(/roblox\.com\/users\/(\d+)/i)
+                    || href.match(/rolimons\.com\/ugc-creator-store\/(\d+)/i);
+                const gm = href.match(/roblox\.com\/(?:groups|communities)\/(\d+)/i)
+                    || href.match(/rolimons\.com\/ugc-group-store\/(\d+)/i);
                 if (um) {
                     creatorName = (a.textContent || '').trim();
                     creatorType = 'User';
@@ -1041,6 +1043,7 @@
             }
         }
 
+        // Primary: store the bot's exact type line from embedDescription_ (e.g. "New UGC Front Accessory")
         if (!rawType) {
             const descEl = embed.querySelector('[class*="embedDescription_"]');
             if (descEl) {
@@ -1055,12 +1058,16 @@
                     .split(/\r?\n/)
                     .map((l) => l.replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim())
                     .find((l) => /[a-z]/i.test(l)) || '';
-                const cleaned = firstLine
-                    .replace(/^New\s+(?:UGC\s+)?/i, '')
-                    .replace(/^UGC\s+/i, '')
-                    .replace(/\s*[|•·\-:]+\s*$/, '')
-                    .trim();
-                if (cleaned && cleaned.length <= 48) rawType = cleaned;
+                if (firstLine && firstLine.length <= 64) rawType = firstLine;
+            }
+        }
+
+        // Local DOM fallback if an embed description ever lacks the type line (reads existing thumbnail href)
+        if (!rawType) {
+            const thumbHref = embed.querySelector('a[href*="tr.rbxcdn.com/"]')?.href || '';
+            const tm = thumbHref.match(/tr\.rbxcdn\.com\/[^/]+\/\d+\/\d+\/([A-Za-z]+)\//i);
+            if (tm) {
+                rawType = tm[1].replace(/([a-z])([A-Z])/g, '$1 $2').trim();
             }
         }
 
