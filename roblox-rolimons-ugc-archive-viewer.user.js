@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.3
+// @version      1.0.4
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -62,6 +62,7 @@
             checkTextureAlpha: false,
         },
         dropdownOpen: false,
+        exportParts: 1,
         busyText: '',
         busyTone: 'normal',
     };
@@ -1362,74 +1363,108 @@
         return dd;
     }
 
-    function exportMergedArchiveJSON() {
-        if (!state.items.length) return;
-        setBusy(`Merging ${state.items.length.toLocaleString()} item(s) for export…`, 'normal');
+    let isExportingMerged = false;
 
-        const sorted = [...state.items].sort((a, b) => (b.ts || 0) - (a.ts || 0));
-        let minTs = Infinity;
-        let maxTs = 0;
-        for (const it of sorted) {
-            if (it.ts > 0) {
-                if (it.ts < minTs) minTs = it.ts;
-                if (it.ts > maxTs) maxTs = it.ts;
-            }
-        }
-        const toIsoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-        const dateSpan = (minTs !== Infinity && maxTs > 0)
-            ? `${toIsoDay(minTs)}_to_${toIsoDay(maxTs)}`
-            : '';
+    async function exportMergedArchiveJSON() {
+        if (!state.items.length || isExportingMerged) return;
+        isExportingMerged = true;
 
-        const meta = {
-            version: '1.0.3',
-            exportedAt: new Date().toISOString(),
-            mergedFiles: state.loadedFiles.length,
-            dateSpan,
-            count: sorted.length,
-        };
+        try {
+            const sorted = [...state.items].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            const partCount = Math.max(1, Math.min(50, sorted.length, Math.floor(Number(state.exportParts) || 1)));
+            const toIsoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+            const exportedAt = new Date().toISOString();
+            const BATCH = 1000;
+            const partSizes = [];
+            let totalBytes = 0;
 
-        const header = JSON.stringify(meta);
-        const parts = [`${header.slice(0, -1)},"items":[`];
-        const BATCH = 1000;
-        for (let i = 0; i < sorted.length; i += BATCH) {
-            const slice = sorted.slice(i, i + BATCH);
-            const chunkStr = slice.map((it, idx) => {
-                const clean = {
-                    key: it.key,
-                    id: it.id,
-                    itemType: it.itemType,
-                    name: it.name,
-                    rawType: it.rawType,
-                    price: it.price,
-                    priceRaw: it.priceRaw,
-                    creatorName: it.creatorName,
-                    creatorType: it.creatorType,
-                    creatorId: it.creatorId,
-                    creatorUrl: it.creatorUrl,
-                    publishedAt: it.publishedAt,
-                    url: it.url,
+            for (let p = 0; p < partCount; p++) {
+                const start = Math.floor((p * sorted.length) / partCount);
+                const end = Math.floor(((p + 1) * sorted.length) / partCount);
+                const partItems = sorted.slice(start, end);
+                if (!partItems.length) continue;
+
+                setBusy(`Building merged export${partCount > 1 ? ` (part ${p + 1}/${partCount})` : ''}…`, 'normal');
+
+                let minTs = Infinity;
+                let maxTs = 0;
+                for (const it of partItems) {
+                    if (it.ts > 0) {
+                        if (it.ts < minTs) minTs = it.ts;
+                        if (it.ts > maxTs) maxTs = it.ts;
+                    }
+                }
+                const dateSpan = (minTs !== Infinity && maxTs > 0)
+                    ? `${toIsoDay(minTs)}_to_${toIsoDay(maxTs)}`
+                    : '';
+
+                const meta = {
+                    version: '1.0.4',
+                    exportedAt,
+                    mergedFiles: state.loadedFiles.length,
+                    ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
+                    dateSpan,
+                    count: partItems.length,
                 };
-                return `${(i === 0 && idx === 0) ? '' : ','}${JSON.stringify(clean)}`;
-            }).join('');
-            parts.push(chunkStr);
+
+                const header = JSON.stringify(meta);
+                const chunks = [`${header.slice(0, -1)},"items":[`];
+                for (let i = 0; i < partItems.length; i += BATCH) {
+                    const slice = partItems.slice(i, i + BATCH);
+                    const chunkStr = slice.map((it, idx) => {
+                        const clean = {
+                            key: it.key,
+                            id: it.id,
+                            itemType: it.itemType,
+                            name: it.name,
+                            rawType: it.rawType,
+                            price: it.price,
+                            priceRaw: it.priceRaw,
+                            creatorName: it.creatorName,
+                            creatorType: it.creatorType,
+                            creatorId: it.creatorId,
+                            creatorUrl: it.creatorUrl,
+                            publishedAt: it.publishedAt,
+                            url: it.url,
+                        };
+                        return `${(i === 0 && idx === 0) ? '' : ','}${JSON.stringify(clean)}`;
+                    }).join('');
+                    chunks.push(chunkStr);
+                }
+                chunks.push(']}');
+
+                const blob = new Blob(chunks, { type: 'application/json' });
+                totalBytes += blob.size;
+                partSizes.push(`${(blob.size / (1024 * 1024)).toFixed(2)} MB`);
+
+                const url = URL.createObjectURL(blob);
+                const spanSlug = dateSpan ? `_${dateSpan}` : '';
+                const partSlug = partCount > 1 ? `_part${p + 1}of${partCount}` : '';
+                const filename = `rolimons-ugc-merged${partSlug}${spanSlug}_${partItems.length}items.json`;
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+                if (p + 1 < partCount) {
+                    await new Promise((r) => setTimeout(r, 450));
+                }
+            }
+
+            const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
+            setBusy(
+                partCount === 1
+                    ? `Exported ${sorted.length.toLocaleString()} items (${totalMb} MB) into 1 merged JSON.`
+                    : `Exported ${sorted.length.toLocaleString()} items into ${partCount} parts (${partSizes.join(' + ')} = ${totalMb} MB).`,
+                'ok',
+            );
+        } finally {
+            isExportingMerged = false;
         }
-        parts.push(']}');
-
-        const blob = new Blob(parts, { type: 'application/json' });
-        const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
-        const url = URL.createObjectURL(blob);
-        const spanSlug = dateSpan ? `_${dateSpan}` : '';
-        const filename = `rolimons-ugc-merged${spanSlug}_${sorted.length}items.json`;
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-
-        setBusy(`Exported ${sorted.length.toLocaleString()} items (${sizeMb} MB) into 1 merged JSON.`, 'ok');
     }
 
     function unloadArchive() {
@@ -1461,7 +1496,8 @@
         bar.innerHTML = `
             <div class="ruc-row">
                 <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn">Import JSONs (RAM)</button>
-                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported caches into one deduplicated JSON file">Export Merged</button>
+                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported caches and split evenly into the selected number of JSON file(s)">Export Merged</button>
+                <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
                 <button type="button" class="ruc-btn ruc-fetch-menu-btn">Fetch Options ▾</button>
                 <button type="button" class="ruc-btn ruc-fetch-sel-btn" ${state.items.length ? '' : 'disabled'}>Fetch Selected</button>
                 <button type="button" class="ruc-btn ruc-fetch-vis-btn" ${state.items.length ? '' : 'disabled'}>Fetch Rendered (${CHUNK_SIZE})</button>
@@ -1537,6 +1573,10 @@
         };
 
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
+        bar.querySelector('.ruc-export-parts').addEventListener('input', (e) => {
+            const n = Math.floor(Number(e.target.value));
+            if (Number.isFinite(n) && n >= 1) state.exportParts = Math.min(50, n);
+        });
         bar.querySelector('.ruc-fetch-sel-btn').addEventListener('click', () => runManualFetch(getSelectedItems()));
         bar.querySelector('.ruc-fetch-vis-btn').addEventListener('click', () => runManualFetch(getRenderedItems()));
         bar.querySelector('.ruc-unload-btn').addEventListener('click', unloadArchive);
