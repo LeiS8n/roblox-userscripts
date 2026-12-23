@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.0
+// @version      2.1.1
 // @description  Hide catalog items from blocked creators, groups, or keywords, show blocked/allowed creator indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -1587,8 +1587,6 @@
             <div class="rcb-modal-header">
                 <div class="rcb-modal-title">${ICONS.shield} Blocked & Allowed Rules</div>
                 <button type="button" class="rcb-btn rcb-mgr-recache" title="Manually re-fetch all creator names on this tab">${ICONS.refresh} Recache Names</button>
-                <button type="button" class="rcb-btn rcb-mgr-import">${ICONS.upload} Import JSON</button>
-                <button type="button" class="rcb-btn rcb-mgr-export">${ICONS.download} Export</button>
                 <button type="button" class="rcb-icon-btn rcb-mgr-close" title="Close">${ICONS.close}</button>
             </div>
             <div class="rcb-import-slot"></div>
@@ -2275,29 +2273,12 @@
         };
 
         modal.querySelector('.rcb-mgr-close').addEventListener('click', closeModal);
-        modal.querySelector('.rcb-mgr-export').addEventListener('click', exportBackupJson);
         recacheBtn.addEventListener('click', () => {
             if (activeTab === 'keywords') return;
             const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
             if (activeList.length === 0) return;
             showToast(`Recaching ${activeList.length} ${activeTab} creator name(s)...`, 'info');
             startFetchQueue({ forceAll: true });
-        });
-        modal.querySelector('.rcb-mgr-import').addEventListener('click', () => {
-            triggerImportFilePicker((extracted) => {
-                if (
-                    stateData.blocked.length === 0 &&
-                    stateData.allowed.length === 0 &&
-                    stateData.keywords.length === 0
-                ) {
-                    saveData(extracted);
-                    showToast(`Imported ${formatImportSummary(extracted)}`, 'success');
-                    startFetchQueue();
-                } else {
-                    pendingImport = extracted;
-                    renderImportBanner();
-                }
-            });
         });
 
         tabBlockedBtn.addEventListener('click', () => {
