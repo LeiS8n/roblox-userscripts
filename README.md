@@ -90,7 +90,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 5. Roblox Catalog Uncapper
-<img width="2431" height="1220" alt="Screenshot 2026-12-14 222637" src="https://github.com/user-attachments/assets/bdfa0210-7552-4124-ae55-9be292aaffe3" />
+<img width="1143" height="189" alt="Screenshot 2026-12-23 005401" src="https://github.com/user-attachments/assets/64c715fc-750b-4450-84dd-4e6a74045c9c" />
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
 * **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
@@ -182,6 +182,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 11. Roblox Rolimon's UGC Archive Viewer
+<img width="1122" height="202" alt="Screenshot 2026-12-23 005522" src="https://github.com/user-attachments/assets/86717490-46f0-468f-a861-a44e2d6680c8" />
 
 * Standalone `/catalog` viewer for browsing imported Rolimon's UGC JSON archives in RAM (clears on refresh or **Unload RAM**), with optional browser-local persistence for fetched API data.
 * **Catalog Toolbar & Sticky Dock:** Adds a **UGC Archive** toggle button directly into the `/catalog` search bar (next to **Hide Owned** and **Blocked Creators**), replaces Roblox's native sort/filter bar while open, and keeps the archive toolbar docked in place while only the item grid scrolls.
