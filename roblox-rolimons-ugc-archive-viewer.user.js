@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.9
+// @version      1.0.10
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.9';
+    const SCRIPT_VERSION = '1.0.10';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -309,41 +309,102 @@
         .ruc-btn, .ruc-input, .ruc-select {
             height: 30px;
             border-radius: 6px;
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            background: #232529;
+            border: 1px solid rgba(255, 255, 255, 0.18);
             color: #f2f3f5;
             font-size: 12px;
             padding: 0 10px;
             box-sizing: border-box;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
         }
-        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger-solid),
-        body.light-theme .ruc-input,
+        .ruc-input {
+            background-color: #111215;
+            border-color: rgba(255, 255, 255, 0.13);
+        }
+        .ruc-input:focus {
+            outline: none;
+            border-color: #335fff;
+        }
+        body.light-theme .ruc-input {
+            background-color: #ffffff;
+            border-color: rgba(0, 0, 0, 0.22);
+            color: #111214;
+        }
+        .ruc-select {
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            padding: 0 28px 0 10px;
+            background-color: #23262c;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23d1d5db' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 9px center;
+            background-size: 10px 6px;
+        }
+        .ruc-select:hover:not(:disabled) {
+            background-color: #2e323a;
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+        .ruc-select:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .ruc-select option {
+            background-color: #1e2024;
+            color: #f2f3f5;
+        }
         body.light-theme .ruc-select {
-            background: #f3f4f6;
-            border-color: rgba(0, 0, 0, 0.16);
+            background-color: #f3f4f6;
+            border-color: rgba(0, 0, 0, 0.2);
+            color: #111214;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23374151' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+        }
+        body.light-theme .ruc-select:hover:not(:disabled) {
+            background-color: #e5e7eb;
+            border-color: rgba(0, 0, 0, 0.32);
+        }
+        body.light-theme .ruc-select option {
+            background-color: #ffffff;
             color: #111214;
         }
         .ruc-btn {
             cursor: pointer;
             font-weight: 600;
+            background-color: #2d313a;
+            border-color: rgba(255, 255, 255, 0.24);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
             white-space: nowrap;
         }
-        .ruc-btn:hover:not(:disabled) { background: #2f3238; }
-        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger-solid):hover:not(:disabled) { background: #e5e7eb; }
+        .ruc-btn:hover:not(:disabled) {
+            background-color: #3a3f4b;
+            border-color: rgba(255, 255, 255, 0.36);
+        }
+        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger):not(.ruc-btn-danger-solid) {
+            background-color: #e5e7eb;
+            border-color: rgba(0, 0, 0, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+            color: #111214;
+        }
+        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger):not(.ruc-btn-danger-solid):hover:not(:disabled) {
+            background-color: #d1d5db;
+            border-color: rgba(0, 0, 0, 0.34);
+        }
         .ruc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-        .ruc-btn-primary { background: #335fff; border-color: #335fff; color: #fff; }
-        .ruc-btn-primary:hover:not(:disabled) { background: #254ee0; }
-        .ruc-btn-ok { background: #23a55a; border-color: #23a55a; color: #fff; }
-        .ruc-btn-ok:hover:not(:disabled) { background: #1e8e4d; }
-        .ruc-btn-warn { background: #d97706; border-color: #d97706; color: #fff; }
-        .ruc-btn-warn:hover:not(:disabled) { background: #b45309; }
-        .ruc-btn-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
-        .ruc-btn-danger-solid { background: #da373c; border-color: #da373c; color: #fff; }
-        .ruc-btn-danger-solid:hover:not(:disabled) { background: #b91c1c; }
+        .ruc-btn-primary { background-color: #335fff; border-color: #335fff; color: #fff; }
+        .ruc-btn-primary:hover:not(:disabled) { background-color: #254ee0; border-color: #254ee0; }
+        .ruc-btn-ok { background-color: #23a55a; border-color: #23a55a; color: #fff; }
+        .ruc-btn-ok:hover:not(:disabled) { background-color: #1e8e4d; border-color: #1e8e4d; }
+        .ruc-btn-warn { background-color: #d97706; border-color: #d97706; color: #fff; }
+        .ruc-btn-warn:hover:not(:disabled) { background-color: #b45309; border-color: #b45309; }
+        .ruc-btn-danger { background-color: rgba(248, 113, 113, 0.1); color: #f87171; border-color: rgba(248, 113, 113, 0.48); box-shadow: none; }
+        .ruc-btn-danger:hover:not(:disabled) { background-color: rgba(248, 113, 113, 0.2); border-color: rgba(248, 113, 113, 0.7); }
+        .ruc-btn-danger-solid { background-color: #da373c; border-color: #da373c; color: #fff; }
+        .ruc-btn-danger-solid:hover:not(:disabled) { background-color: #b91c1c; border-color: #b91c1c; }
+        .ruc-caret { flex-shrink: 0; opacity: 0.9; }
 
         .ruc-fetch-join {
             display: inline-flex;
@@ -2708,7 +2769,7 @@
                 <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
                 <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
-                    <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options ▾</span>
+                    <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options</span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
                 </button>
                 <span class="ruc-fetch-join">
                     <select class="ruc-select ruc-fetch-target" title="Choose which tiles to fetch">
