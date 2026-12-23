@@ -24,7 +24,7 @@ All scripts work independently (no external extensions required), support locali
 | 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications and tracked item price changes. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
 | 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | RAM-only `/catalog` viewer for imported Rolimon's UGC JSON archives with merged JSON export, opt-in per-tile/batch API fetching, and local `.rbxm` transparency inspection. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
+| 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | RAM-loaded `/catalog` viewer for Rolimon's UGC JSON archives with sticky filters, split merged exports, optional IndexedDB fetch caching, paced bulk fetching, and local `.rbxm` transparency inspection. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
 | 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Caches Rolimon's UGC notifier embeds from Discord search with date splits, keyword filters, progress bars, error recovery, and chunked JSON exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
 | 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Adds a magnifying glass button to the item page header to open the creator's Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
@@ -156,7 +156,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="781" height="612" alt="ResizedImage_2026-12-13_22-46-29_1912" src="https://github.com/user-attachments/assets/c9bcda6a-e229-4762-b756-167f730adddb" />
+<img width="781" height="612" alt="ResizedImage_2026-12-13_22-46-29_1912" src="https://github.com/user-attachments/assets/c9bcda6a-e229-4762-b756-167f30adddb" />
 
 </details>
 
@@ -183,20 +183,20 @@ All scripts work independently (no external extensions required), support locali
 
 ### 11. Roblox Rolimon's UGC Archive Viewer
 
-* Standalone, RAM-only `/catalog` viewer for browsing imported Rolimon's UGC JSON exports (clears on refresh or **Unload RAM** with zero browser storage overhead).
-* **Catalog Toolbar Integration:** Adds a **UGC Archive** toggle button directly into the `/catalog` search toolbar (next to **Hide Owned** and **Blocked Creators**) so you can switch between the imported archive and normal catalog browsing without losing your loaded session.
-* **Chunked Infinite Scroll & Local Filtering:** Handles tens of thousands of imported items smoothly with instant search (Name, Creator, Exact ID), dynamic item-type chips, price and date-range filters, Newest/Oldest/Price/Creator sorting, and a transparency status filter.
-* **Zero Automatic API Calls:** Tiles render from your imported JSON with native card markup (compatible with **Creator Blocker**, **Duplicate Creator Highlighter**, and **Owned Indicators**). Nothing hits Roblox's APIs until you click per-tile **Fetch**, **Fetch Selected**, or **Fetch Rendered**.
-* **API-Grouped Fetch Options:** Toggle **Thumbnails**, **Live Catalog Details** (live price/sale status, stock, favorites, description), and **Model / `.rbxm` Inspection** (unpacks LZ4 and Zstd `.rbxm` files locally via `fzstd` to check `Transparency`, `SurfaceAppearance.AlphaMode`, `Glass`/`ForceField`/`Neon` materials, embedded FX, and optional texture alpha).
-* **Merged JSON Export:** Combine multiple imported split files into a single deduplicated, chronologically sorted `.json` archive via **Export Merged**.
+* Standalone `/catalog` viewer for browsing imported Rolimon's UGC JSON archives in RAM (clears on refresh or **Unload RAM**), with optional browser-local persistence for fetched API data.
+* **Catalog Toolbar & Sticky Dock:** Adds a **UGC Archive** toggle button directly into the `/catalog` search bar (next to **Hide Owned** and **Blocked Creators**), replaces Roblox's native sort/filter bar while open, and keeps the archive toolbar docked in place while only the item grid scrolls.
+* **Chunked Infinite Scroll & Local Filtering:** Handles hundreds of thousands of imported items smoothly with instant search (Name, Creator, Exact ID), dynamic item-type chips (automatically trimmed of `"New UGC"` / `"Accessory"` wrappers for display while keeping raw types intact on export), price and date-range filters, `Sort:` options (Newest, Oldest, Price, Creator), and a transparency status filter.
+* **Unified Paced Fetching & Rate-Limit Safety:** Zero automatic API calls until you choose a target (**Rendered**, **Selected**, or **All Loaded / Filtered**) and click **Fetch**. Includes **Cautious**, **Safe**, and **Faster** pacing profiles, **Pause / Stop** with a live progress bar, automatic HTTP 429 cooldown backoff, automatic skipping of already-cached items, and a safety guard that auto-skips `.rbxm` model inspection on targets exceeding 2,500 uncached items.
+* **API-Grouped Fetch Options:** Toggle **Thumbnails**, **Live Catalog Details** (live price, stock, favorites, description), and **Model / `.rbxm` Inspection** (unpacks LZ4 and Zstd `.rbxm` files locally via `fzstd` to check `Transparency`, `SurfaceAppearance.AlphaMode`, `Glass`/`ForceField`/`Neon` materials, embedded FX, and optional texture PNG alpha). Cards use native catalog markup so **Creator Blocker**, **Duplicate Creator Highlighter**, and **Owned Indicators** continue working.
+* **Optional IndexedDB Cache & Dual Export/Import:** Toggle **Save fetched data in browser (IndexedDB)** inside **Fetch Options** to persist lightweight thumbnail URLs, trimmed catalog snapshots, and `.rbxm` summaries separately from **Unload RAM** (allowing bulk runs to resume where they left off after a reload). Combine archives into 1–50 pure Rolimon's JSON parts via **Export Merged**, or back up/share fetched data separately via **Export Fetched**—**Import JSONs (RAM)** and drag-and-drop accept both formats together.
 
 ---
 
 ### 12. Roblox Rolimon's UGC Discord Cacher
 
-* Safely caches Rolimon's UGC notifier embeds from Discord web search into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
+* Safely caches Rolimon's UGC notifier embeds directly from Discord web search (zero Roblox API calls) into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
 * **Date Splits, Keywords & Presets:** Automatically splits large timeframes into manageable date windows to avoid Discord's 10,000-result (400-page) search cap, supports optional keyword filters in exact `in:channel keyword after:date before:date` order, and includes built-in Transparent UGC window presets plus custom saved presets.
-* **Visual Progress & Hover Details:** Displays dual progress bars (Overall splits + Current Split pages) and a compact `Details ⓘ` hover tooltip directly inside Discord's search panel without covering pagination buttons.
+* **Compact Toolbar, Progress Bars & Hover Details:** Features a single-row top bar with a unified **Data ▾** menu (Export, Clear, and Auto-export toggle), dual progress bars (Overall splits + Current Split pages), and a `Details ⓘ` hover tooltip showing cache counts, exact embed types captured, live Discord result totals, date span, and active filter string.
 * **Pacing & Error Recovery:** Includes **Cautious**, **Safe**, and **Faster** pacing profiles with randomized delays and periodic rest breaks, automatic pause when the tab is hidden or a Captcha appears, continuous filter-drift verification, and cooldown retry + auto-jump resume if Discord triggers a search error mid-split.
 * **RAM-Safe Auto-Export:** Defaults to auto-exporting and clearing cache after each split using chunked `Blob` serialization, with memory warnings if auto-export is disabled on large multi-split runs.
 
@@ -208,25 +208,25 @@ All scripts work independently (no external extensions required), support locali
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
 
-## Presets & Shared Lists
+## Presets & Shared Archives
 
-Optional JSON exports are available in the [`presets/`](https://github.com/LeiS8n/roblox-userscripts/tree/main/presets) folder if you want to try a premade setup:
+Optional JSON presets and archives are hosted in the [**Presets & Shared Archives**](https://github.com/LeiS8n/roblox-userscripts/releases/tag/presets) release if you want to try a premade setup:
 
-* **Premade Block List** — [`roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-blocked-creators.json)
+* **Premade Block List** — [⬇️ `roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json)
   * A ready-to-use block list for **Roblox Catalog Creator Blocker** if you want a head start filtering out unwanted creators.
   * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed**.
-* **My Owned Item Lists** — [`roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/roblox-item-lists.json)
+* **My Owned Item Lists** — [⬇️ `roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json)
   * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
   * Import via **My Lists → Data → Import RoSeal / JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
-* **Transparent UGC Window Archive (Dec 1, 2024 – Apr 19, 2025)** — [`rolimons-ugc-transparent-window.json`](https://github.com/LeiS8n/roblox-userscripts/blob/main/presets/rolimons-ugc-transparent-window.json)
-  * A merged Rolimon's UGC archive for **Roblox Rolimon's UGC Archive Viewer**, covering the time period when transparent/translucent UGC accessories were possible to upload on Roblox so you can search, filter, and manually inspect `.rbxm` transparency properties on `/catalog` without scraping Discord yourself.
+* **Transparent UGC Window Archive (Dec 1, 2024 – Apr 19, 2025)** — [⬇️ `rolimons-ugc-transparent-window.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)
+  * A merged Rolimon's UGC archive (~283k items, ~109 MB) for **Roblox Rolimon's UGC Archive Viewer**, covering the time period when transparent/translucent UGC accessories were possible to upload on Roblox so you can search, filter, and manually inspect `.rbxm` transparency properties on `/catalog` without scraping Discord yourself.
   * Import via **UGC Archive → Import JSONs (RAM)** (or drag and drop the file onto the Archive toolbar).
 
-> **How to download:** Click a file above, then click the **Download raw file** button in the top-right corner of the file viewer before importing it into the script.
+> **How to download:** Click any link above to download the `.json` file directly, or visit the [release page](https://github.com/LeiS8n/roblox-userscripts/releases/tag/presets) to view all available files.
 
 ## Privacy & Security
 
-* **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager.
+* **Local Storage Only:** All saved lists, blocked/allowed creators, settings, and caches are stored strictly in your browser via your userscript manager (or browser IndexedDB when local caching is enabled in the Archive Viewer).
 * **No Third-Party Servers:** Scripts only communicate with official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when on the Fandom Wiki).
 * **Minimal Permissions:** No `unsafeWindow`, no cookie reading, and no analytics or tracking.
 
