@@ -216,7 +216,7 @@ Optional JSON presets and archives are hosted in the [**Presets & Shared Archive
 
 * **Premade Block List** — [⬇️ `roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json)
   * A ready-to-use block list for **Roblox Catalog Creator Blocker** if you want a head start filtering out unwanted creators.
-  * Import via **Blocked Creators → Manage → Import**. You can reset anytime via **Clear Blocked & Allowed**.
+  * Import via **Blocked Creators → Import RoSeal / JSON Backup**. You can reset anytime via **Clear All Rules**.
 * **My Owned Item Lists** — [⬇️ `roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json)
   * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
   * Import via **My Lists → Data → Import RoSeal / JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
