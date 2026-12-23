@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.2
+// @version      2.1.3
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -93,6 +93,8 @@
             --rcb-action-block: #f05a5f;
             --rcb-action-allow: #19c96c;
             --rcb-action-undo: #6e92ff;
+            --rcb-allowed-badge: #8b5cf6;
+            --rcb-allowed-pill-text: #a78bfa;
             --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
         }
         body.light-theme {
@@ -105,6 +107,8 @@
             --rcb-action-block: #d6363c;
             --rcb-action-allow: #029346;
             --rcb-action-undo: #2751e0;
+            --rcb-allowed-badge: #7c3aed;
+            --rcb-allowed-pill-text: #6d28d9;
             --rcb-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
         }
 
@@ -141,7 +145,7 @@
         .rcb-allowed-badge {
             bottom: 6px !important;
             right: 6px !important;
-            background: var(--rcb-success) !important;
+            background: var(--rcb-allowed-badge) !important;
         }
         .rcb-blocked-badge svg,
         .rcb-allowed-badge svg {
@@ -168,9 +172,9 @@
             white-space: nowrap !important;
         }
         .rcb-item-page-badge.rcb-item-page-allowed {
-            background: rgba(2, 183, 87, 0.16) !important;
-            border-color: rgba(2, 183, 87, 0.5) !important;
-            color: var(--rcb-action-allow) !important;
+            background: rgba(139, 92, 246, 0.16) !important;
+            border-color: rgba(139, 92, 246, 0.55) !important;
+            color: var(--rcb-allowed-pill-text) !important;
         }
         .rcb-item-page-badge svg {
             width: 12px !important;
