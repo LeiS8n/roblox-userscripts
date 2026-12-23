@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.7
+// @version      1.4.8
 // @description  Safely caches Rolimon's UGC notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.7';
+    const SCRIPT_VERSION = '1.4.8';
     const BAR_ID = 'rruc-toolbar';
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
@@ -97,7 +97,7 @@
 
     const DEFAULT_SETTINGS = {
         pace: 'cautious',
-        showBatches: true,
+        showBatches: false,
         autoExportEach: true,
     };
 
@@ -752,6 +752,14 @@
         #${BAR_ID} .rruc-icon-btn {
             width: 26px !important;
             padding: 0 !important;
+        }
+        #${BAR_ID} .rruc-caret {
+            flex-shrink: 0 !important;
+            opacity: 0.9 !important;
+            transition: transform 0.14s ease !important;
+        }
+        #${BAR_ID} .rruc-caret.is-open {
+            transform: rotate(180deg) !important;
         }
         #${BAR_ID} .rruc-hidden,
         .rruc-hidden {
@@ -2362,10 +2370,11 @@
         const runBtn = bar.querySelector('.rruc-run-btn');
         if (runBtn) {
             runBtn.classList.toggle('rruc-hidden', autoPaging);
-            runBtn.disabled = runInfo.planned === 0;
+            const needsPreset = runInfo.planned === 0 && !session.startDate && !session.endDate;
+            runBtn.disabled = runInfo.planned === 0 && !needsPreset;
             runBtn.textContent = runInfo.planned > 0
                 ? `Run ${runInfo.planned} Split${runInfo.planned === 1 ? '' : 's'}`
-                : (session.startDate || session.endDate ? 'Invalid Range' : 'Select Preset');
+                : (needsPreset ? 'Select Preset' : 'Invalid Range');
         }
 
         const pauseBtn = bar.querySelector('.rruc-pause-btn');
@@ -2383,11 +2392,18 @@
         if (paceSel && paceSel.value !== settings.pace) paceSel.value = settings.pace;
 
         const batchToggleBtn = bar.querySelector('.rruc-batch-toggle-btn');
-        if (batchToggleBtn) batchToggleBtn.classList.toggle('rruc-btn-primary', Boolean(settings.showBatches));
+        if (batchToggleBtn) {
+            const expanded = Boolean(settings.showBatches);
+            batchToggleBtn.classList.toggle('rruc-btn-primary', expanded);
+            batchToggleBtn.setAttribute('aria-expanded', String(expanded));
+            batchToggleBtn.querySelector('.rruc-caret')?.classList.toggle('is-open', expanded);
+        }
 
         const dataBtn = bar.querySelector('.rruc-data-btn');
         if (dataBtn) {
             dataBtn.classList.toggle('rruc-btn-primary', dataMenuOpen);
+            dataBtn.setAttribute('aria-expanded', String(dataMenuOpen));
+            dataBtn.querySelector('.rruc-caret')?.classList.toggle('is-open', dataMenuOpen);
             const dot = dataBtn.querySelector('.rruc-data-dot');
             if (dot) dot.classList.toggle('rruc-hidden', totalItems === 0);
         }
@@ -2516,7 +2532,7 @@
                     </select>
                     <div class="rruc-menu-wrap">
                         <button type="button" class="rruc-btn rruc-data-btn" title="Export, Clear, and Auto-export settings">
-                            <span class="rruc-data-dot rruc-hidden"></span><span>Data ▾</span>
+                            <span class="rruc-data-dot rruc-hidden"></span><span>Data</span><svg class="rruc-caret" viewBox="0 0 10 6" width="9" height="5" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
                         </button>
                         <div class="rruc-popover rruc-hidden">
                             <label class="rruc-switch-row" title="Automatically download JSON and clear browser cache after each split finishes">
@@ -2536,7 +2552,9 @@
                     </div>
                 </div>
                 <div class="rruc-top-right">
-                    <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Show or hide preset & date split settings">Batches</button>
+                    <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Expand or collapse preset, channel, keyword & date split setup">
+                        <span>Setup</span><svg class="rruc-caret" viewBox="0 0 10 6" width="9" height="5" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
+                    </button>
                     <button type="button" class="rruc-btn rruc-btn-recording rruc-run-btn">Select Preset</button>
                     <button type="button" class="rruc-btn rruc-btn-warn rruc-pause-btn rruc-hidden">
                         <span class="rruc-dot"></span><span>Pause</span>
@@ -2610,7 +2628,17 @@
         else section.prepend(bar);
 
         // Event bindings
-        bar.querySelector('.rruc-run-btn').addEventListener('click', runMultiBatchOrchestrator);
+        bar.querySelector('.rruc-run-btn').addEventListener('click', () => {
+            const info = getPlannedRunInfo();
+            if (info.planned === 0 && !session.startDate && !session.endDate) {
+                settings.showBatches = true;
+                saveSettings();
+                updateToolbarUI();
+                bar.querySelector('.rruc-b-preset')?.focus();
+                return;
+            }
+            runMultiBatchOrchestrator();
+        });
         bar.querySelector('.rruc-pause-btn').addEventListener('click', togglePauseAuto);
         bar.querySelector('.rruc-stop-btn').addEventListener('click', () => stopAutoPaging('Stopped by user.', 'warn'));
 
