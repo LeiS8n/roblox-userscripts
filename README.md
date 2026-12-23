@@ -15,7 +15,7 @@ All scripts work independently (no external extensions required), support locali
 | # | Script | Summary | Install |
 | :-: | :--- | :--- | :-: |
 | 1 | 🗂️ [**Roblox Avatar Item Lists**](#1-roblox-avatar-item-lists) | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
-| 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users/groups, manage an allowlist, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
+| 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users/groups or title keywords, manage an allowlist with thumbnail badges, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
 | 3 | 🎨 [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
 | 4 | ⚡ [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
 | 5 | 🔓 [**Roblox Catalog Uncapper**](#5-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
@@ -53,13 +53,14 @@ All scripts work independently (no external extensions required), support locali
 ### 2. Roblox Catalog Creator Blocker
 <img width="655" height="601" alt="Screenshot 2026-12-13 014440" src="https://github.com/user-attachments/assets/8f63821e-feb1-4af2-a864-52019387df2e" />
 
-* Hide catalog items from specific Users or Groups on `/catalog` and `/marketplace`.
+* Hide catalog items from specific Users, Groups, or title keywords on `/catalog` and `/marketplace`.
+* **Keyword Blocking:** Block case-insensitive words or phrases in catalog item titles from the **Keywords** tab in the Manager modal.
 * **Auto-Pause:** Automatically pauses hiding when you intentionally filter by a specific creator's store.
-* **Allowed Creators:** Add exceptions that override blocks.
+* **Allowed Creators:** Add exceptions that override both creator blocks and keyword blocks.
 * **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
-* **Blocked Creator Indicators:** Displays a red shield badge on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles when blocking is toggled off, plus a **Blocked** pill next to the creator's name on item and bundle pages.
+* **Blocked & Allowed Indicators:** Displays a red shield badge (top-left) on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles (including keyword matches) when blocking is toggled off, plus a green shield-check badge (bottom-right) on tiles from allowed creators (automatically hidden when filtering Catalog by a specific creator) and **Blocked** / **Allowed** pills next to the creator's name on item and bundle pages.
 * **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
-* **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups, plus rate-limit-safe creator name lookup.
+* **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups (including blocked keywords), plus rate-limit-safe creator name lookup.
 
 <details>
 <summary>More screenshots</summary>
@@ -93,7 +94,7 @@ All scripts work independently (no external extensions required), support locali
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
-* **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time.
+* **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time. Once you scroll into loaded uncapped tiles, the panel docks smoothly below the Marketplace header (fading out Roblox's native filter row) and detaches naturally when you scroll back up.
 * **Auto-Pause on Creator/Group Filters:** Automatically disables and hides itself when filtering by a specific user or group store.
 * **Adaptive & Custom Price Splits:** Reads the prices of the native items on the page to build switchable price-range pills (isolating crowded price floors marked with `★` into 1-Robux splits), with a **Custom Range** builder and a **Split Further** button to halve any multi-Robux bracket that hits 1,000 items.
 * **Automatic Deduplication:** Caches every native item above the cutoff divider and silently skips duplicates inside each price range so only unseen items are shown.
