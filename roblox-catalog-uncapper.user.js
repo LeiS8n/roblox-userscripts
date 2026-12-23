@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Uncapper
 // @namespace    https://github.com/LeiS8n/roblox-userscripts
-// @version      1.0.5
+// @version      1.0.6
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
 // @license      MIT
@@ -155,12 +155,76 @@
                 background: var(--rcu-accent);
             }
 
+            body.rcu-sticky-active .catalog-container,
+            body.rcu-sticky-active .catalog-content,
+            body.rcu-sticky-active .catalog-results-container,
+            body.rcu-sticky-active .results-container,
+            body.rcu-sticky-active #react-items-container {
+                overflow: visible !important;
+            }
+
+            .catalog-header > .catalog-heading-container {
+                transition: opacity 0.14s ease;
+            }
+
+            body.rcu-overtake-filters .catalog-header {
+                background: transparent !important;
+                box-shadow: none !important;
+                pointer-events: none !important;
+            }
+
+            body.rcu-overtake-filters .catalog-header > .search-bars {
+                background: var(--rcu-header-bg, var(--rcu-bg)) !important;
+                box-shadow: 0 -24px 0 0 var(--rcu-header-bg, var(--rcu-bg));
+                pointer-events: auto !important;
+            }
+
+            body.rcu-overtake-filters .catalog-header > .catalog-heading-container {
+                opacity: 0 !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
+
+            .rcu-panel-dock {
+                position: relative;
+                z-index: 900;
+                margin-bottom: 14px;
+            }
+
+            .rcu-panel-dock.is-sticky-enabled {
+                position: sticky;
+                top: var(--rcu-sticky-top, 96px);
+            }
+
+            .rcu-panel-dock.is-stuck::before {
+                content: '';
+                position: absolute;
+                left: -8px;
+                right: -8px;
+                top: -28px;
+                bottom: 50%;
+                background: var(--rcu-page-bg, var(--rcu-bg));
+                pointer-events: none;
+                z-index: 0;
+            }
+
             .rcu-panel {
+                position: relative;
+                z-index: 1;
                 background: var(--rcu-surface);
                 border: 1px solid var(--rcu-border);
                 border-radius: 10px;
                 padding: 12px 14px;
-                margin-bottom: 14px;
+                margin: 0;
+                transition: box-shadow 0.14s ease;
+            }
+
+            .rcu-panel-dock.is-stuck .rcu-panel {
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+            }
+
+            body.light-theme .rcu-panel-dock.is-stuck .rcu-panel {
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
             }
 
             .rcu-header-row {
@@ -501,12 +565,17 @@
         cooldownTimer: null,
         gridMetricsSynced: false,
         lastObservedThumbCache: new Map(),
+        stickyTop: 96,
+        fullHeaderBottom: 140,
     };
 
     const ui = {
         root: null,
+        divider: null,
         dividerBadge: null,
         dividerText: null,
+        panelDock: null,
+        panel: null,
         panelBody: null,
         togglePanelBtn: null,
         refreshSplitsBtn: null,
@@ -531,6 +600,9 @@
     let bodyMutationObserver = null;
     let autoLoadObserver = null;
     let nativeScanScheduled = false;
+    let headerResizeObserver = null;
+    let observedHeaderEl = null;
+    let stickyTickScheduled = false;
 
     function isCatalogListingPage() {
         return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(location.pathname);
@@ -1551,6 +1623,7 @@
                 renderPills();
                 updateControlsLoadingState();
                 updateStatusBar();
+                updateStickyState();
             }
         }
     }
@@ -1582,6 +1655,8 @@
             return;
         }
 
+        const wasStuck = Boolean(ui.panelDock?.classList.contains('is-stuck'));
+
         abortActiveFetch();
         state.activeSplitId = split.id;
         state.panelExpanded = true;
@@ -1595,6 +1670,15 @@
         renderPills();
         setStatus(buildSplitSummaryText(split), split.hitApiCap ? 'warn' : 'normal');
         updateControlsLoadingState();
+
+        if (wasStuck && ui.divider) {
+            const dividerBottom = Math.round(ui.divider.getBoundingClientRect().bottom + window.scrollY);
+            const targetY = Math.max(0, dividerBottom + 14 - state.stickyTop);
+            if (window.scrollY > targetY) {
+                window.scrollTo({ top: targetY, behavior: 'auto' });
+            }
+        }
+        updateStickyState();
 
         if (!split.started) {
             loadNextBatchForSplit(split);
@@ -1633,7 +1717,9 @@
         divider.appendChild(lineRight);
         root.appendChild(divider);
 
-        // Main panel
+        // Sticky dock + main panel
+        const panelDock = document.createElement('div');
+        panelDock.className = 'rcu-panel-dock';
         const panel = document.createElement('div');
         panel.className = 'rcu-panel';
 
@@ -1796,7 +1882,8 @@
         panelBody.appendChild(statusRow);
 
         panel.appendChild(panelBody);
-        root.appendChild(panel);
+        panelDock.appendChild(panel);
+        root.appendChild(panelDock);
 
         // Grid host for active split
         const gridHost = document.createElement('div');
@@ -1825,8 +1912,11 @@
 
         // Store refs
         ui.root = root;
+        ui.divider = divider;
         ui.dividerBadge = badge;
         ui.dividerText = badgeText;
+        ui.panelDock = panelDock;
+        ui.panel = panel;
         ui.panelBody = panelBody;
         ui.togglePanelBtn = toggleBtn;
         ui.refreshSplitsBtn = refreshBtn;
@@ -1966,6 +2056,7 @@
             updateControlsLoadingState();
             updateStatusBar();
         }
+        updateStickyState();
     }
 
     function updateStatusBar() {
@@ -2039,8 +2130,126 @@
     }
 
     // =========================================================================
-    // 10. Mounting & SPA Navigation Handling
+    // 10. Sticky Dock Sync, Mounting & SPA Navigation Handling
     // =========================================================================
+
+    function detectBgColor(startEl) {
+        let el = startEl || document.querySelector('.catalog-content, .content, #container-main') || document.body;
+        while (el) {
+            const bg = getComputedStyle(el).backgroundColor;
+            if (bg && bg !== 'transparent' && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(bg)) {
+                return bg;
+            }
+            el = el.parentElement;
+        }
+        return document.body.classList.contains('light-theme') ? '#ffffff' : '#121215';
+    }
+
+    function syncStickyMetrics() {
+        const header = document.querySelector('.catalog-header');
+        let stickyTop = 44;
+        let fullHeaderBottom = 96;
+
+        if (header) {
+            const cs = getComputedStyle(header);
+            const headerRect = header.getBoundingClientRect();
+            const searchBars = header.querySelector(':scope > .search-bars');
+
+            if (cs.position === 'sticky' || cs.position === 'fixed') {
+                const headerStickyTop = parseFloat(cs.top) || 0;
+                fullHeaderBottom = Math.max(0, Math.round(headerStickyTop + headerRect.height));
+                if (searchBars) {
+                    const searchRect = searchBars.getBoundingClientRect();
+                    stickyTop = Math.max(0, Math.round(headerStickyTop + (searchRect.bottom - headerRect.top) + 4));
+                } else {
+                    stickyTop = fullHeaderBottom + 4;
+                }
+            } else {
+                const nav = document.querySelector('#header, .rbx-header');
+                stickyTop = (nav ? Math.round(nav.getBoundingClientRect().height) : 40) + 4;
+                fullHeaderBottom = stickyTop;
+            }
+
+            if (typeof ResizeObserver === 'function' && observedHeaderEl !== header) {
+                if (headerResizeObserver) headerResizeObserver.disconnect();
+                headerResizeObserver = new ResizeObserver(() => {
+                    syncStickyMetrics();
+                    updateStickyState();
+                });
+                headerResizeObserver.observe(header);
+                observedHeaderEl = header;
+            }
+        }
+
+        state.stickyTop = stickyTop;
+        state.fullHeaderBottom = Math.max(stickyTop, fullHeaderBottom);
+
+        const pageBg = detectBgColor(ui.root?.parentElement);
+        document.documentElement.style.setProperty('--rcu-sticky-top', `${state.stickyTop}px`);
+        document.documentElement.style.setProperty('--rcu-page-bg', pageBg);
+        if (!document.body.classList.contains('rcu-overtake-filters')) {
+            const headerBg = header ? detectBgColor(header) : pageBg;
+            document.documentElement.style.setProperty('--rcu-header-bg', headerBg);
+        }
+    }
+
+    function clearStickyState() {
+        document.body.classList.remove('rcu-sticky-active', 'rcu-overtake-filters');
+        if (ui.panelDock) {
+            ui.panelDock.classList.remove('is-sticky-enabled', 'is-stuck');
+        }
+    }
+
+    function updateStickyState() {
+        stickyTickScheduled = false;
+
+        if (
+            !ui.root ||
+            !ui.root.isConnected ||
+            !ui.panelDock ||
+            !state.panelExpanded ||
+            document.body.classList.contains('ruc-archive-open')
+        ) {
+            clearStickyState();
+            return;
+        }
+
+        const active = getActiveSplit();
+        const hasLoadedTiles = Boolean(active && active.started && active.items.length > 0);
+        const dockHeight = ui.panelDock.offsetHeight || 0;
+        const fitsViewport = dockHeight > 0 && dockHeight < window.innerHeight * 0.5;
+        const canStick = hasLoadedTiles && fitsViewport;
+
+        document.body.classList.toggle('rcu-sticky-active', canStick);
+        ui.panelDock.classList.toggle('is-sticky-enabled', canStick);
+
+        if (!canStick) {
+            document.body.classList.remove('rcu-overtake-filters');
+            ui.panelDock.classList.remove('is-stuck');
+            return;
+        }
+
+        const dockRect = ui.panelDock.getBoundingClientRect();
+        const rootRect = ui.root.getBoundingClientRect();
+        const hasVisibleUncappedArea = rootRect.bottom > state.stickyTop + 24;
+        const hasFilterRow = state.fullHeaderBottom > state.stickyTop + 12;
+        const overtakeThreshold = hasFilterRow ? state.fullHeaderBottom - 4 : state.stickyTop + 4;
+
+        const overtake = hasVisibleUncappedArea
+            && dockRect.top <= overtakeThreshold
+            && dockRect.bottom > state.stickyTop + 8;
+
+        const stuck = overtake && dockRect.top <= state.stickyTop + 4;
+
+        document.body.classList.toggle('rcu-overtake-filters', overtake);
+        ui.panelDock.classList.toggle('is-stuck', stuck);
+    }
+
+    function scheduleStickyUpdate() {
+        if (stickyTickScheduled) return;
+        stickyTickScheduled = true;
+        requestAnimationFrame(updateStickyState);
+    }
 
     function mountUnderNativeList(listEl) {
         if (!listEl || !listEl.parentElement) return;
@@ -2072,6 +2281,8 @@
 
         state.gridMetricsSynced = false;
         scanNativeTiles();
+        syncStickyMetrics();
+        updateStickyState();
     }
 
     function resetForNewQuery() {
@@ -2105,6 +2316,7 @@
         if (ui.customMaxInput) ui.customMaxInput.value = '';
         if (ui.customCountInput) ui.customCountInput.value = '5';
 
+        clearStickyState();
         clearActiveGridView();
         updateCustomBarUI();
         renderPills();
@@ -2121,6 +2333,12 @@
             listResizeObserver.disconnect();
             listResizeObserver = null;
         }
+        if (headerResizeObserver) {
+            headerResizeObserver.disconnect();
+            headerResizeObserver = null;
+            observedHeaderEl = null;
+        }
+        clearStickyState();
         if (state.lastNativeCardEl) {
             state.lastNativeCardEl.classList.remove('rcu-last-native-card');
             state.lastNativeCardEl = null;
@@ -2186,7 +2404,17 @@
         hookHistoryNavigation();
         syncPage();
 
+        window.addEventListener('scroll', scheduleStickyUpdate, { passive: true });
+        window.addEventListener('resize', () => {
+            syncStickyMetrics();
+            scheduleStickyUpdate();
+        }, { passive: true });
+
         bodyMutationObserver = new MutationObserver(() => {
+            if (document.body.classList.contains('ruc-archive-open')) {
+                if (document.body.classList.contains('rcu-overtake-filters')) clearStickyState();
+                return;
+            }
             if (!shouldActivateUncapper()) return;
             const listEl = document.querySelector('ul.organic-items-wrapper');
             if (listEl && (listEl !== state.nativeListEl || !ui.root?.isConnected)) {
