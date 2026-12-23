@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.10
+// @version      1.0.11
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.10';
+    const SCRIPT_VERSION = '1.0.11';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -515,6 +515,38 @@
             font-weight: 500;
         }
         body.light-theme .ruc-cost { color: #64748b; }
+        .ruc-group-head {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .ruc-sub-hdr {
+            font-size: 10.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: #9ca3af;
+            margin-top: 4px;
+            padding-top: 5px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        body.light-theme .ruc-sub-hdr {
+            color: #64748b;
+            border-top-color: rgba(0, 0, 0, 0.08);
+        }
+        .ruc-sub-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding-left: 6px;
+        }
+        .ruc-extra-api {
+            margin-top: 3px;
+            padding-top: 6px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.12);
+        }
+        body.light-theme .ruc-extra-api {
+            border-top-color: rgba(0, 0, 0, 0.14);
+        }
         .ruc-note {
             font-size: 11px;
             line-height: 1.4;
@@ -2181,7 +2213,7 @@
         creatorLine.appendChild(creator);
 
         const det = state.detailsCache.get(it.key);
-        const priceVal = det?.price ?? it.price;
+        const priceVal = (det && state.fetchOpts.showPrice) ? (det.price ?? it.price) : it.price;
         const meta = document.createElement('div');
         meta.className = 'ruc-meta item-card-price';
         const typeSpan = document.createElement('span');
@@ -2449,35 +2481,52 @@
         dd.innerHTML = `
             <div class="ruc-est-box"></div>
             <div class="ruc-group">
-                <div class="ruc-group-title">
-                    <label class="ruc-check"><input type="checkbox" data-opt="thumbs"> 1. Thumbnails</label>
-                    <span class="ruc-cost">1 call / 100 items</span>
-                </div>
+                <label class="ruc-switch-row">
+                    <span class="ruc-group-head">
+                        <span>Thumbnails</span>
+                        <span class="ruc-cost">1 call / 100 items</span>
+                    </span>
+                    <input type="checkbox" class="ruc-switch" data-opt="thumbs">
+                </label>
             </div>
             <div class="ruc-group">
-                <div class="ruc-group-title">
-                    <label class="ruc-check"><input type="checkbox" data-opt="details"> 2. Live Catalog Details</label>
-                    <span class="ruc-cost">1 call / 100 items</span>
+                <label class="ruc-switch-row">
+                    <span class="ruc-group-head">
+                        <span>Live Catalog Details</span>
+                        <span class="ruc-cost">1 call / 100 items</span>
+                    </span>
+                    <input type="checkbox" class="ruc-switch" data-opt="details">
+                </label>
+                <div class="ruc-sub-hdr">Show on cards (no extra API calls)</div>
+                <div class="ruc-sub-list">
+                    <label class="ruc-check"><input type="checkbox" data-opt="showPrice"> Live price</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showStock"> Limited / remaining stock</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showFavorites"> Favorites count</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showDescription"> Description text</label>
                 </div>
-                <label class="ruc-check"><input type="checkbox" data-opt="showPrice"> Live price &amp; sale status</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="showStock"> Limited / remaining stock</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="showFavorites"> Favorites count</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="showDescription"> Description text</label>
             </div>
             <div class="ruc-group ruc-group-asset">
-                <div class="ruc-group-title">
-                    <label class="ruc-check"><input type="checkbox" data-opt="asset"> 3. Model / .rbxm Inspection</label>
-                    <span class="ruc-cost">1 lookup + 1 CDN / item</span>
+                <label class="ruc-switch-row">
+                    <span class="ruc-group-head">
+                        <span>Model / .rbxm Inspection</span>
+                        <span class="ruc-cost">1 lookup + 1 CDN / item</span>
+                    </span>
+                    <input type="checkbox" class="ruc-switch" data-opt="asset">
+                </label>
+                <div class="ruc-sub-hdr">Show on cards (no extra API calls)</div>
+                <div class="ruc-sub-list">
+                    <label class="ruc-check"><input type="checkbox" data-opt="showTransparency"> Transparency &amp; SurfaceAppearance AlphaMode</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showMaterials"> Non-default materials (Glass, ForceField, Neon)</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showEffects"> Embedded FX (ParticleEmitter, Highlight, Light)</label>
                 </div>
-                <label class="ruc-check"><input type="checkbox" data-opt="showTransparency"> Transparency &amp; SurfaceAppearance AlphaMode</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="showMaterials"> Non-default materials (Glass, ForceField, Neon)</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="showEffects"> Embedded FX (ParticleEmitter, Highlight, Light)</label>
-                <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Extra call: decode texture PNG alpha (&lt;255)</label>
+                <div class="ruc-extra-api">
+                    <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Decode texture PNG alpha (&lt;255) <span class="ruc-cost">(+2 calls/item)</span></label>
+                </div>
                 <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
             </div>
             <div class="ruc-group">
                 <div class="ruc-group-title">
-                    <span>4. Bulk Fetch Pacing</span>
+                    <span>Bulk Fetch Pacing</span>
                     <select class="ruc-select ruc-pace-sel" style="height:26px;font-size:11.5px;">
                         <option value="cautious">${PACE_PROFILES.cautious.label}</option>
                         <option value="safe">${PACE_PROFILES.safe.label}</option>
