@@ -65,7 +65,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="2400" height="2093" alt="ResizedImage_2026-12-13_01-50-32_4271" src="https://github.com/user-attachments/assets/1eb81a9f-1627-4711-8a89-07e66f3fe396" />
+<img width="3700" height="2816" alt="ResizedImage_2026-12-23_02-12-40_1096" src="https://github.com/user-attachments/assets/e0e5cae6-c989-4449-aa9f-29f139f8163c" />
 
 </details>
 
@@ -157,7 +157,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="781" height="612" alt="ResizedImage_2026-12-13_22-46-29_1912" src="https://github.com/user-attachments/assets/c9bcda6a-e229-4762-b756-167f30adddb" />
+<img width="781" height="612" alt="ResizedImage_2026-12-13_22-46-29_1912 (1)" src="https://github.com/user-attachments/assets/76a75d1f-cd20-40a3-8d11-d4794e38a09c" />
 
 </details>
 
@@ -192,9 +192,17 @@ All scripts work independently (no external extensions required), support locali
 * **API-Grouped Fetch Options:** Toggle **Thumbnails**, **Live Catalog Details** (live price, stock, favorites, description), and **Model / `.rbxm` Inspection** (unpacks LZ4 and Zstd `.rbxm` files locally via `fzstd` to check `Transparency`, `SurfaceAppearance.AlphaMode`, `Glass`/`ForceField`/`Neon` materials, embedded FX, and optional texture PNG alpha). Cards use native catalog markup so **Creator Blocker**, **Duplicate Creator Highlighter**, and **Owned Indicators** continue working.
 * **Optional IndexedDB Cache & Dual Export/Import:** Toggle **Save fetched data in browser (IndexedDB)** inside **Fetch Options** to persist lightweight thumbnail URLs, trimmed catalog snapshots, and `.rbxm` summaries separately from **Unload RAM** (allowing bulk runs to resume where they left off after a reload). Combine archives into 1–50 pure Rolimon's JSON parts via **Export Merged**, or back up/share fetched data separately via **Export Fetched**—**Import JSONs (RAM)** and drag-and-drop accept both formats together.
 
+<details>
+<summary>More screenshots</summary>
+
+<img width="363" height="561" alt="Screenshot 2026-12-23 021706" src="https://github.com/user-attachments/assets/12e451fe-3779-4aef-a0c7-d8c70663271e" />
+
+</details>
+
 ---
 
 ### 12. Roblox Rolimon's UGC Discord Cacher
+<img width="389" height="240" alt="Screenshot 2026-12-23 020025" src="https://github.com/user-attachments/assets/fc1e1e0a-579c-43a6-af88-104a48705861" />
 
 * Safely caches Rolimon's UGC notifier embeds directly from Discord web search (zero Roblox API calls) into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
 * **Date Splits, Keywords & Presets:** Automatically splits large timeframes into manageable date windows to avoid Discord's 10,000-result (400-page) search cap, supports optional keyword filters in exact `in:channel keyword after:date before:date` order, and includes built-in Transparent UGC window presets plus custom saved presets.
@@ -202,10 +210,17 @@ All scripts work independently (no external extensions required), support locali
 * **Pacing & Error Recovery:** Includes **Cautious**, **Safe**, and **Faster** pacing profiles with randomized delays and periodic rest breaks, automatic pause when the tab is hidden or a Captcha appears, continuous filter-drift verification, and cooldown retry + auto-jump resume if Discord triggers a search error mid-split.
 * **RAM-Safe Auto-Export:** Defaults to auto-exporting and clearing cache after each split using chunked `Blob` serialization, with memory warnings if auto-export is disabled on large multi-split runs.
 
+<details>
+<summary>More screenshots</summary>
+
+<img width="295" height="163" alt="Screenshot 2026-12-23 021951" src="https://github.com/user-attachments/assets/2cad2710-5dde-4e49-92bb-10f92070baaa" />
+
+</details>
+
 ---
 
 ### 13. Roblox Search by Creator
-<img width="137" height="90" alt="Screenshot 2026-12-13 024211" src="https://github.com/user-attachments/assets/dd49c581-65fa-4985-be31-d3485e7e46fc" />
+<img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
