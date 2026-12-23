@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.11
+// @version      1.0.12
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.11';
+    const SCRIPT_VERSION = '1.0.12';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -461,12 +461,16 @@
             background: rgba(0, 0, 0, 0.02);
             color: #4b5563;
         }
+        .ruc-menu-wrap {
+            position: relative;
+            display: inline-flex;
+        }
         .ruc-dropdown {
             position: absolute;
-            top: calc(100% + 4px);
-            left: 12px;
-            width: min(465px, calc(100% - 24px));
-            max-height: 74vh;
+            top: calc(100% + 6px);
+            left: 0;
+            width: min(465px, calc(100vw - 32px));
+            max-height: min(78vh, calc(100vh - 160px));
             overflow-y: auto;
             padding: 12px;
             border-radius: 10px;
@@ -2817,9 +2821,11 @@
                 <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs (RAM)</button>
                 <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
-                <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
-                    <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options</span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
-                </button>
+                <div class="ruc-menu-wrap">
+                    <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
+                        <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options</span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
+                    </button>
+                </div>
                 <span class="ruc-fetch-join">
                     <select class="ruc-select ruc-fetch-target" title="Choose which tiles to fetch">
                         <option value="rendered">Rendered (0)</option>
@@ -2888,7 +2894,7 @@
         bar.querySelector('.ruc-fetch-target').value = state.fetchTarget;
 
         if (state.dropdownOpen) {
-            bar.appendChild(buildFetchDropdown());
+            bar.querySelector('.ruc-menu-wrap')?.appendChild(buildFetchDropdown());
         }
 
         const wireDropTarget = (el) => {
