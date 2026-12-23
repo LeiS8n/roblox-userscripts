@@ -2915,7 +2915,7 @@
             state.confirmClearCache = false;
             const existing = bar.querySelector('.ruc-dropdown');
             if (existing) existing.remove();
-            if (state.dropdownOpen) bar.appendChild(buildFetchDropdown());
+            if (state.dropdownOpen) bar.querySelector('.ruc-menu-wrap')?.appendChild(buildFetchDropdown());
         });
 
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
