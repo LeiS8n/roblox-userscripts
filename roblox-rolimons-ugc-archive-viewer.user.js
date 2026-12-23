@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.6
+// @version      1.0.7
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -71,6 +71,8 @@
     let searchDebounceTimer = null;
     let sentinelObserver = null;
     let fileInputEl = null;
+    let headerResizeObserver = null;
+    let observedHeaderEl = null;
 
     // =========================================================================
     // 1. STYLES (Toolbar Slot + Archive Grid)
@@ -180,7 +182,7 @@
             color: #f2f3f5;
             font-size: 12.5px;
             position: sticky;
-            top: 44px;
+            top: var(--ruc-sticky-top, 104px);
             z-index: 900;
         }
         body.light-theme #${BAR_ID} {
@@ -1135,12 +1137,37 @@
         }
 
         syncSlotButtons();
+        syncStickyOffset();
+    }
+
+    function syncStickyOffset() {
+        const header = document.querySelector('.catalog-header');
+        let topPx = 44;
+        if (header) {
+            const cs = getComputedStyle(header);
+            const rect = header.getBoundingClientRect();
+            if (cs.position === 'sticky' || cs.position === 'fixed') {
+                const stickyTop = parseFloat(cs.top) || 0;
+                topPx = Math.max(0, Math.floor(stickyTop + rect.height));
+            } else {
+                const nav = document.querySelector('#header, .rbx-header');
+                topPx = nav ? Math.floor(nav.getBoundingClientRect().height) : 40;
+            }
+            if (typeof ResizeObserver !== 'undefined' && observedHeaderEl !== header) {
+                if (headerResizeObserver) headerResizeObserver.disconnect();
+                headerResizeObserver = new ResizeObserver(() => syncStickyOffset());
+                headerResizeObserver.observe(header);
+                observedHeaderEl = header;
+            }
+        }
+        document.documentElement.style.setProperty('--ruc-sticky-top', `${topPx}px`);
     }
 
     function setArchiveOpen(open) {
         state.open = Boolean(open);
         document.body.classList.toggle('ruc-archive-open', state.open);
         syncSlotButtons();
+        syncStickyOffset();
 
         const shell = document.getElementById(SHELL_ID);
         if (state.open) {
@@ -1477,7 +1504,7 @@
                     : '';
 
                 const meta = {
-                    version: '1.0.6',
+                    version: '1.0.7',
                     exportedAt,
                     mergedFiles: state.loadedFiles.length,
                     ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
@@ -1733,6 +1760,7 @@
         }, 120);
     });
 
+    window.addEventListener('resize', syncStickyOffset, { passive: true });
     slotObserver.observe(document.body, { childList: true, subtree: true });
     ensureSlotButtonsMounted();
 })();
