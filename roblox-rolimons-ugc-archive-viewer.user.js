@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.5
+// @version      1.0.6
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -144,18 +144,25 @@
             background: #e5e7eb;
         }
 
-        /* Hide native results only while Archive View is open */
+        /* Hide native results & native sort/filter bar while Archive View is open */
+        body.ruc-archive-open .catalog-heading-container,
         body.ruc-archive-open #react-items-container,
         body.ruc-archive-open #rcu-root,
         body.ruc-archive-open .catalog-results-container > ul.organic-items-wrapper:not(#${GRID_ID}),
         body.ruc-archive-open .results-container > ul.organic-items-wrapper:not(#${GRID_ID}) {
             display: none !important;
         }
+        body.ruc-archive-open .catalog-container,
+        body.ruc-archive-open .catalog-content,
+        body.ruc-archive-open .catalog-results-container,
+        body.ruc-archive-open .results-container {
+            overflow: visible !important;
+        }
 
         #${SHELL_ID} {
             width: 100%;
             box-sizing: border-box;
-            margin: 8px 0 24px;
+            margin: 4px 0 24px;
         }
         #${SHELL_ID}.ruc-hidden {
             display: none !important;
@@ -169,10 +176,12 @@
             border-radius: 10px;
             background: #18191c;
             border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
             color: #f2f3f5;
             font-size: 12.5px;
-            position: relative;
-            z-index: 20;
+            position: sticky;
+            top: 44px;
+            z-index: 900;
         }
         body.light-theme #${BAR_ID} {
             background: #ffffff;
@@ -1261,7 +1270,12 @@
         const priceVal = det?.price ?? it.price;
         const meta = document.createElement('div');
         meta.className = 'ruc-meta item-card-price';
-        meta.innerHTML = `<span>${it.rawType}</span><span>${priceVal === 0 ? 'Free' : (priceVal !== null ? `R$ ${priceVal}` : (it.priceRaw || '—'))}</span>`;
+        const typeSpan = document.createElement('span');
+        typeSpan.textContent = formatTypeLabel(it.rawType);
+        typeSpan.title = it.rawType;
+        const priceSpan = document.createElement('span');
+        priceSpan.textContent = priceVal === 0 ? 'Free' : (priceVal !== null ? `R$ ${priceVal}` : (it.priceRaw || '—'));
+        meta.append(typeSpan, priceSpan);
 
         const badges = document.createElement('div');
         badges.className = 'ruc-badges';
@@ -1346,6 +1360,16 @@
         }
     }
 
+    function formatTypeLabel(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 'Unknown';
+        const cleaned = s
+            .replace(/^new\s+ugc\s+/i, '')
+            .replace(/\s+accessory$/i, '')
+            .trim();
+        return cleaned || s;
+    }
+
     function refreshTypeChips() {
         const chipsEl = document.querySelector(`#${BAR_ID} .ruc-chips`);
         if (!chipsEl) return;
@@ -1356,7 +1380,8 @@
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = `ruc-chip ${state.types.has(t) ? 'is-active' : ''}`;
-            chip.textContent = `${t} (${c.toLocaleString()})`;
+            chip.textContent = `${formatTypeLabel(t)} (${c.toLocaleString()})`;
+            chip.title = t;
             chip.addEventListener('click', () => {
                 if (state.types.has(t)) state.types.delete(t);
                 else state.types.add(t);
@@ -1452,7 +1477,7 @@
                     : '';
 
                 const meta = {
-                    version: '1.0.5',
+                    version: '1.0.6',
                     exportedAt,
                     mergedFiles: state.loadedFiles.length,
                     ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
@@ -1572,11 +1597,11 @@
                     <option value="inspected">Inspected only</option>
                 </select>
                 <select class="ruc-select ruc-sort">
-                    <option value="newest">Newest</option>
-                    <option value="oldest">Oldest</option>
-                    <option value="price-asc">Price: Low → High</option>
-                    <option value="price-desc">Price: High → Low</option>
-                    <option value="creator">Creator A–Z</option>
+                    <option value="newest">Sort: Newest</option>
+                    <option value="oldest">Sort: Oldest</option>
+                    <option value="price-asc">Sort: Price Low → High</option>
+                    <option value="price-desc">Sort: Price High → Low</option>
+                    <option value="creator">Sort: Creator A–Z</option>
                 </select>
             </div>
             <div class="ruc-row">
