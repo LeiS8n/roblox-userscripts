@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.7
+// @version      1.0.8
 // @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -164,16 +164,36 @@
         #${SHELL_ID} {
             width: 100%;
             box-sizing: border-box;
-            margin: 4px 0 24px;
+            margin: 0 0 24px;
         }
         #${SHELL_ID}.ruc-hidden {
             display: none !important;
+        }
+        #ruc-bar-dock {
+            position: sticky;
+            top: var(--ruc-sticky-top, 104px);
+            z-index: 900;
+            margin: 0 0 12px;
+        }
+        #ruc-bar-dock::before {
+            content: '';
+            position: absolute;
+            left: -2px;
+            right: -2px;
+            top: -36px;
+            bottom: 50%;
+            background: var(--ruc-page-bg, #121215);
+            pointer-events: none;
+            z-index: 0;
+        }
+        body.light-theme #ruc-bar-dock::before {
+            background: var(--ruc-page-bg, #ffffff);
         }
         #${BAR_ID} {
             display: flex;
             flex-direction: column;
             gap: 8px;
-            margin: 0 0 12px;
+            margin: 0;
             padding: 12px;
             border-radius: 10px;
             background: #18191c;
@@ -181,9 +201,8 @@
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
             color: #f2f3f5;
             font-size: 12.5px;
-            position: sticky;
-            top: var(--ruc-sticky-top, 104px);
-            z-index: 900;
+            position: relative;
+            z-index: 1;
         }
         body.light-theme #${BAR_ID} {
             background: #ffffff;
@@ -1140,18 +1159,30 @@
         syncStickyOffset();
     }
 
+    function detectPageBgColor(startEl) {
+        let el = startEl?.parentElement || document.querySelector('.catalog-content, .content, #container-main') || document.body;
+        while (el) {
+            const bg = getComputedStyle(el).backgroundColor;
+            if (bg && bg !== 'transparent' && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(bg)) {
+                return bg;
+            }
+            el = el.parentElement;
+        }
+        return document.body.classList.contains('light-theme') ? '#ffffff' : '#121215';
+    }
+
     function syncStickyOffset() {
         const header = document.querySelector('.catalog-header');
-        let topPx = 44;
+        let headerBottom = 44;
         if (header) {
             const cs = getComputedStyle(header);
             const rect = header.getBoundingClientRect();
             if (cs.position === 'sticky' || cs.position === 'fixed') {
                 const stickyTop = parseFloat(cs.top) || 0;
-                topPx = Math.max(0, Math.floor(stickyTop + rect.height));
+                headerBottom = Math.max(0, Math.round(stickyTop + rect.height));
             } else {
                 const nav = document.querySelector('#header, .rbx-header');
-                topPx = nav ? Math.floor(nav.getBoundingClientRect().height) : 40;
+                headerBottom = nav ? Math.round(nav.getBoundingClientRect().height) : 40;
             }
             if (typeof ResizeObserver !== 'undefined' && observedHeaderEl !== header) {
                 if (headerResizeObserver) headerResizeObserver.disconnect();
@@ -1159,6 +1190,16 @@
                 headerResizeObserver.observe(header);
                 observedHeaderEl = header;
             }
+        }
+
+        const shell = document.getElementById(SHELL_ID);
+        let topPx = headerBottom;
+        if (state.open && shell && shell.isConnected && !shell.classList.contains('ruc-hidden')) {
+            const naturalTop = Math.round(shell.getBoundingClientRect().top + window.scrollY);
+            if (naturalTop >= headerBottom && naturalTop <= headerBottom + 32) {
+                topPx = naturalTop;
+            }
+            document.documentElement.style.setProperty('--ruc-page-bg', detectPageBgColor(shell));
         }
         document.documentElement.style.setProperty('--ruc-sticky-top', `${topPx}px`);
     }
@@ -1504,7 +1545,7 @@
                     : '';
 
                 const meta = {
-                    version: '1.0.7',
+                    version: '1.0.8',
                     exportedAt,
                     mergedFiles: state.loadedFiles.length,
                     ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
@@ -1644,7 +1685,11 @@
             <div class="ruc-chips"></div>
             <div class="ruc-status ruc-status-main ${state.busyTone !== 'normal' ? `is-${state.busyTone}` : ''}">${state.busyText || (state.items.length ? `RAM Archive: ${state.items.length.toLocaleString()} items across ${state.loadedFiles.length} file(s). Drop more .json files here.` : 'No JSON files loaded yet. Click Import JSONs or drop your exported splits here.')}</div>
         `;
-        shell.appendChild(bar);
+        const dock = document.createElement('div');
+        dock.id = 'ruc-bar-dock';
+        dock.appendChild(bar);
+        shell.appendChild(dock);
+        syncStickyOffset();
 
         bar.querySelector('.ruc-scope').value = state.scope;
         bar.querySelector('.ruc-trans').value = state.transparencyFilter;
