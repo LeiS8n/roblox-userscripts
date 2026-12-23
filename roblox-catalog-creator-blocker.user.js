@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.0.1
-// @description  Hide catalog items from blocked creators or groups, show blocked creator indicators on inventories/favorites/item pages, and toggle blocking from Catalog headers and User/Group 3-dots menus.
+// @version      2.1.0
+// @description  Hide catalog items from blocked creators, groups, or keywords, show blocked/allowed creator indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js
@@ -46,6 +46,7 @@
         catalogItemCard: '.catalog-item-container',
         inventoryItemCard: '.item-card-container',
         itemCardThumb: '.item-card-thumb-container, .thumbnail-2d-container',
+        itemCardName: '.item-card-name',
         catalogCreatorLink: 'a.creator-name',
         anyCreatorLink: 'a.creator-name, .item-card-creator a[href*="/users/"], .item-card-creator a[href*="/groups/"], .item-card-creator a[href*="/communities/"]',
         itemPageCreatorContainer: '.item-details-creator-container',
@@ -61,6 +62,7 @@
     // =========================================================================
     const ICONS = {
         shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>',
+        shieldCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/><polyline points="9 12 11 14 15 10"/></svg>',
         chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
         list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
         upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -111,19 +113,17 @@
             display: none !important;
         }
 
-        /* Blocked creator badge on item tiles (top-left, clear of owned checkmarks) */
+        /* Thumbnail Badges: Blocked (top-left) & Allowed (bottom-right) */
         .rcb-badge-host {
             position: relative !important;
         }
-        .rcb-blocked-badge {
+        .rcb-blocked-badge,
+        .rcb-allowed-badge {
             position: absolute !important;
-            top: 6px !important;
-            left: 6px !important;
             z-index: 6 !important;
             width: 22px !important;
             height: 22px !important;
             border-radius: 50% !important;
-            background: var(--rcb-danger) !important;
             color: #ffffff !important;
             border: 1.5px solid rgba(0, 0, 0, 0.35) !important;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45) !important;
@@ -133,13 +133,24 @@
             pointer-events: none !important;
             box-sizing: border-box !important;
         }
-        .rcb-blocked-badge svg {
+        .rcb-blocked-badge {
+            top: 6px !important;
+            left: 6px !important;
+            background: var(--rcb-danger) !important;
+        }
+        .rcb-allowed-badge {
+            bottom: 6px !important;
+            right: 6px !important;
+            background: var(--rcb-success) !important;
+        }
+        .rcb-blocked-badge svg,
+        .rcb-allowed-badge svg {
             width: 13px !important;
             height: 13px !important;
             display: block !important;
         }
 
-        /* Blocked creator pill on item & bundle pages */
+        /* Blocked / Allowed creator pill on item & bundle pages */
         .rcb-item-page-badge {
             display: inline-flex !important;
             align-items: center !important;
@@ -155,6 +166,11 @@
             line-height: 1.2 !important;
             vertical-align: middle !important;
             white-space: nowrap !important;
+        }
+        .rcb-item-page-badge.rcb-item-page-allowed {
+            background: rgba(2, 183, 87, 0.16) !important;
+            border-color: rgba(2, 183, 87, 0.5) !important;
+            color: var(--rcb-action-allow) !important;
         }
         .rcb-item-page-badge svg {
             width: 12px !important;
@@ -266,7 +282,7 @@
         .rcb-popover {
             position: fixed !important;
             z-index: 100020 !important;
-            width: 275px !important;
+            width: 295px !important;
             max-width: calc(100vw - 24px) !important;
             background: var(--rcb-bg) !important;
             color: var(--rcb-text) !important;
@@ -386,6 +402,7 @@
             border-radius: 999px !important;
             background: var(--rcb-surface) !important;
             color: var(--rcb-muted) !important;
+            white-space: nowrap !important;
         }
         .rcb-confirm-box {
             padding: 8px !important;
@@ -505,7 +522,7 @@
             box-sizing: border-box !important;
         }
         .rcb-modal {
-            width: 740px !important;
+            width: 760px !important;
             max-width: 100% !important;
             height: 78vh !important;
             max-height: 680px !important;
@@ -563,6 +580,7 @@
         .rcb-tabs {
             display: inline-flex !important;
             gap: 4px !important;
+            flex-wrap: wrap !important;
         }
         .rcb-add-bar {
             display: flex !important;
@@ -705,6 +723,10 @@
             background: rgba(2, 183, 87, 0.18) !important;
             color: var(--rcb-success) !important;
         }
+        .rcb-type-pill.rcb-type-keyword {
+            background: rgba(245, 158, 11, 0.18) !important;
+            color: var(--rcb-warn) !important;
+        }
         .rcb-creator-info {
             flex: 1 !important;
             min-width: 0 !important;
@@ -722,7 +744,7 @@
             white-space: nowrap !important;
             line-height: 1.3 !important;
         }
-        .rcb-creator-name:hover {
+        a.rcb-creator-name:hover {
             text-decoration: underline !important;
         }
         .rcb-creator-meta {
@@ -809,6 +831,14 @@
         .rcb-btn-allow:hover:not(:disabled) {
             filter: brightness(1.08) !important;
         }
+        .rcb-btn-keyword {
+            background: var(--rcb-warn) !important;
+            border-color: var(--rcb-warn) !important;
+            color: #111214 !important;
+        }
+        .rcb-btn-keyword:hover:not(:disabled) {
+            filter: brightness(1.08) !important;
+        }
         .rcb-btn-undo {
             border-color: rgba(110, 146, 255, 0.45) !important;
             color: var(--rcb-action-undo) !important;
@@ -877,8 +907,39 @@
         return out;
     }
 
-    function extractCreatorsFromPayload(raw) {
-        if (!raw || typeof raw !== 'object') return { blocked: [], allowed: [], foundAnyKey: false };
+    function normalizeKeywordEntry(entry) {
+        if (typeof entry === 'string') {
+            const cleaned = entry.trim();
+            return cleaned || null;
+        }
+        if (entry && typeof entry === 'object') {
+            const val = entry.keyword ?? entry.text ?? entry.value ?? '';
+            if (typeof val === 'string') {
+                const cleaned = val.trim();
+                return cleaned || null;
+            }
+        }
+        return null;
+    }
+
+    function dedupeKeywords(arr) {
+        const seen = new Set();
+        const out = [];
+        for (const item of arr || []) {
+            const norm = normalizeKeywordEntry(item);
+            if (!norm) continue;
+            const lower = norm.toLowerCase();
+            if (seen.has(lower)) continue;
+            seen.add(lower);
+            out.push(norm);
+        }
+        return out;
+    }
+
+    function extractRulesFromPayload(raw) {
+        if (!raw || typeof raw !== 'object') {
+            return { blocked: [], allowed: [], keywords: [], foundAnyKey: false };
+        }
 
         const blockedContainer =
             raw.blockedItems ||
@@ -911,22 +972,33 @@
                     ? raw.allowedCreators
                     : null;
 
+        const keywordList = Array.isArray(blockedContainer?.keywords)
+            ? blockedContainer.keywords
+            : Array.isArray(raw.keywords)
+                ? raw.keywords
+                : Array.isArray(raw.blockedKeywords)
+                    ? raw.blockedKeywords
+                    : Array.isArray(raw.blocked_keywords)
+                        ? raw.blocked_keywords
+                        : null;
+
         return {
             blocked: dedupeCreators(blockedList || []),
             allowed: dedupeCreators(allowedList || []),
-            foundAnyKey: blockedList !== null || allowedList !== null,
+            keywords: dedupeKeywords(keywordList || []),
+            foundAnyKey: blockedList !== null || allowedList !== null || keywordList !== null,
         };
     }
 
     function loadData() {
         try {
             const raw = GM_getValue(DATA_KEY, null);
-            if (!raw) return { blocked: [], allowed: [] };
+            if (!raw) return { blocked: [], allowed: [], keywords: [] };
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            const { blocked, allowed } = extractCreatorsFromPayload(parsed);
-            return { blocked, allowed };
+            const { blocked, allowed, keywords } = extractRulesFromPayload(parsed);
+            return { blocked, allowed, keywords };
         } catch {
-            return { blocked: [], allowed: [] };
+            return { blocked: [], allowed: [], keywords: [] };
         }
     }
 
@@ -968,6 +1040,7 @@
     let lastSeenMap = loadSeenMap();
     let blockedSet = new Set();
     let allowedSet = new Set();
+    let normalizedKeywords = [];
     const stateListeners = new Set();
 
     let seenSaveTimer = null;
@@ -1045,6 +1118,7 @@
     function rebuildSets() {
         blockedSet = new Set(stateData.blocked.map((c) => creatorKey(c.type, c.id)));
         allowedSet = new Set(stateData.allowed.map((c) => creatorKey(c.type, c.id)));
+        normalizedKeywords = stateData.keywords.map((kw) => ({ raw: kw, lower: kw.toLowerCase() }));
     }
     rebuildSets();
     syncSeenWithBlocked(stateData.blocked, true);
@@ -1057,6 +1131,7 @@
         stateData = {
             blocked: dedupeCreators(next.blocked),
             allowed: dedupeCreators(next.allowed),
+            keywords: dedupeKeywords(next.keywords !== undefined ? next.keywords : stateData.keywords),
         };
         rebuildSets();
         syncSeenWithBlocked(stateData.blocked, true);
@@ -1092,7 +1167,7 @@
 
         const removed = stateData.blocked.length - kept.length;
         if (removed > 0) {
-            saveData({ blocked: kept, allowed: stateData.allowed });
+            saveData({ blocked: kept, allowed: stateData.allowed, keywords: stateData.keywords });
             if (notify) {
                 showToast(`Auto-removed ${removed} blocked creator(s) unseen for ${settings.autoPruneDays}+ day(s)`, 'undo');
             }
@@ -1131,6 +1206,45 @@
         return blockedSet.has(key);
     }
 
+    function hasBlockedKeyword(keyword) {
+        const lower = String(keyword || '').trim().toLowerCase();
+        if (!lower) return false;
+        return normalizedKeywords.some((k) => k.lower === lower);
+    }
+
+    function findMatchedKeyword(title) {
+        if (normalizedKeywords.length === 0 || !title) return null;
+        const lowerTitle = title.toLowerCase();
+        for (let i = 0; i < normalizedKeywords.length; i++) {
+            if (lowerTitle.includes(normalizedKeywords[i].lower)) {
+                return normalizedKeywords[i].raw;
+            }
+        }
+        return null;
+    }
+
+    function addBlockedKeyword(keyword) {
+        const cleaned = String(keyword || '').trim();
+        if (!cleaned) return false;
+        if (hasBlockedKeyword(cleaned)) return false;
+        saveData({
+            blocked: stateData.blocked,
+            allowed: stateData.allowed,
+            keywords: [...stateData.keywords, cleaned],
+        });
+        return true;
+    }
+
+    function removeBlockedKeyword(keyword) {
+        const lower = String(keyword || '').trim().toLowerCase();
+        const nextKeywords = stateData.keywords.filter((k) => k.toLowerCase() !== lower);
+        saveData({
+            blocked: stateData.blocked,
+            allowed: stateData.allowed,
+            keywords: nextKeywords,
+        });
+    }
+
     function setCreatorBlocked(type, id, blocked) {
         const numId = Number(id);
         const nextBlocked = blocked
@@ -1139,7 +1253,7 @@
         const nextAllowed = blocked
             ? stateData.allowed.filter((c) => !(c.id === numId && c.type === type))
             : stateData.allowed;
-        saveData({ blocked: nextBlocked, allowed: nextAllowed });
+        saveData({ blocked: nextBlocked, allowed: nextAllowed, keywords: stateData.keywords });
     }
 
     function setCreatorAllowed(type, id, allowed) {
@@ -1150,13 +1264,14 @@
         const nextBlocked = allowed
             ? stateData.blocked.filter((c) => !(c.id === numId && c.type === type))
             : stateData.blocked;
-        saveData({ blocked: nextBlocked, allowed: nextAllowed });
+        saveData({ blocked: nextBlocked, allowed: nextAllowed, keywords: stateData.keywords });
     }
 
     function mergeImportData(incoming) {
         saveData({
             blocked: [...stateData.blocked, ...incoming.blocked],
             allowed: [...stateData.allowed, ...incoming.allowed],
+            keywords: [...stateData.keywords, ...(incoming.keywords || [])],
         });
     }
 
@@ -1164,6 +1279,7 @@
         const payload = {
             blockedItems: {
                 creators: stateData.blocked,
+                keywords: stateData.keywords,
             },
             'blockedItems.allowedItems': {
                 creators: stateData.allowed,
@@ -1175,7 +1291,7 @@
         a.download = `roblox-blocked-creators-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-        showToast('Exported blocked & allowed creators JSON', 'success');
+        showToast('Exported blocked creators, allowed creators & keywords JSON', 'success');
     }
 
     // =========================================================================
@@ -1402,9 +1518,12 @@
             if (!file) return;
             try {
                 const parsed = JSON.parse(await file.text());
-                const extracted = extractCreatorsFromPayload(parsed);
-                if (!extracted.foundAnyKey || (extracted.blocked.length === 0 && extracted.allowed.length === 0)) {
-                    showToast('No blocked or allowed creators found in that JSON file', 'error');
+                const extracted = extractRulesFromPayload(parsed);
+                if (
+                    !extracted.foundAnyKey ||
+                    (extracted.blocked.length === 0 && extracted.allowed.length === 0 && extracted.keywords.length === 0)
+                ) {
+                    showToast('No blocked creators, allowed creators, or keywords found in that JSON file', 'error');
                     return;
                 }
                 onParsed(extracted);
@@ -1416,6 +1535,14 @@
         input.click();
     }
 
+    function formatImportSummary(extracted) {
+        const parts = [];
+        if (extracted.blocked.length > 0) parts.push(`${extracted.blocked.length} blocked`);
+        if (extracted.allowed.length > 0) parts.push(`${extracted.allowed.length} allowed`);
+        if (extracted.keywords.length > 0) parts.push(`${extracted.keywords.length} keyword(s)`);
+        return parts.join(', ') || '0 rules';
+    }
+
     function openManagerModal(initialPendingImport = null) {
         if (activeModal) {
             activeModal.cleanup?.();
@@ -1425,7 +1552,7 @@
         }
         closePopover();
 
-        let activeTab = 'blocked'; // 'blocked' | 'allowed'
+        let activeTab = 'blocked'; // 'blocked' | 'allowed' | 'keywords'
         let typeFilter = 'all';    // 'all' | 'Group' | 'User'
         let searchQuery = '';
         let pendingImport = initialPendingImport;
@@ -1458,7 +1585,7 @@
 
         modal.innerHTML = `
             <div class="rcb-modal-header">
-                <div class="rcb-modal-title">${ICONS.shield} Blocked & Allowed Creators</div>
+                <div class="rcb-modal-title">${ICONS.shield} Blocked & Allowed Rules</div>
                 <button type="button" class="rcb-btn rcb-mgr-recache" title="Manually re-fetch all creator names on this tab">${ICONS.refresh} Recache Names</button>
                 <button type="button" class="rcb-btn rcb-mgr-import">${ICONS.upload} Import JSON</button>
                 <button type="button" class="rcb-btn rcb-mgr-export">${ICONS.download} Export</button>
@@ -1469,13 +1596,14 @@
                 <div class="rcb-tabs">
                     <button type="button" class="rcb-btn rcb-tab-blocked"></button>
                     <button type="button" class="rcb-btn rcb-tab-allowed"></button>
+                    <button type="button" class="rcb-btn rcb-tab-keywords"></button>
                 </div>
                 <select class="rcb-select rcb-type-filter">
                     <option value="all">Groups & Users</option>
                     <option value="Group">Groups Only</option>
                     <option value="User">Users Only</option>
                 </select>
-                <input type="search" class="rcb-input rcb-search-input" style="flex:1;min-width:160px;" placeholder="Filter by name or ID...">
+                <input type="search" class="rcb-input rcb-search-input" style="flex:1;min-width:150px;" placeholder="Filter by name or ID...">
             </div>
             <div class="rcb-add-bar">
                 <select class="rcb-select rcb-add-type">
@@ -1505,6 +1633,7 @@
         const recacheBtn = modal.querySelector('.rcb-mgr-recache');
         const tabBlockedBtn = modal.querySelector('.rcb-tab-blocked');
         const tabAllowedBtn = modal.querySelector('.rcb-tab-allowed');
+        const tabKeywordsBtn = modal.querySelector('.rcb-tab-keywords');
         const typeFilterSelect = modal.querySelector('.rcb-type-filter');
         const searchInput = modal.querySelector('.rcb-search-input');
         const addTypeSelect = modal.querySelector('.rcb-add-type');
@@ -1599,7 +1728,33 @@
             return { code: 'none', html: '' };
         };
 
-        const buildRowEntry = (c) => {
+        const buildRowEntry = (item) => {
+            if (activeTab === 'keywords') {
+                const kw = String(item);
+                const row = document.createElement('div');
+                row.className = 'rcb-creator-row';
+                row.innerHTML = `
+                    <span class="rcb-type-pill rcb-type-keyword">Keyword</span>
+                    <div class="rcb-creator-info">
+                        <span class="rcb-creator-name">${escapeHtml(kw)}</span>
+                        <div class="rcb-creator-meta">
+                            <span class="rcb-creator-id">Hides catalog titles containing this text (case-insensitive; Allowed creators override)</span>
+                        </div>
+                    </div>
+                    <button type="button" class="rcb-btn rcb-btn-undo rcb-remove-btn">Remove</button>
+                `;
+                row.querySelector('.rcb-remove-btn').addEventListener('click', () => {
+                    removeBlockedKeyword(kw);
+                    showToast(`Removed blocked keyword "${kw}"`, 'undo');
+                });
+                return {
+                    el: row,
+                    sig: `kw_${kw.toLowerCase()}`,
+                    y: -1,
+                };
+            }
+
+            const c = item;
             const name = getCachedCreatorName(c.type, c.id);
             const displayName = name || `${c.type} #${c.id}`;
             const profileUrl = c.type === 'Group'
@@ -1649,7 +1804,9 @@
             };
         };
 
-        const syncRowEntry = (entry, c) => {
+        const syncRowEntry = (entry, item) => {
+            if (activeTab === 'keywords') return;
+            const c = item;
             const name = getCachedCreatorName(c.type, c.id);
             const status = getRowStatusInfo(c, name);
             const nextSig = `${c.type}_${c.id}_${activeTab}_${name}_${status.code}`;
@@ -1675,9 +1832,10 @@
         };
 
         const syncMountedRowsOnly = () => {
+            if (activeTab === 'keywords') return;
             for (const [idx, entry] of mountedRows) {
-                const c = currentFiltered[idx];
-                if (c) syncRowEntry(entry, c);
+                const item = currentFiltered[idx];
+                if (item) syncRowEntry(entry, item);
             }
         };
 
@@ -1686,11 +1844,19 @@
             if (total === 0) {
                 mountedRows.clear();
                 lastRangeKey = 'empty';
-                const source = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+                const source = activeTab === 'blocked'
+                    ? stateData.blocked
+                    : activeTab === 'allowed'
+                        ? stateData.allowed
+                        : stateData.keywords;
                 listScroll.innerHTML = `<div class="rcb-empty">${
                     source.length === 0
-                        ? `No ${activeTab} creators yet. Import your RoSeal backup, add one above, or use the 3-dots menu on any User or Group page.`
-                        : 'No creators match your filter.'
+                        ? activeTab === 'keywords'
+                            ? 'No blocked keywords yet. Add a word or phrase above to hide matching catalog item titles.'
+                            : `No ${activeTab} creators yet. Import your RoSeal backup, add one above, or use the 3-dots menu on any User or Group page.`
+                        : activeTab === 'keywords'
+                            ? 'No blocked keywords match your filter.'
+                            : 'No creators match your filter.'
                 }</div>`;
                 return;
             }
@@ -1723,11 +1889,11 @@
 
             const newFrag = document.createDocumentFragment();
             for (let idx = startIdx; idx < endIdx; idx++) {
-                const c = currentFiltered[idx];
+                const item = currentFiltered[idx];
                 const y = idx * ROW_STRIDE;
                 let entry = mountedRows.get(idx);
                 if (!entry) {
-                    entry = buildRowEntry(c);
+                    entry = buildRowEntry(item);
                     entry.y = y;
                     entry.el.style.top = `${y}px`;
                     mountedRows.set(idx, entry);
@@ -1737,7 +1903,7 @@
                         entry.y = y;
                         entry.el.style.top = `${y}px`;
                     }
-                    if (forceSync) syncRowEntry(entry, c);
+                    if (forceSync) syncRowEntry(entry, item);
                 }
             }
             if (newFrag.childNodes.length > 0) {
@@ -1746,27 +1912,57 @@
         };
 
         const refreshListData = (resetScroll = false) => {
-            const source = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+            const isKeywordsTab = activeTab === 'keywords';
+            const source = activeTab === 'blocked'
+                ? stateData.blocked
+                : activeTab === 'allowed'
+                    ? stateData.allowed
+                    : stateData.keywords;
+
             tabBlockedBtn.textContent = `Blocked (${stateData.blocked.length})`;
             tabAllowedBtn.textContent = `Allowed (${stateData.allowed.length})`;
+            tabKeywordsBtn.textContent = `Keywords (${stateData.keywords.length})`;
+
             tabBlockedBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked');
             tabAllowedBtn.classList.toggle('rcb-btn-allow', activeTab === 'allowed');
-            addSubmitBtn.textContent = activeTab === 'blocked' ? '+ Block' : '+ Allow';
+            tabKeywordsBtn.classList.toggle('rcb-btn-keyword', isKeywordsTab);
+
+            typeFilterSelect.style.display = isKeywordsTab ? 'none' : '';
+            addTypeSelect.style.display = isKeywordsTab ? 'none' : '';
+            recacheBtn.style.display = isKeywordsTab ? 'none' : '';
+            recacheBtn.disabled = isKeywordsTab || source.length === 0;
+
+            searchInput.placeholder = isKeywordsTab ? 'Filter blocked keywords...' : 'Filter by name or ID...';
+            addInput.placeholder = isKeywordsTab
+                ? 'Enter keyword or phrase to block in item titles...'
+                : 'Paste Group/Profile URL or numeric ID...';
+
+            addSubmitBtn.textContent = activeTab === 'blocked'
+                ? '+ Block'
+                : activeTab === 'allowed'
+                    ? '+ Allow'
+                    : '+ Block Keyword';
             addSubmitBtn.classList.remove('rcb-btn-primary');
-            addSubmitBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked');
+            addSubmitBtn.classList.toggle('rcb-btn-block', activeTab === 'blocked' || isKeywordsTab);
             addSubmitBtn.classList.toggle('rcb-btn-allow', activeTab === 'allowed');
-            recacheBtn.disabled = source.length === 0;
+
             syncPruneControls();
 
             const q = searchQuery.trim().toLowerCase();
-            currentFiltered = (typeFilter === 'all' && !q)
-                ? source
-                : source.filter((c) => {
-                    if (typeFilter !== 'all' && c.type !== typeFilter) return false;
-                    if (!q) return true;
-                    const cachedName = getCachedCreatorName(c.type, c.id).toLowerCase();
-                    return String(c.id).includes(q) || cachedName.includes(q);
-                });
+            if (isKeywordsTab) {
+                currentFiltered = !q
+                    ? source
+                    : source.filter((kw) => kw.toLowerCase().includes(q));
+            } else {
+                currentFiltered = (typeFilter === 'all' && !q)
+                    ? source
+                    : source.filter((c) => {
+                        if (typeFilter !== 'all' && c.type !== typeFilter) return false;
+                        if (!q) return true;
+                        const cachedName = getCachedCreatorName(c.type, c.id).toLowerCase();
+                        return String(c.id).includes(q) || cachedName.includes(q);
+                    });
+            }
 
             for (const entry of mountedRows.values()) entry.el.remove();
             mountedRows.clear();
@@ -1779,6 +1975,7 @@
         };
 
         const updateRowsAfterBatch = () => {
+            if (activeTab === 'keywords') return;
             if (searchQuery.trim()) {
                 refreshListData(false);
             } else {
@@ -1805,7 +2002,7 @@
 
         const renderFetchBar = () => {
             const remaining = fetchState.queuedKeys.size;
-            if (fetchState.status === 'idle' || remaining === 0) {
+            if (activeTab === 'keywords' || fetchState.status === 'idle' || remaining === 0) {
                 fetchSlot.innerHTML = '';
                 return;
             }
@@ -1864,6 +2061,12 @@
         };
 
         const startFetchQueue = async ({ forceAll = false, resume = false } = {}) => {
+            if (activeTab === 'keywords') {
+                stopFetchQueue('idle', false);
+                renderFetchBar();
+                return;
+            }
+
             const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
             const prevIsRecache = fetchState.isRecache;
             const prevTotal = fetchState.total;
@@ -2002,7 +2205,7 @@
             }
             importSlot.innerHTML = `
                 <div class="rcb-import-banner">
-                    <span>Ready to import <b>${pendingImport.blocked.length}</b> blocked and <b>${pendingImport.allowed.length}</b> allowed creator(s).</span>
+                    <span>Ready to import <b>${pendingImport.blocked.length}</b> blocked, <b>${pendingImport.allowed.length}</b> allowed creator(s), and <b>${pendingImport.keywords.length}</b> keyword(s).</span>
                     <div style="display:flex;gap:6px;">
                         <button type="button" class="rcb-btn rcb-btn-primary rcb-imp-merge">Merge</button>
                         <button type="button" class="rcb-btn rcb-btn-danger rcb-imp-replace">Replace</button>
@@ -2012,14 +2215,14 @@
 
             importSlot.querySelector('.rcb-imp-merge').addEventListener('click', () => {
                 mergeImportData(pendingImport);
-                showToast(`Merged ${pendingImport.blocked.length} blocked & ${pendingImport.allowed.length} allowed`, 'success');
+                showToast(`Merged ${formatImportSummary(pendingImport)}`, 'success');
                 pendingImport = null;
                 renderImportBanner();
                 startFetchQueue();
             });
             importSlot.querySelector('.rcb-imp-replace').addEventListener('click', () => {
                 saveData(pendingImport);
-                showToast(`Imported ${pendingImport.blocked.length} blocked & ${pendingImport.allowed.length} allowed`, 'success');
+                showToast(`Imported ${formatImportSummary(pendingImport)}`, 'success');
                 pendingImport = null;
                 renderImportBanner();
                 startFetchQueue();
@@ -2045,10 +2248,12 @@
         listResizeObserver.observe(listScroll);
 
         const onStateChanged = () => {
-            const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
-            const validKeys = new Set(activeList.map((c) => creatorKey(c.type, c.id)));
-            for (const k of Array.from(fetchState.queuedKeys)) {
-                if (!validKeys.has(k)) fetchState.queuedKeys.delete(k);
+            if (activeTab !== 'keywords') {
+                const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+                const validKeys = new Set(activeList.map((c) => creatorKey(c.type, c.id)));
+                for (const k of Array.from(fetchState.queuedKeys)) {
+                    if (!validKeys.has(k)) fetchState.queuedKeys.delete(k);
+                }
             }
             renderImportBanner();
             renderFetchBar();
@@ -2072,6 +2277,7 @@
         modal.querySelector('.rcb-mgr-close').addEventListener('click', closeModal);
         modal.querySelector('.rcb-mgr-export').addEventListener('click', exportBackupJson);
         recacheBtn.addEventListener('click', () => {
+            if (activeTab === 'keywords') return;
             const activeList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
             if (activeList.length === 0) return;
             showToast(`Recaching ${activeList.length} ${activeTab} creator name(s)...`, 'info');
@@ -2079,9 +2285,13 @@
         });
         modal.querySelector('.rcb-mgr-import').addEventListener('click', () => {
             triggerImportFilePicker((extracted) => {
-                if (stateData.blocked.length === 0 && stateData.allowed.length === 0) {
+                if (
+                    stateData.blocked.length === 0 &&
+                    stateData.allowed.length === 0 &&
+                    stateData.keywords.length === 0
+                ) {
                     saveData(extracted);
-                    showToast(`Imported ${extracted.blocked.length} blocked & ${extracted.allowed.length} allowed`, 'success');
+                    showToast(`Imported ${formatImportSummary(extracted)}`, 'success');
                     startFetchQueue();
                 } else {
                     pendingImport = extracted;
@@ -2102,6 +2312,12 @@
             refreshListData(true);
             startFetchQueue();
         });
+        tabKeywordsBtn.addEventListener('click', () => {
+            if (activeTab === 'keywords') return;
+            activeTab = 'keywords';
+            refreshListData(true);
+            startFetchQueue();
+        });
         typeFilterSelect.addEventListener('change', () => {
             typeFilter = typeFilterSelect.value;
             refreshListData(true);
@@ -2114,6 +2330,17 @@
         const doManualAdd = () => {
             const raw = addInput.value.trim();
             if (!raw) return;
+
+            if (activeTab === 'keywords') {
+                if (!addBlockedKeyword(raw)) {
+                    showToast(`Keyword "${raw}" is already blocked`, 'info');
+                    return;
+                }
+                showToast(`Blocked keyword "${raw}"`, 'block');
+                addInput.value = '';
+                return;
+            }
+
             let type = addTypeSelect.value;
             if (/\/(groups|communities)\//i.test(raw)) type = 'Group';
             else if (/\/users\//i.test(raw)) type = 'User';
@@ -2166,7 +2393,7 @@
 
         const renderPop = () => {
             const paused = hasActiveCreatorFilter();
-            const totalRules = stateData.blocked.length + stateData.allowed.length;
+            const totalRules = stateData.blocked.length + stateData.allowed.length + stateData.keywords.length;
 
             pop.innerHTML = `
                 <div class="rcb-toggle-row rcb-toggle-enabled" role="switch" aria-checked="${settings.enabled}">
@@ -2191,8 +2418,8 @@
                 ` : ''}
                 <div class="rcb-menu-divider"></div>
                 <button type="button" class="rcb-menu-item rcb-act-manage">
-                    ${ICONS.list}<span>Manage Blocked / Allowed</span>
-                    <span class="rcb-menu-badge">${stateData.blocked.length} / ${stateData.allowed.length}</span>
+                    ${ICONS.list}<span>Manage Creators &amp; Keywords</span>
+                    <span class="rcb-menu-badge">${stateData.blocked.length} / ${stateData.allowed.length} / ${stateData.keywords.length}</span>
                 </button>
                 <button type="button" class="rcb-menu-item rcb-act-import">
                     ${ICONS.upload}<span>Import RoSeal / JSON Backup</span>
@@ -2203,7 +2430,7 @@
                 <div class="rcb-menu-divider"></div>
                 ${confirmingClear ? `
                     <div class="rcb-confirm-box">
-                        <div>Clear all <b>${stateData.blocked.length}</b> blocked and <b>${stateData.allowed.length}</b> allowed creator(s)?</div>
+                        <div>Clear all <b>${stateData.blocked.length}</b> blocked, <b>${stateData.allowed.length}</b> allowed creator(s), and <b>${stateData.keywords.length}</b> keyword(s)?</div>
                         <div class="rcb-confirm-actions">
                             <button type="button" class="rcb-btn rcb-clr-cancel" style="flex:1;">Cancel</button>
                             <button type="button" class="rcb-btn rcb-btn-danger rcb-clr-confirm" style="flex:1;">Clear All</button>
@@ -2211,7 +2438,7 @@
                     </div>
                 ` : `
                     <button type="button" class="rcb-menu-item rcb-menu-danger rcb-act-clear" ${totalRules === 0 ? 'disabled' : ''}>
-                        ${ICONS.trash}<span>Clear Blocked &amp; Allowed...</span>
+                        ${ICONS.trash}<span>Clear All Rules...</span>
                     </button>
                 `}
             `;
@@ -2219,7 +2446,7 @@
             pop.querySelector('.rcb-toggle-enabled').addEventListener('click', () => {
                 const next = !settings.enabled;
                 saveSettings({ enabled: next });
-                showToast(next ? 'Catalog creator blocking enabled' : 'Catalog creator blocking disabled', 'info');
+                showToast(next ? 'Catalog blocking enabled' : 'Catalog blocking disabled', 'info');
                 renderPop();
             });
 
@@ -2231,9 +2458,13 @@
             pop.querySelector('.rcb-act-import').addEventListener('click', () => {
                 closePopover();
                 triggerImportFilePicker((extracted) => {
-                    if (stateData.blocked.length === 0 && stateData.allowed.length === 0) {
+                    if (
+                        stateData.blocked.length === 0 &&
+                        stateData.allowed.length === 0 &&
+                        stateData.keywords.length === 0
+                    ) {
                         saveData(extracted);
-                        showToast(`Imported ${extracted.blocked.length} blocked & ${extracted.allowed.length} allowed`, 'success');
+                        showToast(`Imported ${formatImportSummary(extracted)}`, 'success');
                     } else {
                         openManagerModal(extracted);
                     }
@@ -2251,9 +2482,9 @@
                     renderPop();
                 });
                 pop.querySelector('.rcb-clr-confirm').addEventListener('click', () => {
-                    saveData({ blocked: [], allowed: [] });
+                    saveData({ blocked: [], allowed: [], keywords: [] });
                     closePopover();
-                    showToast('Cleared all blocked & allowed creators', 'success');
+                    showToast('Cleared all blocked creators, allowed creators & keywords', 'success');
                 });
             } else {
                 pop.querySelector('.rcb-act-clear')?.addEventListener('click', () => {
@@ -2369,7 +2600,15 @@
         return parseCreatorFromLink(link);
     }
 
-    function setTileBlockedBadge(cardEl, show, creatorInfo = null) {
+    function parseTileTitle(cardEl) {
+        const nameEl = cardEl.querySelector(SELECTORS.itemCardName);
+        const text = nameEl?.getAttribute('title') || nameEl?.textContent || '';
+        if (text.trim()) return text.trim();
+        const link = cardEl.querySelector('a.item-card-link[title]');
+        return (link?.getAttribute('title') || '').trim();
+    }
+
+    function setTileBlockedBadge(cardEl, show, labelText = 'Blocked creator') {
         if (!cardEl || !cardEl.isConnected) return;
         const existing = cardEl.querySelector('.rcb-blocked-badge');
         if (!show) {
@@ -2380,19 +2619,49 @@
         if (getComputedStyle(host).position === 'static') {
             host.classList.add('rcb-badge-host');
         }
-        const label = creatorInfo?.name
-            ? `Blocked creator: ${creatorInfo.name}`
-            : 'Blocked creator';
         if (existing) {
             if (existing.parentElement !== host) host.appendChild(existing);
-            if (existing.getAttribute('title') !== label) existing.setAttribute('title', label);
+            if (existing.getAttribute('title') !== labelText) {
+                existing.setAttribute('title', labelText);
+                existing.setAttribute('aria-label', labelText);
+            }
             return;
         }
         const badge = document.createElement('span');
         badge.className = 'rcb-blocked-badge';
+        badge.setAttribute('title', labelText);
+        badge.setAttribute('aria-label', labelText);
+        badge.innerHTML = ICONS.shield;
+        host.appendChild(badge);
+    }
+
+    function setTileAllowedBadge(cardEl, show, creatorInfo = null) {
+        if (!cardEl || !cardEl.isConnected) return;
+        const existing = cardEl.querySelector('.rcb-allowed-badge');
+        if (!show) {
+            if (existing) existing.remove();
+            return;
+        }
+        const host = cardEl.querySelector(SELECTORS.itemCardThumb) || cardEl;
+        if (getComputedStyle(host).position === 'static') {
+            host.classList.add('rcb-badge-host');
+        }
+        const label = creatorInfo?.name
+            ? `Allowed creator: ${creatorInfo.name}`
+            : 'Allowed creator';
+        if (existing) {
+            if (existing.parentElement !== host) host.appendChild(existing);
+            if (existing.getAttribute('title') !== label) {
+                existing.setAttribute('title', label);
+                existing.setAttribute('aria-label', label);
+            }
+            return;
+        }
+        const badge = document.createElement('span');
+        badge.className = 'rcb-allowed-badge';
         badge.setAttribute('title', label);
         badge.setAttribute('aria-label', label);
-        badge.innerHTML = ICONS.shield;
+        badge.innerHTML = ICONS.shieldCheck;
         host.appendChild(badge);
     }
 
@@ -2440,7 +2709,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `rcb-catalog-dropdown-btn ${extraClass}`;
-        btn.title = 'Blocked & Allowed Catalog Creators';
+        btn.title = 'Blocked Creators, Allowed Creators & Keywords';
         btn.innerHTML =
             `${ICONS.shield}` +
             `<span>Blocked<span class="rcb-btn-label-extra"> Creators</span></span>` +
@@ -2551,32 +2820,54 @@
         }
     }
 
-    function processCatalogCard(card, active) {
+    function processCatalogCard(card, active, creatorFiltered) {
         if (!card || !card.isConnected) return;
         const target = getHideTarget(card);
         const info = parseTileCreator(card);
+        const title = parseTileTitle(card);
 
-        if (!info) {
+        if (!info && !title) {
             target.classList.remove('rcb-hidden-tile');
             hiddenTargets.delete(target);
             setTileBlockedBadge(card, false);
+            setTileAllowedBadge(card, false);
             delete card.dataset.rcbParsed;
             return;
         }
 
-        card.dataset.rcbParsed = '1';
-        if (info.name) rememberCreatorName(info.type, info.id, info.name);
-        if (isCreatorExplicitlyBlocked(info.type, info.id)) {
-            markCreatorSeen(info.type, info.id);
+        if (info && title) {
+            card.dataset.rcbParsed = '1';
+        } else {
+            delete card.dataset.rcbParsed;
         }
 
-        const isBlocked = shouldHideCreator(info.type, info.id);
+        if (info) {
+            if (info.name) rememberCreatorName(info.type, info.id, info.name);
+            if (isCreatorExplicitlyBlocked(info.type, info.id)) {
+                markCreatorSeen(info.type, info.id);
+            }
+        }
+
+        const isAllowed = info ? isCreatorExplicitlyAllowed(info.type, info.id) : false;
+        const isCreatorBlocked = info ? shouldHideCreator(info.type, info.id) : false;
+        const matchedKeyword = (!isAllowed && title) ? findMatchedKeyword(title) : null;
+        const isBlocked = isCreatorBlocked || Boolean(matchedKeyword);
+
+        // Allowed creator badge (bottom-right) hidden when viewing a single creator's store
+        setTileAllowedBadge(card, isAllowed && !creatorFiltered, info);
 
         if (!active) {
             target.classList.remove('rcb-hidden-tile');
             hiddenTargets.delete(target);
-            // Show badge on Catalog only when blocking is toggled Off
-            setTileBlockedBadge(card, !settings.enabled && isBlocked, info);
+            // Show blocked badge on Catalog only when blocking is toggled Off
+            if (!settings.enabled && isBlocked) {
+                const label = isCreatorBlocked
+                    ? (info?.name ? `Blocked creator: ${info.name}` : 'Blocked creator')
+                    : `Blocked keyword: "${matchedKeyword}"`;
+                setTileBlockedBadge(card, true, label);
+            } else {
+                setTileBlockedBadge(card, false);
+            }
             return;
         }
 
@@ -2597,11 +2888,12 @@
             return;
         }
 
-        const active = isBlockingActiveNow();
+        const creatorFiltered = hasActiveCreatorFilter();
+        const active = settings.enabled && !creatorFiltered;
         hiddenTargets.clear();
 
         document.querySelectorAll(SELECTORS.catalogItemCard).forEach((card) => {
-            processCatalogCard(card, active);
+            processCatalogCard(card, active, creatorFiltered);
         });
 
         syncHiddenCount(true);
@@ -2613,9 +2905,10 @@
             return;
         }
 
-        const active = isBlockingActiveNow();
+        const creatorFiltered = hasActiveCreatorFilter();
+        const active = settings.enabled && !creatorFiltered;
         for (const card of pendingCards) {
-            processCatalogCard(card, active);
+            processCatalogCard(card, active, creatorFiltered);
         }
         pendingCards.clear();
         syncHiddenCount(false);
@@ -2626,12 +2919,19 @@
         const info = parseTileCreator(card);
         if (!info) {
             setTileBlockedBadge(card, false);
+            setTileAllowedBadge(card, false);
             delete card.dataset.rcbParsed;
             return;
         }
         card.dataset.rcbParsed = '1';
         if (info.name) rememberCreatorName(info.type, info.id, info.name);
-        setTileBlockedBadge(card, shouldHideCreator(info.type, info.id), info);
+
+        const isBlocked = shouldHideCreator(info.type, info.id);
+        const isAllowed = isCreatorExplicitlyAllowed(info.type, info.id);
+        const blockedLabel = info.name ? `Blocked creator: ${info.name}` : 'Blocked creator';
+
+        setTileBlockedBadge(card, isBlocked, blockedLabel);
+        setTileAllowedBadge(card, isAllowed, info);
     }
 
     function scanBadgeListTiles() {
@@ -2664,18 +2964,35 @@
         const info = parseCreatorFromLink(link);
         const existing = container.querySelector('.rcb-item-page-badge');
 
-        if (!info || !shouldHideCreator(info.type, info.id)) {
+        if (!info) {
             if (existing) existing.remove();
             return;
         }
 
         if (info.name) rememberCreatorName(info.type, info.id, info.name);
-        if (existing) return;
+
+        const isBlocked = shouldHideCreator(info.type, info.id);
+        const isAllowed = isCreatorExplicitlyAllowed(info.type, info.id);
+        const desiredState = isAllowed ? 'allowed' : (isBlocked ? 'blocked' : '');
+
+        if (!desiredState) {
+            if (existing) existing.remove();
+            return;
+        }
+
+        if (existing && existing.dataset.rcbState === desiredState) return;
+        if (existing) existing.remove();
 
         const pill = document.createElement('span');
-        pill.className = 'rcb-item-page-badge';
-        pill.title = 'Blocked creator — items hidden on Catalog';
-        pill.innerHTML = `${ICONS.shield}<span>Blocked</span>`;
+        pill.className = `rcb-item-page-badge${desiredState === 'allowed' ? ' rcb-item-page-allowed' : ''}`;
+        pill.dataset.rcbState = desiredState;
+        if (desiredState === 'allowed') {
+            pill.title = 'Allowed creator — exempt from creator and keyword blocks';
+            pill.innerHTML = `${ICONS.shieldCheck}<span>Allowed</span>`;
+        } else {
+            pill.title = 'Blocked creator — items hidden on Catalog';
+            pill.innerHTML = `${ICONS.shield}<span>Blocked</span>`;
+        }
 
         const searchBtn = container.querySelector('#rsbc-search-by-creator-btn');
         if (searchBtn) {
@@ -3036,7 +3353,7 @@
     function isOwnUiNode(node) {
         if (!node || node.nodeType !== 1) return false;
         return Boolean(node.closest?.(
-            '.rcb-catalog-dropdown-btn, .rcb-popover, .rcb-backdrop, .rcb-toast, .rcb-blocked-badge, .rcb-item-page-badge, [data-rcb-menu-item]',
+            '.rcb-catalog-dropdown-btn, .rcb-popover, .rcb-backdrop, .rcb-toast, .rcb-blocked-badge, .rcb-allowed-badge, .rcb-item-page-badge, [data-rcb-menu-item]',
         ));
     }
 
@@ -3056,7 +3373,9 @@
             if (
                 !enclosingCard.dataset.rcbParsed ||
                 node.matches?.(SELECTORS.anyCreatorLink) ||
-                node.querySelector?.(SELECTORS.anyCreatorLink)
+                node.querySelector?.(SELECTORS.anyCreatorLink) ||
+                node.matches?.(SELECTORS.itemCardName) ||
+                node.querySelector?.(SELECTORS.itemCardName)
             ) {
                 pendingCards.add(enclosingCard);
                 return true;
