@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.8
-// @description  RAM-only /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with merged JSON export, chunked infinite scroll, per-tile manual Fetch, API-grouped fetch options, and LZ4/Zstd .rbxm transparency inspection.
+// @version      1.0.9
+// @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
 // @match        https://www.roblox.com/catalog*
@@ -23,20 +23,93 @@
 (function () {
     'use strict';
 
+    const SCRIPT_VERSION = '1.0.9';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
     const CHUNK_SIZE = 72;
+    const RBXM_AUTO_SKIP_LIMIT = 2500;
+    const RBXM_SOFT_WARN_LIMIT = 500;
 
-    // RAM-only session state (never persisted to GM_setValue or IndexedDB)
+    const PREFS_STORAGE_KEY = 'ruc_archive_viewer_prefs_v1';
+    const IDB_NAME = 'ruc_fetched_cache_db_v1';
+    const IDB_STORE = 'entries';
+    const IDB_VERSION = 1;
+
+    const PACE_PROFILES = {
+        cautious: {
+            label: 'Cautious (overnight safest)',
+            thumbMin: 1800,
+            thumbMax: 2800,
+            detailMin: 4200,
+            detailMax: 6000,
+            assetMin: 1400,
+            assetMax: 2200,
+            restEvery: 25,
+            restMin: 12000,
+            restMax: 20000,
+        },
+        safe: {
+            label: 'Safe (balanced)',
+            thumbMin: 900,
+            thumbMax: 1500,
+            detailMin: 2400,
+            detailMax: 3600,
+            assetMin: 800,
+            assetMax: 1300,
+            restEvery: 40,
+            restMin: 8000,
+            restMax: 14000,
+        },
+        faster: {
+            label: 'Faster (more 429s)',
+            thumbMin: 400,
+            thumbMax: 750,
+            detailMin: 1200,
+            detailMax: 1900,
+            assetMin: 450,
+            assetMax: 750,
+            restEvery: 60,
+            restMin: 5000,
+            restMax: 9000,
+        },
+    };
+
+    const DEFAULT_FETCH_OPTS = {
+        thumbs: true,
+        details: true,
+        asset: true,
+        showPrice: true,
+        showStock: true,
+        showFavorites: true,
+        showDescription: false,
+        showTransparency: true,
+        showMaterials: true,
+        showEffects: true,
+        checkTextureAlpha: false,
+    };
+
+    function loadPrefs() {
+        try {
+            const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    const savedPrefs = loadPrefs();
+
     const state = {
         open: false,
-        items: [],                 // normalized & indexed entries
+        items: [],                 // normalized & indexed archive entries (RAM-only)
         byKey: new Map(),          // key -> item
         loadedFiles: [],           // { name, count }
-        thumbCache: new Map(),       // key -> { url, state }
-        detailsCache: new Map(),     // key -> detailsObj
-        assetCache: new Map(),       // key -> assetInspectionObj
+        thumbCache: new Map(),     // key -> { url, state }
+        detailsCache: new Map(),   // key -> trimmed detailsObj
+        assetCache: new Map(),     // key -> assetInspectionObj
         selectedKeys: new Set(),
         renderedCount: 0,
         search: '',
@@ -48,23 +121,28 @@
         dateEnd: '',
         transparencyFilter: 'all', // all | transparent | opaque | inspected
         sort: 'newest',            // newest | oldest | price-asc | price-desc | creator
+        fetchTarget: 'rendered',   // rendered | selected | all
+        pace: PACE_PROFILES[savedPrefs.pace] ? savedPrefs.pace : 'safe',
+        saveLocal: Boolean(savedPrefs.saveLocal),
         fetchOpts: {
-            thumbs: true,
-            details: true,
-            asset: true,
-            showPrice: true,
-            showStock: true,
-            showFavorites: true,
-            showDescription: false,
-            showTransparency: true,
-            showMaterials: true,
-            showEffects: true,
-            checkTextureAlpha: false,
+            ...DEFAULT_FETCH_OPTS,
+            ...(savedPrefs.fetchOpts && typeof savedPrefs.fetchOpts === 'object' ? savedPrefs.fetchOpts : {}),
         },
         dropdownOpen: false,
+        confirmClearCache: false,
         exportParts: 1,
         busyText: '',
         busyTone: 'normal',
+    };
+
+    const fetchJob = {
+        running: false,
+        paused: false,
+        token: 0,
+        doneSteps: 0,
+        totalSteps: 0,
+        label: '',
+        detail: '',
     };
 
     let csrfToken = '';
@@ -73,9 +151,21 @@
     let fileInputEl = null;
     let headerResizeObserver = null;
     let observedHeaderEl = null;
+    let idbPromise = null;
+    let idbHydrated = false;
+
+    function savePrefs() {
+        try {
+            localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
+                pace: state.pace,
+                saveLocal: state.saveLocal,
+                fetchOpts: state.fetchOpts,
+            }));
+        } catch {}
+    }
 
     // =========================================================================
-    // 1. STYLES (Toolbar Slot + Archive Grid)
+    // 1. STYLES (Toolbar Slot, Sticky Dock, Archive Grid & Fetch Dropdown)
     // =========================================================================
     GM_addStyle(`
         /* Shared fallback slot layout if Owned Indicators / Creator Blocker are off */
@@ -207,6 +297,7 @@
         body.light-theme #${BAR_ID} {
             background: #ffffff;
             border-color: rgba(0, 0, 0, 0.14);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
             color: #111214;
         }
         .ruc-row {
@@ -225,7 +316,7 @@
             padding: 0 10px;
             box-sizing: border-box;
         }
-        body.light-theme .ruc-btn:not(.ruc-btn-primary),
+        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger-solid),
         body.light-theme .ruc-input,
         body.light-theme .ruc-select {
             background: #f3f4f6;
@@ -237,15 +328,56 @@
             font-weight: 600;
             display: inline-flex;
             align-items: center;
+            justify-content: center;
             gap: 6px;
             white-space: nowrap;
         }
         .ruc-btn:hover:not(:disabled) { background: #2f3238; }
-        body.light-theme .ruc-btn:not(.ruc-btn-primary):hover:not(:disabled) { background: #e5e7eb; }
+        body.light-theme .ruc-btn:not(.ruc-btn-primary):not(.ruc-btn-ok):not(.ruc-btn-warn):not(.ruc-btn-danger-solid):hover:not(:disabled) { background: #e5e7eb; }
         .ruc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .ruc-btn-primary { background: #335fff; border-color: #335fff; color: #fff; }
         .ruc-btn-primary:hover:not(:disabled) { background: #254ee0; }
+        .ruc-btn-ok { background: #23a55a; border-color: #23a55a; color: #fff; }
+        .ruc-btn-ok:hover:not(:disabled) { background: #1e8e4d; }
+        .ruc-btn-warn { background: #d97706; border-color: #d97706; color: #fff; }
+        .ruc-btn-warn:hover:not(:disabled) { background: #b45309; }
         .ruc-btn-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
+        .ruc-btn-danger-solid { background: #da373c; border-color: #da373c; color: #fff; }
+        .ruc-btn-danger-solid:hover:not(:disabled) { background: #b91c1c; }
+
+        .ruc-fetch-join {
+            display: inline-flex;
+            align-items: center;
+        }
+        .ruc-fetch-join .ruc-select {
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        .ruc-fetch-join .ruc-btn {
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+            border-left: 0;
+        }
+        .ruc-dot-green {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #4ade80;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .ruc-dot-pulse {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #ffffff;
+            display: inline-block;
+            animation: rucPulse 1.2s infinite ease-in-out;
+        }
+        @keyframes rucPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.8); }
+        }
         .ruc-drop {
             outline: 2px dashed #335fff !important;
             outline-offset: 2px;
@@ -272,8 +404,8 @@
             position: absolute;
             top: calc(100% + 4px);
             left: 12px;
-            width: min(440px, calc(100% - 24px));
-            max-height: 72vh;
+            width: min(465px, calc(100% - 24px));
+            max-height: 74vh;
             overflow-y: auto;
             padding: 12px;
             border-radius: 10px;
@@ -284,7 +416,13 @@
             z-index: 9999;
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 9px;
+        }
+        body.light-theme .ruc-dropdown {
+            background: #ffffff;
+            border-color: rgba(0, 0, 0, 0.18);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+            color: #111214;
         }
         .ruc-group {
             padding: 8px 10px;
@@ -294,6 +432,14 @@
             display: flex;
             flex-direction: column;
             gap: 5px;
+        }
+        body.light-theme .ruc-group {
+            background: #f8fafc;
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+        .ruc-group.is-autoskipped {
+            opacity: 0.68;
+            border-color: rgba(251, 191, 36, 0.35);
         }
         .ruc-group-title {
             font-weight: 700;
@@ -307,6 +453,34 @@
             color: #9ca3af;
             font-weight: 500;
         }
+        body.light-theme .ruc-cost { color: #64748b; }
+        .ruc-note {
+            font-size: 11px;
+            line-height: 1.4;
+            color: #9ca3af;
+        }
+        body.light-theme .ruc-note { color: #4b5563; }
+        .ruc-note.is-warn {
+            color: #fde68a;
+            background: rgba(251, 191, 36, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            border-radius: 6px;
+            padding: 6px 8px;
+        }
+        body.light-theme .ruc-note.is-warn {
+            color: #92400e;
+            background: #fef3c7;
+            border-color: #f59e0b;
+        }
+        .ruc-est-box {
+            padding: 7px 9px;
+            border-radius: 7px;
+            background: rgba(51, 95, 255, 0.12);
+            border: 1px solid rgba(51, 95, 255, 0.35);
+            font-size: 11.5px;
+            line-height: 1.4;
+            font-variant-numeric: tabular-nums;
+        }
         .ruc-check {
             display: inline-flex;
             align-items: center;
@@ -315,6 +489,66 @@
             cursor: pointer;
             user-select: none;
         }
+        .ruc-switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+        }
+        .ruc-switch {
+            appearance: none;
+            -webkit-appearance: none;
+            position: relative;
+            width: 36px;
+            height: 19px;
+            margin: 0;
+            border-radius: 999px;
+            background: #4e5058;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.16s ease, border-color 0.16s ease;
+        }
+        .ruc-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #ffffff;
+            transition: transform 0.16s ease;
+        }
+        .ruc-switch:checked {
+            background: #23a55a;
+            border-color: #23a55a;
+        }
+        .ruc-switch:checked::after {
+            transform: translateX(17px);
+        }
+        .ruc-cache-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 2px;
+        }
+        .ruc-cache-actions .ruc-btn { flex: 1; }
+        .ruc-confirm-box {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            background: rgba(218, 55, 60, 0.15);
+            border: 1px solid rgba(218, 55, 60, 0.45);
+            font-size: 11.5px;
+        }
+        .ruc-confirm-box span { flex: 1; }
         .ruc-chips {
             display: flex;
             flex-wrap: wrap;
@@ -331,20 +565,71 @@
             color: #d1d5db;
             cursor: pointer;
         }
+        body.light-theme .ruc-chip:not(.is-active) {
+            background: #f3f4f6;
+            border-color: rgba(0, 0, 0, 0.15);
+            color: #374151;
+        }
         .ruc-chip.is-active {
             background: #23a55a;
             border-color: #23a55a;
             color: #fff;
             font-weight: 600;
         }
+        .ruc-prog-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 6px 9px;
+            border-radius: 7px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        body.light-theme .ruc-prog-wrap {
+            background: #f1f5f9;
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+        .ruc-prog-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 11.5px;
+            font-variant-numeric: tabular-nums;
+        }
+        .ruc-prog-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+        body.light-theme .ruc-prog-track {
+            background: rgba(0, 0, 0, 0.12);
+        }
+        .ruc-prog-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #335fff, #4ade80);
+            transition: width 0.2s ease;
+        }
+        .ruc-prog-fill.is-paused {
+            background: linear-gradient(90deg, #d97706, #fbbf24);
+        }
         .ruc-status {
             font-size: 11.5px;
             color: #9ca3af;
             font-variant-numeric: tabular-nums;
         }
+        body.light-theme .ruc-status { color: #4b5563; }
         .ruc-status.is-ok { color: #4ade80; }
+        body.light-theme .ruc-status.is-ok { color: #15803d; }
         .ruc-status.is-warn { color: #fbbf24; }
+        body.light-theme .ruc-status.is-warn { color: #b45309; }
         .ruc-status.is-error { color: #f87171; }
+        body.light-theme .ruc-status.is-error { color: #b91c1c; }
+        .ruc-hidden { display: none !important; }
 
         /* Grid & cards: NO !important on display so Creator Blocker & Hide Owned can hide tiles */
         ul#${GRID_ID} {
@@ -402,22 +687,6 @@
             text-align: center;
             padding: 8px;
         }
-        .ruc-fetch-btn {
-            position: absolute;
-            top: 6px;
-            right: 6px;
-            height: 22px;
-            padding: 0 7px;
-            border-radius: 5px;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            background: rgba(17, 18, 21, 0.88);
-            color: #fff;
-            font-size: 10.5px;
-            font-weight: 700;
-            cursor: pointer;
-            z-index: 3;
-        }
-        .ruc-fetch-btn:hover:not(:disabled) { background: #335fff; border-color: #335fff; }
         .ruc-select-box {
             position: absolute;
             top: 6px;
@@ -472,6 +741,11 @@
             color: #e5e7eb;
             border: 1px solid rgba(255, 255, 255, 0.14);
         }
+        body.light-theme .ruc-pill:not(.ruc-pill-hit):not(.ruc-pill-warn) {
+            background: #f1f5f9;
+            color: #334155;
+            border-color: rgba(0, 0, 0, 0.14);
+        }
         .ruc-pill-hit {
             background: rgba(74, 222, 128, 0.18);
             border-color: rgba(74, 222, 128, 0.5);
@@ -499,8 +773,143 @@
     `);
 
     // =========================================================================
-    // 2. NETWORK & BINARY/XML .RBXM PARSER
+    // 2. INDEXEDDB PERSISTENT FETCH CACHE (LIGHTWEIGHT URLS & SUMMARIES)
     // =========================================================================
+    function openCacheDb() {
+        if (idbPromise) return idbPromise;
+        idbPromise = new Promise((resolve, reject) => {
+            if (typeof indexedDB === 'undefined') {
+                reject(new Error('IndexedDB unavailable'));
+                return;
+            }
+            const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(IDB_STORE)) {
+                    db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
+        });
+        return idbPromise;
+    }
+
+    function buildCombinedRecord(key) {
+        const thumb = state.thumbCache.get(key);
+        const details = state.detailsCache.get(key);
+        const asset = state.assetCache.get(key);
+        if (!thumb && !details && !asset) return null;
+        const rec = { key };
+        if (thumb) rec.thumb = thumb;
+        if (details) rec.details = details;
+        if (asset) rec.asset = asset;
+        return rec;
+    }
+
+    async function idbPutKeys(keys) {
+        if (!state.saveLocal || !keys.length) return;
+        const records = [];
+        for (const key of keys) {
+            const rec = buildCombinedRecord(key);
+            if (rec) records.push(rec);
+        }
+        if (!records.length) return;
+        try {
+            const db = await openCacheDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                const store = tx.objectStore(IDB_STORE);
+                for (const rec of records) store.put(rec);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        } catch {}
+    }
+
+    async function idbPersistAllCurrent() {
+        if (!state.saveLocal) return;
+        const allKeys = new Set([
+            ...state.thumbCache.keys(),
+            ...state.detailsCache.keys(),
+            ...state.assetCache.keys(),
+        ]);
+        const list = Array.from(allKeys);
+        const BATCH = 1500;
+        for (let i = 0; i < list.length; i += BATCH) {
+            await idbPutKeys(list.slice(i, i + BATCH));
+        }
+    }
+
+    async function idbLoadAll() {
+        if (!state.saveLocal || idbHydrated) return 0;
+        try {
+            const db = await openCacheDb();
+            const rows = await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_STORE, 'readonly');
+                const store = tx.objectStore(IDB_STORE);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+            let loaded = 0;
+            for (const row of rows) {
+                if (!row || !row.key) continue;
+                if (row.thumb && !state.thumbCache.has(row.key)) state.thumbCache.set(row.key, row.thumb);
+                if (row.details && !state.detailsCache.has(row.key)) {
+                    state.detailsCache.set(row.key, row.details);
+                    hydrateItemFromDetails(state.byKey.get(row.key), row.details);
+                }
+                if (row.asset && !state.assetCache.has(row.key)) state.assetCache.set(row.key, row.asset);
+                loaded++;
+            }
+            idbHydrated = true;
+            return loaded;
+        } catch {
+            return 0;
+        }
+    }
+
+    async function idbClearAll() {
+        try {
+            const db = await openCacheDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                tx.objectStore(IDB_STORE).clear();
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        } catch {}
+    }
+
+    function getTotalCachedKeyCount() {
+        const keys = new Set([
+            ...state.thumbCache.keys(),
+            ...state.detailsCache.keys(),
+            ...state.assetCache.keys(),
+        ]);
+        return keys.size;
+    }
+
+    // =========================================================================
+    // 3. NETWORK, BACKOFF & BINARY/XML .RBXM PARSER
+    // =========================================================================
+    function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+    }
+
+    function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function escapeHtml(s) {
+        return String(s ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
     function extractHeader(rawHeaders, name) {
         const rx = new RegExp(`^${name}:\\s*(.+)$`, 'im');
         const m = String(rawHeaders || '').match(rx);
@@ -533,13 +942,88 @@
                         }).then(resolve, reject);
                         return;
                     }
-                    if (res.status >= 200 && res.status < 300) resolve(res);
-                    else reject(new Error(`HTTP ${res.status} for ${url}`));
+                    if (res.status >= 200 && res.status < 300) {
+                        resolve(res);
+                    } else {
+                        const err = new Error(`HTTP ${res.status} for ${url}`);
+                        err.status = res.status;
+                        const retryAfter = parseInt(extractHeader(res.responseHeaders, 'retry-after'), 10);
+                        err.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 0;
+                        reject(err);
+                    }
                 },
-                onerror: () => reject(new Error(`Network error for ${url}`)),
-                ontimeout: () => reject(new Error(`Timeout for ${url}`)),
+                onerror: () => {
+                    const err = new Error(`Network error for ${url}`);
+                    err.status = 0;
+                    reject(err);
+                },
+                ontimeout: () => {
+                    const err = new Error(`Timeout for ${url}`);
+                    err.status = 0;
+                    reject(err);
+                },
             });
         });
+    }
+
+    async function waitWhilePaused(token) {
+        while (fetchJob.running && fetchJob.token === token && fetchJob.paused) {
+            await sleep(250);
+        }
+        return fetchJob.running && fetchJob.token === token;
+    }
+
+    async function sleepJob(ms, label, tone, token) {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            if (!fetchJob.running || fetchJob.token !== token) return false;
+            if (!(await waitWhilePaused(token))) return false;
+            const rem = Math.max(1, Math.ceil((end - Date.now()) / 1000));
+            if (label) {
+                fetchJob.detail = `${label} (${rem}s)`;
+                setBusy(fetchJob.detail, tone || 'normal');
+                updateFetchProgressUI();
+            }
+            await sleep(Math.min(400, Math.max(50, end - Date.now())));
+        }
+        return fetchJob.running && fetchJob.token === token;
+    }
+
+    async function gmRequestWithBackoff(reqOpts, stepName, token) {
+        const backoffSecs = [20, 45, 90, 150, 240];
+        let attempt = 0;
+
+        while (true) {
+            if (!(await waitWhilePaused(token))) throw new Error('STOPPED');
+            try {
+                return await gmRequest(reqOpts);
+            } catch (err) {
+                if (err.status === 429 && attempt < backoffSecs.length) {
+                    const waitSec = Math.max(backoffSecs[attempt], err.retryAfter || 0);
+                    attempt++;
+                    const ok = await sleepJob(
+                        waitSec * 1000,
+                        `HTTP 429 on ${stepName} — cooling down (retry ${attempt}/${backoffSecs.length})`,
+                        'warn',
+                        token,
+                    );
+                    if (!ok) throw new Error('STOPPED');
+                    continue;
+                }
+                if ((err.status === 0 || err.status >= 500) && attempt < 2) {
+                    attempt++;
+                    const ok = await sleepJob(
+                        8000 * attempt,
+                        `Transient error on ${stepName} — retrying (${attempt}/2)`,
+                        'warn',
+                        token,
+                    );
+                    if (!ok) throw new Error('STOPPED');
+                    continue;
+                }
+                throw err;
+            }
+        }
     }
 
     function readU32LE(buf, off) {
@@ -636,6 +1120,15 @@
         'Highlight', 'Beam', 'Sparkles', 'Fire', 'Smoke',
     ];
 
+    const ASSET_TYPE_NAMES = {
+        8: 'Hat Accessory', 18: 'Face', 19: 'Gear', 41: 'Hair Accessory', 42: 'Face Accessory',
+        43: 'Neck Accessory', 44: 'Shoulder Accessory', 45: 'Front Accessory', 46: 'Back Accessory',
+        47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Sweater Accessory',
+        67: 'Jacket Accessory', 68: 'Pants Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
+        71: 'Right Shoe', 72: 'Dress / Skirt Accessory', 76: 'Eyebrow Accessory', 77: 'Eyelash Accessory',
+        79: 'Dynamic Head',
+    };
+
     function parseXmlRbxmSummary(text) {
         const classes = new Set();
         const materials = new Set();
@@ -679,7 +1172,6 @@
             materials: Array.from(materials),
             alphaModes: Array.from(alphaModes),
             effects: EFFECT_CLASSES.filter((c) => classes.has(c)),
-            classes: Array.from(classes),
             textureAssetId: texMatch ? texMatch[1] : null,
             textureAlphaChecked: false,
             textureHasAlpha: null,
@@ -704,8 +1196,8 @@
         let maxTransparency = 0;
         let textureAssetId = null;
 
-        let pos = 32; // 14-byte sig + 2-byte version + 8-byte counts + 8-byte reserved
-        const classMetaById = new Map(); // classId -> { name, count }
+        let pos = 32;
+        const classMetaById = new Map();
         const decoder = new TextDecoder();
 
         while (pos + 16 <= bytes.length) {
@@ -734,7 +1226,6 @@
                 const nameEnd = 8 + nameLen;
                 if (nameEnd + 5 <= chunk.length) {
                     const className = decoder.decode(chunk.subarray(8, nameEnd));
-                    // 1 byte objectFormat, then u32 instanceCount
                     const count = readU32LE(chunk, nameEnd + 1);
                     classMetaById.set(classId, { name: className, count });
                     classes.add(className);
@@ -801,23 +1292,22 @@
             materials: Array.from(materials),
             alphaModes: Array.from(alphaModes),
             effects: EFFECT_CLASSES.filter((c) => classes.has(c)),
-            classes: Array.from(classes),
             textureAssetId,
             textureAlphaChecked: false,
             textureHasAlpha: null,
         };
     }
 
-    async function checkTextureAlpha(assetId) {
-        const locRes = await gmRequest({
+    async function checkTextureAlpha(assetId, token) {
+        const locRes = await gmRequestWithBackoff({
             url: `https://assetdelivery.roblox.com/v2/assetId/${assetId}`,
             responseType: 'json',
-        });
+        }, 'texture lookup', token);
         const locData = typeof locRes.response === 'string' ? JSON.parse(locRes.response) : locRes.response;
         const cdnUrl = locData?.locations?.[0]?.location;
         if (!cdnUrl) return null;
 
-        const imgRes = await gmRequest({ url: cdnUrl, responseType: 'blob' });
+        const imgRes = await gmRequestWithBackoff({ url: cdnUrl, responseType: 'blob' }, 'texture CDN', token);
         const bitmap = await createImageBitmap(imgRes.response);
         const canvas = document.createElement('canvas');
         canvas.width = Math.min(bitmap.width, 64);
@@ -832,157 +1322,373 @@
     }
 
     // =========================================================================
-    // 3. FETCH PIPELINES (MANUAL / OPT-IN ONLY)
+    // 4. PACED FETCH PIPELINES, TARGET PLANNER & AUTO-SKIP GUARD
     // =========================================================================
-    async function fetchBatchThumbnails(items) {
-        const reqs = items.map((it) => ({
-            requestId: it.key,
-            targetId: Number(it.id),
-            type: it.itemType === 'Bundle' ? 'BundleThumbnail' : 'Asset',
-            size: '150x150',
-            format: 'Png',
-            isCircular: false,
-        }));
-
-        for (let i = 0; i < reqs.length; i += 100) {
-            const slice = reqs.slice(i, i + 100);
-            const res = await gmRequest({
-                method: 'POST',
-                url: 'https://thumbnails.roblox.com/v1/batch',
-                headers: { 'Content-Type': 'application/json' },
-                data: JSON.stringify(slice),
-                responseType: 'json',
-            });
-            const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
-            for (const row of payload?.data || []) {
-                state.thumbCache.set(row.requestId, {
-                    url: row.imageUrl || '',
-                    state: row.state || 'Unknown',
-                });
-            }
-        }
+    function trimDetailsRow(row) {
+        if (!row || typeof row !== 'object') return null;
+        return {
+            price: typeof row.price === 'number' ? row.price : null,
+            priceStatus: row.priceStatus || '',
+            unitsAvailableForConsumption: row.unitsAvailableForConsumption ?? null,
+            favoriteCount: typeof row.favoriteCount === 'number' ? row.favoriteCount : null,
+            description: typeof row.description === 'string' ? row.description.slice(0, 500) : '',
+            assetType: row.assetType || null,
+            fetchedAt: row.fetchedAt || Date.now(),
+        };
     }
 
-    const ASSET_TYPE_NAMES = {
-        8: 'Hat Accessory', 18: 'Face', 19: 'Gear', 41: 'Hair Accessory', 42: 'Face Accessory',
-        43: 'Neck Accessory', 44: 'Shoulder Accessory', 45: 'Front Accessory', 46: 'Back Accessory',
-        47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Sweater Accessory',
-        67: 'Jacket Accessory', 68: 'Pants Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
-        71: 'Right Shoe', 72: 'Dress / Skirt Accessory', 76: 'Eyebrow Accessory', 77: 'Eyelash Accessory',
-        79: 'Dynamic Head',
-    };
-
-    async function fetchBatchDetails(items) {
-        for (let i = 0; i < items.length; i += 100) {
-            const slice = items.slice(i, i + 100);
-            const body = {
-                items: slice.map((it) => ({
-                    itemType: it.itemType,
-                    id: Number(it.id),
-                })),
-            };
-            const res = await gmRequest({
-                method: 'POST',
-                url: 'https://catalog.roblox.com/v1/catalog/items/details',
-                headers: { 'Content-Type': 'application/json' },
-                data: JSON.stringify(body),
-                responseType: 'json',
-            });
-            const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
-            for (const row of payload?.data || []) {
-                const key = `${row.itemType || 'Asset'}_${row.id}`;
-                state.detailsCache.set(key, row);
-                const item = state.byKey.get(key);
-                if (item && (!item.rawType || item.rawType === 'Unknown') && row.assetType) {
-                    const mapped = ASSET_TYPE_NAMES[row.assetType];
-                    if (mapped) {
-                        item.rawType = mapped;
-                        item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
-                    }
-                }
+    function hydrateItemFromDetails(item, det) {
+        if (!item || !det) return false;
+        if ((!item.rawType || item.rawType === 'Unknown') && det.assetType) {
+            const mapped = ASSET_TYPE_NAMES[det.assetType];
+            if (mapped) {
+                item.rawType = mapped;
+                item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
+                return true;
             }
         }
+        return false;
     }
 
-    async function fetchAssetInspection(item) {
-        if (item.itemType !== 'Asset') {
-            const bundleRes = { format: 'bundle', transparent: false, reasons: ['Bundle'], materials: [], effects: [] };
-            state.assetCache.set(item.key, bundleRes);
-            return bundleRes;
+    function hasActiveFilters() {
+        return Boolean(
+            state.search.trim() ||
+            state.types.size > 0 ||
+            state.priceMode !== 'all' ||
+            state.dateStart ||
+            state.dateEnd ||
+            state.transparencyFilter !== 'all'
+        );
+    }
+
+    function getTargetItems(target = state.fetchTarget) {
+        if (target === 'selected') {
+            return state.items.filter((it) => state.selectedKeys.has(it.key));
         }
-        const locRes = await gmRequest({
-            url: `https://assetdelivery.roblox.com/v2/assetId/${item.id}`,
-            responseType: 'json',
-        });
-        const locData = typeof locRes.response === 'string' ? JSON.parse(locRes.response) : locRes.response;
-        const cdnUrl = locData?.locations?.[0]?.location;
-        if (!cdnUrl) throw new Error('No CDN location returned');
+        const filtered = getFilteredSortedItems();
+        if (target === 'all') {
+            return filtered;
+        }
+        return filtered.slice(0, Math.min(filtered.length, state.renderedCount || CHUNK_SIZE));
+    }
 
-        const binRes = await gmRequest({ url: cdnUrl, responseType: 'arraybuffer' });
-        const summary = parseRbxmSummary(binRes.response);
+    function computeFetchPlan(targetItems = getTargetItems()) {
+        const opts = state.fetchOpts;
+        const needThumbs = opts.thumbs ? targetItems.filter((it) => !state.thumbCache.has(it.key)) : [];
+        const needDetails = opts.details ? targetItems.filter((it) => !state.detailsCache.has(it.key)) : [];
+        const rawNeedAsset = opts.asset
+            ? targetItems.filter((it) => {
+                const prev = state.assetCache.get(it.key);
+                if (!prev) return true;
+                return Boolean(opts.checkTextureAlpha && prev.textureAssetId && !prev.textureAlphaChecked);
+            })
+            : [];
 
-        if (state.fetchOpts.checkTextureAlpha && summary.textureAssetId) {
-            try {
-                const hasAlpha = await checkTextureAlpha(summary.textureAssetId);
-                summary.textureAlphaChecked = true;
-                summary.textureHasAlpha = hasAlpha;
-                if (hasAlpha) {
-                    summary.transparent = true;
-                    summary.reasons.push('TextureAlpha<255');
-                }
-            } catch {
-                summary.reasons.push('TextureAlpha:err');
+        const assetAutoSkipped = opts.asset && rawNeedAsset.length > RBXM_AUTO_SKIP_LIMIT;
+        const needAsset = assetAutoSkipped ? [] : rawNeedAsset;
+
+        const thumbCalls = Math.ceil(needThumbs.length / 100);
+        const detailCalls = Math.ceil(needDetails.length / 100);
+        const assetCalls = needAsset.length * (opts.checkTextureAlpha ? 4 : 2);
+        const totalCalls = thumbCalls + detailCalls + assetCalls;
+
+        return {
+            targetCount: targetItems.length,
+            needThumbs,
+            needDetails,
+            needAsset,
+            rawNeedAssetCount: rawNeedAsset.length,
+            assetAutoSkipped,
+            thumbCalls,
+            detailCalls,
+            assetCalls,
+            totalCalls,
+        };
+    }
+
+    function stopFetchJob(msg = '', tone = 'normal') {
+        fetchJob.token += 1;
+        fetchJob.running = false;
+        fetchJob.paused = false;
+        fetchJob.label = '';
+        fetchJob.detail = '';
+        if (msg) setBusy(msg, tone);
+        syncFetchControlsUI();
+        updateFetchProgressUI();
+    }
+
+    function togglePauseFetchJob() {
+        if (!fetchJob.running) return;
+        fetchJob.paused = !fetchJob.paused;
+        setBusy(fetchJob.paused ? 'Fetch paused — click Resume to continue.' : 'Resuming fetch…', fetchJob.paused ? 'warn' : 'normal');
+        syncFetchControlsUI();
+        updateFetchProgressUI();
+    }
+
+    async function runBulkFetch() {
+        if (fetchJob.running) return;
+        const targetItems = getTargetItems();
+        if (!targetItems.length) {
+            setBusy(state.fetchTarget === 'selected' ? 'No tiles selected. Tick checkboxes on tiles first.' : 'No matching items to fetch.', 'warn');
+            return;
+        }
+
+        const plan = computeFetchPlan(targetItems);
+        const totalWorkItems = plan.needThumbs.length + plan.needDetails.length + plan.needAsset.length;
+        if (totalWorkItems === 0) {
+            if (plan.assetAutoSkipped) {
+                setBusy(
+                    `Thumbnails & Details are already cached, and .rbxm inspection was auto-skipped (${plan.rawNeedAssetCount.toLocaleString()} uncached > ${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} limit). Filter to ≤${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} items to inspect models.`,
+                    'warn',
+                );
+            } else {
+                setBusy(`All ${plan.targetCount.toLocaleString()} item(s) in this target are already cached for the selected API groups.`, 'ok');
             }
+            return;
         }
 
-        state.assetCache.set(item.key, summary);
-        return summary;
-    }
+        fetchJob.token += 1;
+        const token = fetchJob.token;
+        fetchJob.running = true;
+        fetchJob.paused = false;
+        fetchJob.doneSteps = 0;
+        fetchJob.totalSteps = plan.thumbCalls + plan.detailCalls + plan.needAsset.length;
+        fetchJob.label = 'Starting fetch…';
+        fetchJob.detail = '';
 
-    async function runManualFetch(targetItems, overrideOpts = null) {
-        const opts = overrideOpts || state.fetchOpts;
-        if (!targetItems.length) return;
+        let typesUpdated = false;
+        let fetchedThumbs = 0;
+        let fetchedDetails = 0;
+        let fetchedModels = 0;
+        let reqCounter = 0;
 
-        setBusy(`Fetching ${targetItems.length} item(s)…`, 'normal');
+        syncFetchControlsUI();
+        updateFetchProgressUI();
+
+        const paceWait = async (minMs, maxMs, nextLabel) => {
+            const prof = PACE_PROFILES[state.pace] || PACE_PROFILES.safe;
+            reqCounter++;
+            if (reqCounter % prof.restEvery === 0) {
+                const restMs = randInt(prof.restMin, prof.restMax);
+                return sleepJob(restMs, 'Taking pace rest break', 'normal', token);
+            }
+            const delayMs = randInt(minMs, maxMs);
+            return sleepJob(delayMs, nextLabel, 'normal', token);
+        };
+
         try {
-            if (opts.thumbs) {
-                await fetchBatchThumbnails(targetItems);
-            }
-            if (opts.details) {
-                await fetchBatchDetails(targetItems);
-            }
-            if (opts.asset) {
-                for (let i = 0; i < targetItems.length; i++) {
-                    const it = targetItems[i];
-                    setBusy(`Inspecting model ${i + 1}/${targetItems.length} (${it.name})…`, 'normal');
-                    try {
-                        await fetchAssetInspection(it);
-                    } catch (err) {
-                        state.assetCache.set(it.key, {
-                            format: 'error',
-                            transparent: false,
-                            reasons: [err.message || 'Fetch error'],
-                            materials: [],
-                            effects: [],
-                        });
-                    }
+            const prof = PACE_PROFILES[state.pace] || PACE_PROFILES.safe;
+
+            // 1. Thumbnails (100/call)
+            for (let i = 0; i < plan.needThumbs.length; i += 100) {
+                if (!(await waitWhilePaused(token))) return;
+                const slice = plan.needThumbs.slice(i, i + 100);
+                const batchIdx = Math.floor(i / 100) + 1;
+                fetchJob.label = `Thumbnails batch ${batchIdx}/${plan.thumbCalls}`;
+                setBusy(`Fetching thumbnails ${Math.min(i + slice.length, plan.needThumbs.length).toLocaleString()}/${plan.needThumbs.length.toLocaleString()}…`, 'normal');
+                updateFetchProgressUI();
+
+                const reqs = slice.map((it) => ({
+                    requestId: it.key,
+                    targetId: Number(it.id),
+                    type: it.itemType === 'Bundle' ? 'BundleThumbnail' : 'Asset',
+                    size: '150x150',
+                    format: 'Png',
+                    isCircular: false,
+                }));
+
+                const res = await gmRequestWithBackoff({
+                    method: 'POST',
+                    url: 'https://thumbnails.roblox.com/v1/batch',
+                    headers: { 'Content-Type': 'application/json' },
+                    data: JSON.stringify(reqs),
+                    responseType: 'json',
+                }, 'thumbnails', token);
+
+                const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
+                const updatedKeys = [];
+                for (const row of payload?.data || []) {
+                    state.thumbCache.set(row.requestId, {
+                        url: row.imageUrl || '',
+                        state: row.state || 'Unknown',
+                    });
+                    updatedKeys.push(row.requestId);
+                    fetchedThumbs++;
+                }
+
+                await idbPutKeys(updatedKeys);
+                patchRenderedCards(updatedKeys);
+                fetchJob.doneSteps++;
+                updateFetchProgressUI();
+                refreshDropdownSummaryIfOpen();
+
+                if (i + 100 < plan.needThumbs.length || plan.needDetails.length > 0 || plan.needAsset.length > 0) {
+                    const ok = await paceWait(prof.thumbMin, prof.thumbMax, 'Next thumbnail batch');
+                    if (!ok) return;
                 }
             }
-            setBusy(`Fetched ${targetItems.length} item(s).`, 'ok');
-            rerenderGridPreserveScroll();
+
+            // 2. Live Catalog Details (100/call)
+            for (let i = 0; i < plan.needDetails.length; i += 100) {
+                if (!(await waitWhilePaused(token))) return;
+                const slice = plan.needDetails.slice(i, i + 100);
+                const batchIdx = Math.floor(i / 100) + 1;
+                fetchJob.label = `Catalog details batch ${batchIdx}/${plan.detailCalls}`;
+                setBusy(`Fetching live details ${Math.min(i + slice.length, plan.needDetails.length).toLocaleString()}/${plan.needDetails.length.toLocaleString()}…`, 'normal');
+                updateFetchProgressUI();
+
+                const body = {
+                    items: slice.map((it) => ({
+                        itemType: it.itemType,
+                        id: Number(it.id),
+                    })),
+                };
+
+                const res = await gmRequestWithBackoff({
+                    method: 'POST',
+                    url: 'https://catalog.roblox.com/v1/catalog/items/details',
+                    headers: { 'Content-Type': 'application/json' },
+                    data: JSON.stringify(body),
+                    responseType: 'json',
+                }, 'catalog details', token);
+
+                const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
+                const returnedKeys = new Set();
+                const updatedKeys = [];
+                for (const row of payload?.data || []) {
+                    const key = `${row.itemType || 'Asset'}_${row.id}`;
+                    const trimmed = trimDetailsRow(row);
+                    if (trimmed) {
+                        state.detailsCache.set(key, trimmed);
+                        returnedKeys.add(key);
+                        updatedKeys.push(key);
+                        fetchedDetails++;
+                        if (hydrateItemFromDetails(state.byKey.get(key), trimmed)) {
+                            typesUpdated = true;
+                        }
+                    }
+                }
+                // Mark missing/deleted items so future runs don't re-query them endlessly
+                for (const it of slice) {
+                    if (!returnedKeys.has(it.key) && !state.detailsCache.has(it.key)) {
+                        state.detailsCache.set(it.key, {
+                            price: null,
+                            priceStatus: 'Unavailable',
+                            unitsAvailableForConsumption: null,
+                            favoriteCount: null,
+                            description: '',
+                            assetType: null,
+                            fetchedAt: Date.now(),
+                        });
+                        updatedKeys.push(it.key);
+                    }
+                }
+
+                await idbPutKeys(updatedKeys);
+                patchRenderedCards(updatedKeys);
+                fetchJob.doneSteps++;
+                updateFetchProgressUI();
+                refreshDropdownSummaryIfOpen();
+
+                if (i + 100 < plan.needDetails.length || plan.needAsset.length > 0) {
+                    const ok = await paceWait(prof.detailMin, prof.detailMax, 'Next details batch');
+                    if (!ok) return;
+                }
+            }
+
+            // 3. Model / .rbxm Inspection (auto-skipped when > 2,500 uncached items)
+            for (let i = 0; i < plan.needAsset.length; i++) {
+                if (!(await waitWhilePaused(token))) return;
+                const it = plan.needAsset[i];
+                fetchJob.label = `Model ${i + 1}/${plan.needAsset.length}`;
+                setBusy(`Inspecting model ${i + 1}/${plan.needAsset.length} (${it.name})…`, 'normal');
+                updateFetchProgressUI();
+
+                try {
+                    if (it.itemType !== 'Asset') {
+                        state.assetCache.set(it.key, { format: 'bundle', transparent: false, reasons: ['Bundle'], materials: [], effects: [] });
+                    } else {
+                        const existing = state.assetCache.get(it.key);
+                        let summary = existing;
+                        if (!summary) {
+                            const locRes = await gmRequestWithBackoff({
+                                url: `https://assetdelivery.roblox.com/v2/assetId/${it.id}`,
+                                responseType: 'json',
+                            }, 'asset lookup', token);
+                            const locData = typeof locRes.response === 'string' ? JSON.parse(locRes.response) : locRes.response;
+                            const cdnUrl = locData?.locations?.[0]?.location;
+                            if (!cdnUrl) throw new Error('No CDN location returned');
+
+                            const binRes = await gmRequestWithBackoff({ url: cdnUrl, responseType: 'arraybuffer' }, 'model CDN', token);
+                            summary = parseRbxmSummary(binRes.response);
+                        }
+
+                        if (state.fetchOpts.checkTextureAlpha && summary.textureAssetId && !summary.textureAlphaChecked) {
+                            try {
+                                const hasAlpha = await checkTextureAlpha(summary.textureAssetId, token);
+                                summary.textureAlphaChecked = true;
+                                summary.textureHasAlpha = hasAlpha;
+                                if (hasAlpha && !summary.reasons.includes('TextureAlpha<255')) {
+                                    summary.transparent = true;
+                                    summary.reasons.push('TextureAlpha<255');
+                                }
+                            } catch (texErr) {
+                                if (texErr.message === 'STOPPED') throw texErr;
+                                summary.reasons.push('TextureAlpha:err');
+                            }
+                        }
+                        state.assetCache.set(it.key, summary);
+                    }
+                    fetchedModels++;
+                } catch (err) {
+                    if (err.message === 'STOPPED') return;
+                    state.assetCache.set(it.key, {
+                        format: 'error',
+                        transparent: false,
+                        reasons: [err.message || 'Fetch error'],
+                        materials: [],
+                        effects: [],
+                    });
+                }
+
+                await idbPutKeys([it.key]);
+                patchRenderedCards([it.key]);
+                fetchJob.doneSteps++;
+                updateFetchProgressUI();
+                refreshDropdownSummaryIfOpen();
+
+                if (i + 1 < plan.needAsset.length) {
+                    const ok = await paceWait(prof.assetMin, prof.assetMax, 'Next model');
+                    if (!ok) return;
+                }
+            }
+
+            const parts = [];
+            if (fetchedThumbs) parts.push(`${fetchedThumbs.toLocaleString()} thumbs`);
+            if (fetchedDetails) parts.push(`${fetchedDetails.toLocaleString()} details`);
+            if (fetchedModels) parts.push(`${fetchedModels.toLocaleString()} models`);
+            const skipNote = plan.assetAutoSkipped
+                ? ` (.rbxm auto-skipped: ${plan.rawNeedAssetCount.toLocaleString()} > ${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} limit)`
+                : '';
+
+            stopFetchJob(`Fetched ${parts.join(', ') || '0 items'}${skipNote}.`, plan.assetAutoSkipped ? 'warn' : 'ok');
+
+            if (typesUpdated || state.transparencyFilter !== 'all' || state.priceMode !== 'all' || state.sort === 'price-asc' || state.sort === 'price-desc') {
+                rerenderGridPreserveScroll();
+            } else {
+                refreshDropdownSummaryIfOpen();
+            }
         } catch (err) {
-            setBusy(`Fetch error: ${err.message}`, 'error');
+            if (err.message === 'STOPPED') return;
+            stopFetchJob(`Fetch paused on error: ${err.message}`, 'error');
         }
     }
 
     // =========================================================================
-    // 4. IMPORT, INDEXING & FILTERING (RAM-ONLY)
+    // 5. UNIVERSAL IMPORT (ARCHIVE JSON + FETCHED CACHE SIDECAR), INDEXING & FILTERING
     // =========================================================================
-    function ingestJsonText(fileName, text) {
-        const parsed = JSON.parse(text);
-        const rawItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+    function ingestArchiveItems(fileName, rawItems) {
         let added = 0;
-
         for (const raw of rawItems) {
             const id = String(raw.id || '').trim();
             if (!id) continue;
@@ -1023,27 +1729,98 @@
                 url: raw.url || `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
                 _search: `${name} ${creatorName} ${rawType} ${id}`.toLowerCase(),
             };
+
+            const cachedDet = state.detailsCache.get(key);
+            if (cachedDet) hydrateItemFromDetails(entry, cachedDet);
+
             state.byKey.set(key, entry);
             state.items.push(entry);
             added++;
         }
-
         state.loadedFiles.push({ name: fileName, count: added });
+        return added;
+    }
+
+    async function ingestFetchedCacheObject(entriesObj) {
+        const importedKeys = [];
+        for (const [key, rec] of Object.entries(entriesObj)) {
+            if (!rec || typeof rec !== 'object') continue;
+            let touched = false;
+            if (rec.thumb && typeof rec.thumb === 'object') {
+                state.thumbCache.set(key, {
+                    url: String(rec.thumb.url || ''),
+                    state: String(rec.thumb.state || 'Completed'),
+                });
+                touched = true;
+            }
+            if (rec.details && typeof rec.details === 'object') {
+                const trimmed = trimDetailsRow(rec.details);
+                if (trimmed) {
+                    state.detailsCache.set(key, trimmed);
+                    hydrateItemFromDetails(state.byKey.get(key), trimmed);
+                    touched = true;
+                }
+            }
+            if (rec.asset && typeof rec.asset === 'object') {
+                state.assetCache.set(key, rec.asset);
+                touched = true;
+            }
+            if (touched) importedKeys.push(key);
+        }
+
+        if (state.saveLocal && importedKeys.length) {
+            const BATCH = 1500;
+            for (let i = 0; i < importedKeys.length; i += BATCH) {
+                await idbPutKeys(importedKeys.slice(i, i + BATCH));
+            }
+        }
+        return importedKeys.length;
     }
 
     async function handleFiles(fileList) {
         const files = Array.from(fileList || []);
         if (!files.length) return;
+
         state.open = true;
         document.body.classList.add('ruc-archive-open');
         syncSlotButtons();
         setBusy(`Importing ${files.length} JSON file(s)…`, 'normal');
+
+        let archiveFileCount = 0;
+        let cacheFileCount = 0;
+        let cacheEntriesImported = 0;
+
         try {
+            if (state.saveLocal && !idbHydrated) {
+                await idbLoadAll();
+            }
+
             for (const f of files) {
                 const txt = await f.text();
-                ingestJsonText(f.name, txt);
+                const parsed = JSON.parse(txt);
+
+                if (parsed && !Array.isArray(parsed) && parsed.format === 'ruc-fetched-cache' && parsed.entries && typeof parsed.entries === 'object') {
+                    cacheEntriesImported += await ingestFetchedCacheObject(parsed.entries);
+                    cacheFileCount++;
+                } else {
+                    const rawItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
+                    if (!rawItems) {
+                        throw new Error(`Unrecognized JSON format in "${f.name}"`);
+                    }
+                    ingestArchiveItems(f.name, rawItems);
+                    archiveFileCount++;
+                }
             }
-            setBusy(`Loaded ${state.items.length.toLocaleString()} unique items across ${state.loadedFiles.length} file(s) in RAM.`, 'ok');
+
+            const notes = [];
+            if (archiveFileCount > 0) {
+                notes.push(`Loaded ${state.items.length.toLocaleString()} unique items across ${state.loadedFiles.length} archive file(s) in RAM`);
+            }
+            if (cacheFileCount > 0) {
+                notes.push(`imported ${cacheEntriesImported.toLocaleString()} fetched cache entries (${cacheFileCount} sidecar file${cacheFileCount === 1 ? '' : 's'})${state.items.length === 0 ? ' — drop an archive JSON to view them' : ''}`);
+            }
+
+            setBusy(`${notes.join(' · ')}.`, 'ok');
             renderArchiveView();
             syncSlotButtons();
         } catch (err) {
@@ -1098,14 +1875,14 @@
     }
 
     // =========================================================================
-    // 5. CATALOG TOOLBAR SLOT BUTTONS (DESKTOP + MOBILE)
+    // 6. CATALOG TOOLBAR SLOT BUTTONS & STICKY OFFSET SYNC
     // =========================================================================
     function createSlotButton(isMobile) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `ruc-catalog-btn ${isMobile ? 'ruc-mobile-btn' : 'ruc-desktop-btn'}`;
         btn.setAttribute('aria-pressed', String(state.open));
-        btn.title = "Open Rolimon's UGC JSON Archive Viewer (RAM-only)";
+        btn.title = "Open Rolimon's UGC JSON Archive Viewer";
         btn.innerHTML = `
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 8v13H3V8"></path>
@@ -1129,34 +1906,6 @@
             const countEl = btn.querySelector('.ruc-btn-count');
             if (countEl) countEl.textContent = countText;
         });
-    }
-
-    function ensureSlotButtonsMounted() {
-        // 1. Desktop slot inside #search-bar .buy-btns-container
-        const buyBtns = document.querySelector('#search-bar .buy-btns-container, .search-container .buy-btns-container');
-        if (buyBtns) {
-            let desktopSlot = buyBtns.querySelector('.rcx-catalog-slot.rcx-slot-desktop')
-                || buyBtns.querySelector('.rcx-catalog-slot');
-            if (!desktopSlot) {
-                desktopSlot = document.createElement('div');
-                desktopSlot.className = 'rcx-catalog-slot rcx-slot-desktop';
-                const buyRobux = buyBtns.querySelector('.buy-robux');
-                if (buyRobux) buyRobux.insertAdjacentElement('afterend', desktopSlot);
-                else buyBtns.prepend(desktopSlot);
-            }
-            if (!desktopSlot.querySelector('.ruc-catalog-btn')) {
-                desktopSlot.appendChild(createSlotButton(false));
-            }
-        }
-
-        // 2. Mobile slot if present (created by Owned Indicators / Creator Blocker)
-        const mobileSlot = document.querySelector('.rcx-catalog-slot.rcx-slot-mobile');
-        if (mobileSlot && !mobileSlot.querySelector('.ruc-catalog-btn')) {
-            mobileSlot.appendChild(createSlotButton(true));
-        }
-
-        syncSlotButtons();
-        syncStickyOffset();
     }
 
     function detectPageBgColor(startEl) {
@@ -1204,23 +1953,62 @@
         document.documentElement.style.setProperty('--ruc-sticky-top', `${topPx}px`);
     }
 
-    function setArchiveOpen(open) {
+    function ensureSlotButtonsMounted() {
+        const buyBtns = document.querySelector('#search-bar .buy-btns-container, .search-container .buy-btns-container');
+        if (buyBtns) {
+            let desktopSlot = buyBtns.querySelector('.rcx-catalog-slot.rcx-slot-desktop')
+                || buyBtns.querySelector('.rcx-catalog-slot');
+            if (!desktopSlot) {
+                desktopSlot = document.createElement('div');
+                desktopSlot.className = 'rcx-catalog-slot rcx-slot-desktop';
+                const buyRobux = buyBtns.querySelector('.buy-robux');
+                if (buyRobux) buyRobux.insertAdjacentElement('afterend', desktopSlot);
+                else buyBtns.prepend(desktopSlot);
+            }
+            if (!desktopSlot.querySelector('.ruc-catalog-btn')) {
+                desktopSlot.appendChild(createSlotButton(false));
+            }
+        }
+
+        const mobileSlot = document.querySelector('.rcx-catalog-slot.rcx-slot-mobile');
+        if (mobileSlot && !mobileSlot.querySelector('.ruc-catalog-btn')) {
+            mobileSlot.appendChild(createSlotButton(true));
+        }
+
+        syncSlotButtons();
+        syncStickyOffset();
+    }
+
+    async function setArchiveOpen(open) {
         state.open = Boolean(open);
         document.body.classList.toggle('ruc-archive-open', state.open);
         syncSlotButtons();
-        syncStickyOffset();
 
         const shell = document.getElementById(SHELL_ID);
         if (state.open) {
+            if (state.saveLocal && !idbHydrated) {
+                await idbLoadAll();
+            }
             renderArchiveView();
+            syncStickyOffset();
         } else if (shell) {
             shell.classList.add('ruc-hidden');
         }
     }
 
     // =========================================================================
-    // 6. ARCHIVE PANEL & CHUNKED INFINITE SCROLL
+    // 7. ARCHIVE PANEL, CARDS, PROGRESS BAR & EXPORTS
     // =========================================================================
+    function formatTypeLabel(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 'Unknown';
+        const cleaned = s
+            .replace(/^new\s+ugc\s+/i, '')
+            .replace(/\s+accessory$/i, '')
+            .trim();
+        return cleaned || s;
+    }
+
     function setBusy(text, tone = 'normal') {
         state.busyText = text;
         state.busyTone = tone;
@@ -1273,6 +2061,7 @@
         const li = document.createElement('li');
         li.className = 'ruc-card-wrap catalog-item-container';
         li.dataset.itemId = it.id;
+        li.dataset.key = it.key;
 
         const card = document.createElement('div');
         card.className = 'ruc-card item-card-container';
@@ -1284,37 +2073,33 @@
         cb.addEventListener('change', () => {
             if (cb.checked) state.selectedKeys.add(it.key);
             else state.selectedKeys.delete(it.key);
-            updateSelectionLabel();
-        });
-
-        const fetchBtn = document.createElement('button');
-        fetchBtn.type = 'button';
-        fetchBtn.className = 'ruc-fetch-btn';
-        fetchBtn.textContent = 'Fetch';
-        fetchBtn.title = 'Fetch selected API groups for this tile';
-        fetchBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            runManualFetch([it]);
+            syncFetchControlsUI();
+            refreshDropdownSummaryIfOpen();
         });
 
         const thumbWrap = document.createElement('div');
         thumbWrap.className = 'ruc-thumb-wrap item-card-thumb-container';
         const thumb = state.thumbCache.get(it.key);
+        const makePlaceholder = (label) => {
+            const ph = document.createElement('div');
+            ph.className = 'ruc-thumb-placeholder';
+            ph.textContent = label;
+            return ph;
+        };
+
         if (thumb?.url) {
             const img = document.createElement('img');
             img.src = thumb.url;
             img.alt = it.name;
             img.loading = 'lazy';
+            img.addEventListener('error', () => {
+                img.replaceWith(makePlaceholder(`${it.itemType} #${it.id}`));
+            }, { once: true });
             thumbWrap.appendChild(img);
         } else {
-            const ph = document.createElement('div');
-            ph.className = 'ruc-thumb-placeholder';
-            ph.textContent = thumb?.state ? thumb.state : `${it.itemType} #${it.id}`;
-            thumbWrap.appendChild(ph);
+            thumbWrap.appendChild(makePlaceholder(thumb?.state ? thumb.state : `${it.itemType} #${it.id}`));
         }
         thumbWrap.appendChild(cb);
-        thumbWrap.appendChild(fetchBtn);
 
         const title = document.createElement('a');
         title.className = 'ruc-title item-card-name';
@@ -1396,9 +2181,85 @@
         return li;
     }
 
-    function updateSelectionLabel() {
-        const el = document.querySelector(`#${BAR_ID} .ruc-sel-count`);
-        if (el) el.textContent = `${state.selectedKeys.size} selected`;
+    function patchRenderedCards(keys) {
+        const grid = document.getElementById(GRID_ID);
+        if (!grid || !keys.length) return;
+        for (const key of keys) {
+            const existing = grid.querySelector(`li.ruc-card-wrap[data-key="${CSS.escape(key)}"]`);
+            if (!existing) continue;
+            const it = state.byKey.get(key);
+            if (!it) continue;
+            existing.replaceWith(buildCardEl(it));
+        }
+    }
+
+    function syncFetchControlsUI(filteredLen = null) {
+        const bar = document.getElementById(BAR_ID);
+        if (!bar) return;
+
+        const targetSel = bar.querySelector('.ruc-fetch-target');
+        const totalMatching = filteredLen !== null ? filteredLen : getFilteredSortedItems().length;
+        const renderedCount = Math.min(totalMatching, state.renderedCount || 0);
+        const selCount = state.selectedKeys.size;
+        const allLabel = hasActiveFilters() ? 'Filtered' : 'All Loaded';
+
+        if (targetSel) {
+            const optRendered = targetSel.querySelector('option[value="rendered"]');
+            const optSelected = targetSel.querySelector('option[value="selected"]');
+            const optAll = targetSel.querySelector('option[value="all"]');
+            if (optRendered) optRendered.textContent = `Rendered (${renderedCount.toLocaleString()})`;
+            if (optSelected) optSelected.textContent = `Selected (${selCount.toLocaleString()})`;
+            if (optAll) optAll.textContent = `${allLabel} (${totalMatching.toLocaleString()})`;
+            targetSel.value = state.fetchTarget;
+            targetSel.disabled = fetchJob.running || state.items.length === 0;
+        }
+
+        const runBtn = bar.querySelector('.ruc-fetch-run-btn');
+        if (runBtn) {
+            runBtn.classList.toggle('ruc-hidden', fetchJob.running);
+            const targetEmpty =
+                state.items.length === 0 ||
+                (state.fetchTarget === 'selected' && selCount === 0) ||
+                (state.fetchTarget !== 'selected' && totalMatching === 0);
+            runBtn.disabled = targetEmpty;
+        }
+
+        const pauseBtn = bar.querySelector('.ruc-fetch-pause-btn');
+        if (pauseBtn) {
+            pauseBtn.className = `ruc-btn ruc-fetch-pause-btn ${fetchJob.paused ? 'ruc-btn-ok' : 'ruc-btn-warn'}${fetchJob.running ? '' : ' ruc-hidden'}`;
+            pauseBtn.innerHTML = fetchJob.paused
+                ? '<span>Resume</span>'
+                : '<span class="ruc-dot-pulse"></span><span>Pause</span>';
+        }
+
+        const stopBtn = bar.querySelector('.ruc-fetch-stop-btn');
+        if (stopBtn) stopBtn.classList.toggle('ruc-hidden', !fetchJob.running);
+
+        const optBtn = bar.querySelector('.ruc-fetch-menu-btn');
+        if (optBtn) {
+            const dot = optBtn.querySelector('.ruc-dot-green');
+            if (dot) dot.classList.toggle('ruc-hidden', !state.saveLocal || getTotalCachedKeyCount() === 0);
+        }
+    }
+
+    function updateFetchProgressUI() {
+        const wrap = document.querySelector(`#${BAR_ID} .ruc-prog-wrap`);
+        if (!wrap) return;
+        wrap.classList.toggle('ruc-hidden', !fetchJob.running);
+        if (!fetchJob.running) return;
+
+        const pct = fetchJob.totalSteps > 0
+            ? Math.min(100, Math.round((fetchJob.doneSteps / fetchJob.totalSteps) * 100))
+            : 0;
+        const lbl = wrap.querySelector('.ruc-prog-lbl');
+        const pctEl = wrap.querySelector('.ruc-prog-pct');
+        const fill = wrap.querySelector('.ruc-prog-fill');
+        if (lbl) lbl.textContent = fetchJob.label || 'Fetching…';
+        if (pctEl) pctEl.textContent = `${fetchJob.doneSteps.toLocaleString()}/${fetchJob.totalSteps.toLocaleString()} (${pct}%)`;
+        if (fill) {
+            fill.style.width = `${pct}%`;
+            fill.classList.toggle('is-paused', fetchJob.paused);
+        }
     }
 
     function renderChunks(filteredItems, reset = false) {
@@ -1414,11 +2275,8 @@
         grid.appendChild(frag);
         state.renderedCount += nextSlice.length;
 
-        const visBtn = document.querySelector(`#${BAR_ID} .ruc-fetch-vis-btn`);
-        if (visBtn) {
-            visBtn.textContent = `Fetch Rendered (${state.renderedCount.toLocaleString()})`;
-            visBtn.disabled = state.renderedCount === 0;
-        }
+        syncFetchControlsUI(filteredItems.length);
+        refreshDropdownSummaryIfOpen();
 
         const sentinel = document.getElementById('ruc-sentinel');
         if (sentinel) {
@@ -1426,16 +2284,6 @@
                 ? `Showing ${state.renderedCount.toLocaleString()} / ${filteredItems.length.toLocaleString()} (scroll for more)`
                 : `Showing all ${filteredItems.length.toLocaleString()} matching items`;
         }
-    }
-
-    function formatTypeLabel(raw) {
-        const s = String(raw || '').trim();
-        if (!s) return 'Unknown';
-        const cleaned = s
-            .replace(/^new\s+ugc\s+/i, '')
-            .replace(/\s+accessory$/i, '')
-            .trim();
-        return cleaned || s;
     }
 
     function refreshTypeChips() {
@@ -1467,10 +2315,78 @@
         window.scrollTo(0, y);
     }
 
+    function updateDropdownDynamicSections(dd) {
+        if (!dd) return;
+        const plan = computeFetchPlan();
+
+        const estBox = dd.querySelector('.ruc-est-box');
+        if (estBox) {
+            const targetName = state.fetchTarget === 'selected'
+                ? 'Selected'
+                : (state.fetchTarget === 'all' ? (hasActiveFilters() ? 'Filtered' : 'All Loaded') : 'Rendered');
+            const parts = [];
+            if (state.fetchOpts.thumbs) parts.push(`${plan.needThumbs.length.toLocaleString()} thumbs (${plan.thumbCalls.toLocaleString()} calls)`);
+            if (state.fetchOpts.details) parts.push(`${plan.needDetails.length.toLocaleString()} details (${plan.detailCalls.toLocaleString()} calls)`);
+            if (state.fetchOpts.asset) {
+                parts.push(plan.assetAutoSkipped
+                    ? `models auto-skipped`
+                    : `${plan.needAsset.length.toLocaleString()} models (${plan.assetCalls.toLocaleString()} calls)`);
+            }
+            estBox.innerHTML =
+                `<b>Target: ${targetName} (${plan.targetCount.toLocaleString()} items)</b><br>` +
+                (plan.totalCalls > 0
+                    ? `Uncached work: ${parts.join(' · ')} — <b>~${plan.totalCalls.toLocaleString()} API requests</b> (already-cached items are skipped).`
+                    : `All items in this target are already cached for the enabled API groups.`);
+        }
+
+        const assetGroup = dd.querySelector('.ruc-group-asset');
+        const assetWarn = dd.querySelector('.ruc-asset-warn');
+        if (assetGroup && assetWarn) {
+            assetGroup.classList.toggle('is-autoskipped', plan.assetAutoSkipped);
+            if (plan.assetAutoSkipped) {
+                assetWarn.className = 'ruc-note is-warn ruc-asset-warn';
+                assetWarn.textContent = `Auto-skipped for this target (${plan.rawNeedAssetCount.toLocaleString()} uncached > ${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} limit) to prevent hundreds of thousands of assetdelivery requests, heavy bandwidth, and Roblox rate-limit blocks. Filter down to ≤${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} items to inspect .rbxm models; Thumbnails & Details still run normally.`;
+            } else if (state.fetchOpts.asset && plan.needAsset.length >= RBXM_SOFT_WARN_LIMIT) {
+                assetWarn.className = 'ruc-note is-warn ruc-asset-warn';
+                assetWarn.textContent = `Heads-up: Inspecting ${plan.needAsset.length.toLocaleString()} uncached models makes ~${plan.assetCalls.toLocaleString()} requests (${state.fetchOpts.checkTextureAlpha ? '4/item with texture PNG alpha' : '2/item'}). Consider Cautious pacing or narrowing your filter first.`;
+            } else {
+                assetWarn.className = 'ruc-note ruc-asset-warn ruc-hidden';
+                assetWarn.textContent = '';
+            }
+        }
+
+        const cacheStatsEl = dd.querySelector('.ruc-cache-stats');
+        const totalKeys = getTotalCachedKeyCount();
+        if (cacheStatsEl) {
+            cacheStatsEl.textContent = `Cached: ${state.thumbCache.size.toLocaleString()} thumbs · ${state.detailsCache.size.toLocaleString()} details · ${state.assetCache.size.toLocaleString()} models (${totalKeys.toLocaleString()} unique items)`;
+        }
+
+        const expFetchedBtn = dd.querySelector('.ruc-export-fetched-btn');
+        if (expFetchedBtn) expFetchedBtn.disabled = totalKeys === 0;
+
+        const clrCacheBtn = dd.querySelector('.ruc-clear-cache-btn');
+        if (clrCacheBtn) {
+            clrCacheBtn.disabled = totalKeys === 0 || fetchJob.running;
+            clrCacheBtn.classList.toggle('ruc-hidden', state.confirmClearCache);
+        }
+
+        const confirmBox = dd.querySelector('.ruc-confirm-box');
+        if (confirmBox) confirmBox.classList.toggle('ruc-hidden', !state.confirmClearCache);
+    }
+
+    function refreshDropdownSummaryIfOpen() {
+        if (!state.dropdownOpen) return;
+        const dd = document.querySelector(`#${BAR_ID} .ruc-dropdown`);
+        if (dd) updateDropdownDynamicSections(dd);
+    }
+
     function buildFetchDropdown() {
         const dd = document.createElement('div');
         dd.className = 'ruc-dropdown';
+        dd.addEventListener('click', (e) => e.stopPropagation());
+
         dd.innerHTML = `
+            <div class="ruc-est-box"></div>
             <div class="ruc-group">
                 <div class="ruc-group-title">
                     <label class="ruc-check"><input type="checkbox" data-opt="thumbs"> 1. Thumbnails</label>
@@ -1487,7 +2403,7 @@
                 <label class="ruc-check"><input type="checkbox" data-opt="showFavorites"> Favorites count</label>
                 <label class="ruc-check"><input type="checkbox" data-opt="showDescription"> Description text</label>
             </div>
-            <div class="ruc-group">
+            <div class="ruc-group ruc-group-asset">
                 <div class="ruc-group-title">
                     <label class="ruc-check"><input type="checkbox" data-opt="asset"> 3. Model / .rbxm Inspection</label>
                     <span class="ruc-cost">1 lookup + 1 CDN / item</span>
@@ -1496,16 +2412,105 @@
                 <label class="ruc-check"><input type="checkbox" data-opt="showMaterials"> Non-default materials (Glass, ForceField, Neon)</label>
                 <label class="ruc-check"><input type="checkbox" data-opt="showEffects"> Embedded FX (ParticleEmitter, Highlight, Light)</label>
                 <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Extra call: decode texture PNG alpha (&lt;255)</label>
+                <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
+            </div>
+            <div class="ruc-group">
+                <div class="ruc-group-title">
+                    <span>4. Bulk Fetch Pacing</span>
+                    <select class="ruc-select ruc-pace-sel" style="height:26px;font-size:11.5px;">
+                        <option value="cautious">${PACE_PROFILES.cautious.label}</option>
+                        <option value="safe">${PACE_PROFILES.safe.label}</option>
+                        <option value="faster">${PACE_PROFILES.faster.label}</option>
+                    </select>
+                </div>
+                <div class="ruc-note">Roblox rate-limits catalog and assetdelivery requests. HTTP 429 responses trigger an automatic escalating cooldown countdown instead of retrying immediately.</div>
+            </div>
+            <div class="ruc-group">
+                <label class="ruc-switch-row">
+                    <span>Save fetched data in browser (IndexedDB)</span>
+                    <input type="checkbox" class="ruc-switch ruc-save-local-toggle">
+                </label>
+                <div class="ruc-note">Stores lightweight thumbnail URLs, trimmed catalog snapshots, and .rbxm summaries on roblox.com separately from <b>Unload RAM</b>. Thumbnail URLs can expire if moderated, and saved details are point-in-time snapshots until cleared.</div>
+                <div class="ruc-note ruc-cache-stats" style="font-variant-numeric:tabular-nums;"></div>
+                <div class="ruc-cache-actions">
+                    <button type="button" class="ruc-btn ruc-export-fetched-btn" title="Export fetched thumbnails, details, and .rbxm summaries as a separate sidecar JSON">Export Fetched</button>
+                    <button type="button" class="ruc-btn ruc-btn-danger ruc-clear-cache-btn">Clear Saved Cache</button>
+                </div>
+                <div class="ruc-confirm-box ruc-hidden">
+                    <span>Clear all saved fetched data?</span>
+                    <button type="button" class="ruc-btn ruc-confirm-no">No</button>
+                    <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-confirm-yes">Yes</button>
+                </div>
             </div>
         `;
+
         dd.querySelectorAll('input[data-opt]').forEach((inp) => {
             const key = inp.dataset.opt;
             inp.checked = Boolean(state.fetchOpts[key]);
             inp.addEventListener('change', () => {
                 state.fetchOpts[key] = inp.checked;
-                if (state.items.length > 0) rerenderGridPreserveScroll();
+                savePrefs();
+                updateDropdownDynamicSections(dd);
+                if (state.items.length > 0 && key.startsWith('show')) {
+                    rerenderGridPreserveScroll();
+                }
             });
         });
+
+        const paceSel = dd.querySelector('.ruc-pace-sel');
+        paceSel.value = state.pace;
+        paceSel.addEventListener('change', (e) => {
+            if (PACE_PROFILES[e.target.value]) {
+                state.pace = e.target.value;
+                savePrefs();
+            }
+        });
+
+        const localToggle = dd.querySelector('.ruc-save-local-toggle');
+        localToggle.checked = state.saveLocal;
+        localToggle.addEventListener('change', async () => {
+            state.saveLocal = localToggle.checked;
+            savePrefs();
+            if (state.saveLocal) {
+                const loaded = await idbLoadAll();
+                await idbPersistAllCurrent();
+                setBusy(
+                    loaded > 0
+                        ? `Local browser cache enabled — restored ${loaded.toLocaleString()} saved entries from IndexedDB.`
+                        : 'Local browser cache enabled — fetched data will persist in IndexedDB.',
+                    'ok',
+                );
+                if (loaded > 0 && state.items.length > 0) rerenderGridPreserveScroll();
+            } else {
+                setBusy('Local browser cache paused — new fetches stay in RAM only (existing IndexedDB data kept until cleared).', 'normal');
+            }
+            syncFetchControlsUI();
+            updateDropdownDynamicSections(dd);
+        });
+
+        dd.querySelector('.ruc-export-fetched-btn').addEventListener('click', exportFetchedCacheJSON);
+
+        dd.querySelector('.ruc-clear-cache-btn').addEventListener('click', () => {
+            state.confirmClearCache = true;
+            updateDropdownDynamicSections(dd);
+        });
+        dd.querySelector('.ruc-confirm-no').addEventListener('click', () => {
+            state.confirmClearCache = false;
+            updateDropdownDynamicSections(dd);
+        });
+        dd.querySelector('.ruc-confirm-yes').addEventListener('click', async () => {
+            state.confirmClearCache = false;
+            state.thumbCache.clear();
+            state.detailsCache.clear();
+            state.assetCache.clear();
+            await idbClearAll();
+            setBusy('Cleared all saved fetched thumbnails, details, and model inspections.', 'ok');
+            syncFetchControlsUI();
+            updateDropdownDynamicSections(dd);
+            if (state.items.length > 0) rerenderGridPreserveScroll();
+        });
+
+        updateDropdownDynamicSections(dd);
         return dd;
     }
 
@@ -1545,7 +2550,7 @@
                     : '';
 
                 const meta = {
-                    version: '1.0.8',
+                    version: SCRIPT_VERSION,
                     exportedAt,
                     mergedFiles: state.loadedFiles.length,
                     ...(partCount > 1 ? { partNumber: p + 1, totalParts: partCount } : {}),
@@ -1597,7 +2602,7 @@
                 setTimeout(() => URL.revokeObjectURL(url), 10000);
 
                 if (p + 1 < partCount) {
-                    await new Promise((r) => setTimeout(r, 450));
+                    await sleep(450);
                 }
             }
 
@@ -1613,17 +2618,75 @@
         }
     }
 
+    function exportFetchedCacheJSON() {
+        const allKeys = Array.from(new Set([
+            ...state.thumbCache.keys(),
+            ...state.detailsCache.keys(),
+            ...state.assetCache.keys(),
+        ]));
+        if (!allKeys.length) return;
+
+        setBusy(`Exporting ${allKeys.length.toLocaleString()} fetched cache entries…`, 'normal');
+        const meta = {
+            format: 'ruc-fetched-cache',
+            version: SCRIPT_VERSION,
+            exportedAt: new Date().toISOString(),
+            count: allKeys.length,
+            thumbs: state.thumbCache.size,
+            details: state.detailsCache.size,
+            models: state.assetCache.size,
+        };
+        const header = JSON.stringify(meta);
+        const chunks = [`${header.slice(0, -1)},"entries":{`];
+        const BATCH = 1000;
+
+        for (let i = 0; i < allKeys.length; i += BATCH) {
+            const slice = allKeys.slice(i, i + BATCH);
+            const str = slice.map((key, idx) => {
+                const rec = {};
+                const thumb = state.thumbCache.get(key);
+                const details = state.detailsCache.get(key);
+                const asset = state.assetCache.get(key);
+                if (thumb) rec.thumb = thumb;
+                if (details) rec.details = details;
+                if (asset) rec.asset = asset;
+                return `${(i === 0 && idx === 0) ? '' : ','}${JSON.stringify(key)}:${JSON.stringify(rec)}`;
+            }).join('');
+            chunks.push(str);
+        }
+        chunks.push('}}');
+
+        const blob = new Blob(chunks, { type: 'application/json' });
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+        const url = URL.createObjectURL(blob);
+        const day = new Date().toISOString().slice(0, 10);
+        const filename = `rolimons-ugc-fetched-cache_${day}_${allKeys.length}items.json`;
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+        setBusy(`Exported ${allKeys.length.toLocaleString()} fetched cache entries (${sizeMb} MB) into sidecar JSON.`, 'ok');
+    }
+
     function unloadArchive() {
+        if (fetchJob.running) {
+            stopFetchJob();
+        }
         state.items = [];
         state.byKey.clear();
         state.loadedFiles = [];
-        state.thumbCache.clear();
-        state.detailsCache.clear();
-        state.assetCache.clear();
         state.selectedKeys.clear();
         state.types.clear();
         state.renderedCount = 0;
-        state.busyText = 'RAM cleared. Import or drop JSON files below.';
+        const kept = getTotalCachedKeyCount();
+        state.busyText = kept > 0
+            ? `Archive tiles unloaded from RAM (${kept.toLocaleString()} fetched cache entries kept). Import or drop JSON files below.`
+            : 'Archive tiles unloaded from RAM. Import or drop JSON files below.';
         state.busyTone = 'normal';
         if (sentinelObserver) {
             sentinelObserver.disconnect();
@@ -1641,17 +2704,26 @@
         bar.id = BAR_ID;
         bar.innerHTML = `
             <div class="ruc-row">
-                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn">Import JSONs (RAM)</button>
-                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported caches and split evenly into the selected number of JSON file(s)">Export Merged</button>
+                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs (RAM)</button>
+                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
-                <button type="button" class="ruc-btn ruc-fetch-menu-btn">Fetch Options ▾</button>
-                <button type="button" class="ruc-btn ruc-fetch-sel-btn" ${state.items.length ? '' : 'disabled'}>Fetch Selected</button>
-                <button type="button" class="ruc-btn ruc-fetch-vis-btn" ${state.items.length ? '' : 'disabled'}>Fetch Rendered (${CHUNK_SIZE})</button>
-                <span class="ruc-status ruc-sel-count">${state.selectedKeys.size} selected</span>
-                <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;">Unload RAM</button>
+                <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
+                    <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options ▾</span>
+                </button>
+                <span class="ruc-fetch-join">
+                    <select class="ruc-select ruc-fetch-target" title="Choose which tiles to fetch">
+                        <option value="rendered">Rendered (0)</option>
+                        <option value="selected">Selected (0)</option>
+                        <option value="all">All Loaded (0)</option>
+                    </select>
+                    <button type="button" class="ruc-btn ruc-btn-ok ruc-fetch-run-btn" title="Fetch enabled API groups for the selected target (skips already-cached items)">Fetch</button>
+                </span>
+                <button type="button" class="ruc-btn ruc-btn-warn ruc-fetch-pause-btn ruc-hidden"><span class="ruc-dot-pulse"></span><span>Pause</span></button>
+                <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-fetch-stop-btn ruc-hidden">Stop</button>
+                <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${state.search.replace(/"/g, '&quot;')}">
+                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
@@ -1678,13 +2750,21 @@
                     <option value="free">Free only</option>
                     <option value="max">Max R$</option>
                 </select>
-                <input type="number" class="ruc-input ruc-max-price" style="width:90px;" placeholder="Max R$" value="${state.maxPrice}">
-                <label class="ruc-check">From <input type="date" class="ruc-input ruc-date-start" value="${state.dateStart}"></label>
-                <label class="ruc-check">To <input type="date" class="ruc-input ruc-date-end" value="${state.dateEnd}"></label>
+                <input type="number" class="ruc-input ruc-max-price" style="width:90px;" placeholder="Max R$" value="${escapeHtml(state.maxPrice)}">
+                <label class="ruc-check">From <input type="date" class="ruc-input ruc-date-start" value="${escapeHtml(state.dateStart)}"></label>
+                <label class="ruc-check">To <input type="date" class="ruc-input ruc-date-end" value="${escapeHtml(state.dateEnd)}"></label>
             </div>
             <div class="ruc-chips"></div>
-            <div class="ruc-status ruc-status-main ${state.busyTone !== 'normal' ? `is-${state.busyTone}` : ''}">${state.busyText || (state.items.length ? `RAM Archive: ${state.items.length.toLocaleString()} items across ${state.loadedFiles.length} file(s). Drop more .json files here.` : 'No JSON files loaded yet. Click Import JSONs or drop your exported splits here.')}</div>
+            <div class="ruc-prog-wrap ruc-hidden">
+                <div class="ruc-prog-head">
+                    <span class="ruc-prog-lbl">Fetching…</span>
+                    <span class="ruc-prog-pct">0%</span>
+                </div>
+                <div class="ruc-prog-track"><div class="ruc-prog-fill"></div></div>
+            </div>
+            <div class="ruc-status ruc-status-main ${state.busyTone !== 'normal' ? `is-${state.busyTone}` : ''}">${escapeHtml(state.busyText || (state.items.length ? `RAM Archive: ${state.items.length.toLocaleString()} items across ${state.loadedFiles.length} file(s). Drop archive or fetched-cache .json files here.` : 'No archive JSON files loaded yet. Click Import JSONs or drop archive / fetched-cache .json files here.'))}</div>
         `;
+
         const dock = document.createElement('div');
         dock.id = 'ruc-bar-dock';
         dock.appendChild(bar);
@@ -1695,6 +2775,11 @@
         bar.querySelector('.ruc-trans').value = state.transparencyFilter;
         bar.querySelector('.ruc-sort').value = state.sort;
         bar.querySelector('.ruc-price-mode').value = state.priceMode;
+        bar.querySelector('.ruc-fetch-target').value = state.fetchTarget;
+
+        if (state.dropdownOpen) {
+            bar.appendChild(buildFetchDropdown());
+        }
 
         const wireDropTarget = (el) => {
             el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('ruc-drop'); });
@@ -1711,31 +2796,34 @@
         bar.querySelector('.ruc-fetch-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             state.dropdownOpen = !state.dropdownOpen;
+            state.confirmClearCache = false;
             const existing = bar.querySelector('.ruc-dropdown');
             if (existing) existing.remove();
             if (state.dropdownOpen) bar.appendChild(buildFetchDropdown());
         });
-
-        const getSelectedItems = () => state.items.filter((it) => state.selectedKeys.has(it.key));
-        const getRenderedItems = () => {
-            const filtered = getFilteredSortedItems();
-            return filtered.slice(0, Math.min(filtered.length, state.renderedCount || CHUNK_SIZE));
-        };
 
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
         bar.querySelector('.ruc-export-parts').addEventListener('input', (e) => {
             const n = Math.floor(Number(e.target.value));
             if (Number.isFinite(n) && n >= 1) state.exportParts = Math.min(50, n);
         });
-        bar.querySelector('.ruc-fetch-sel-btn').addEventListener('click', () => runManualFetch(getSelectedItems()));
-        bar.querySelector('.ruc-fetch-vis-btn').addEventListener('click', () => runManualFetch(getRenderedItems()));
+        bar.querySelector('.ruc-fetch-target').addEventListener('change', (e) => {
+            state.fetchTarget = e.target.value;
+            syncFetchControlsUI();
+            refreshDropdownSummaryIfOpen();
+        });
+        bar.querySelector('.ruc-fetch-run-btn').addEventListener('click', runBulkFetch);
+        bar.querySelector('.ruc-fetch-pause-btn').addEventListener('click', togglePauseFetchJob);
+        bar.querySelector('.ruc-fetch-stop-btn').addEventListener('click', () => stopFetchJob('Fetch stopped by user.', 'warn'));
         bar.querySelector('.ruc-unload-btn').addEventListener('click', unloadArchive);
 
         if (state.items.length === 0) {
+            syncFetchControlsUI(0);
+            updateFetchProgressUI();
             const emptyBox = document.createElement('div');
             emptyBox.className = 'ruc-empty-drop';
             emptyBox.innerHTML = `
-                <div>Drop one or more exported Rolimon's UGC <b>.json</b> files here (stored in RAM only — clears on refresh).</div>
+                <div>Drop one or more exported Rolimon's UGC <b>.json</b> archives (or fetched-cache sidecar <b>.json</b> files) here.</div>
                 <button type="button" class="ruc-btn ruc-btn-primary">Choose JSON Files</button>
             `;
             emptyBox.querySelector('button').addEventListener('click', () => ensureFileInput().click());
@@ -1774,6 +2862,7 @@
         shell.appendChild(sentinel);
 
         renderChunks(getFilteredSortedItems(), true);
+        updateFetchProgressUI();
 
         if (sentinelObserver) sentinelObserver.disconnect();
         sentinelObserver = new IntersectionObserver((entries) => {
@@ -1787,14 +2876,17 @@
     }
 
     // =========================================================================
-    // 7. GLOBAL LISTENERS & SLOT OBSERVER
+    // 8. GLOBAL LISTENERS, IDB PRELOAD & SLOT OBSERVER
     // =========================================================================
     document.addEventListener('click', (e) => {
         if (state.dropdownOpen && !e.target.closest?.('.ruc-dropdown, .ruc-fetch-menu-btn')) {
             state.dropdownOpen = false;
+            state.confirmClearCache = false;
             document.querySelector(`#${BAR_ID} .ruc-dropdown`)?.remove();
         }
     });
+
+    window.addEventListener('resize', syncStickyOffset, { passive: true });
 
     let mountTimer = null;
     const slotObserver = new MutationObserver(() => {
@@ -1805,7 +2897,15 @@
         }, 120);
     });
 
-    window.addEventListener('resize', syncStickyOffset, { passive: true });
     slotObserver.observe(document.body, { childList: true, subtree: true });
     ensureSlotButtonsMounted();
+
+    if (state.saveLocal) {
+        idbLoadAll().then(() => {
+            if (state.open) {
+                syncFetchControlsUI();
+                refreshDropdownSummaryIfOpen();
+            }
+        });
+    }
 })();
