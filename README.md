@@ -51,7 +51,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 2. Roblox Catalog Creator Blocker
-<img width="655" height="601" alt="Screenshot 2026-12-13 014440" src="https://github.com/user-attachments/assets/8f63821e-feb1-4af2-a864-52019387df2e" />
+<img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
 * Hide catalog items from specific Users, Groups, or title keywords on `/catalog` and `/marketplace`.
 * **Blocked & Allowed Keywords:** Block or allow case-insensitive words and phrases in catalog item titles directly from the **Blocked** and **Allowed** tabs in the Manager modal (each supporting Groups, Users, and Keywords).
