@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.17
+// @version      1.0.18
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.17';
+    const SCRIPT_VERSION = '1.0.18';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -772,6 +772,21 @@
             display: flex;
             align-items: center;
             justify-content: center;
+        }
+        .ruc-thumb-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
+        }
+        .ruc-thumb-link:focus-visible {
+            outline: 2px solid #335fff;
+            outline-offset: -2px;
+            border-radius: 8px;
         }
         .ruc-thumb-wrap img {
             width: 100%;
@@ -2301,6 +2316,14 @@
             return ph;
         };
 
+        const thumbLink = document.createElement('a');
+        thumbLink.className = 'ruc-thumb-link';
+        thumbLink.href = it.url;
+        thumbLink.target = '_blank';
+        thumbLink.rel = 'noopener';
+        thumbLink.title = it.name;
+        thumbLink.setAttribute('aria-label', it.name);
+
         if (thumb?.url) {
             const img = document.createElement('img');
             img.src = thumb.url;
@@ -2309,17 +2332,18 @@
             img.addEventListener('error', () => {
                 img.replaceWith(makePlaceholder(`${it.itemType} #${it.id}`));
             }, { once: true });
-            thumbWrap.appendChild(img);
+            thumbLink.appendChild(img);
         } else {
-            thumbWrap.appendChild(makePlaceholder(thumb?.state ? thumb.state : `${it.itemType} #${it.id}`));
+            thumbLink.appendChild(makePlaceholder(thumb?.state ? thumb.state : `${it.itemType} #${it.id}`));
         }
-        thumbWrap.appendChild(cb);
+        thumbWrap.append(thumbLink, cb);
 
         const title = document.createElement('a');
         title.className = 'ruc-title item-card-name';
         title.href = it.url;
         title.target = '_blank';
         title.rel = 'noopener';
+        title.title = it.name;
         title.textContent = it.name;
 
         const creatorLine = document.createElement('div');
@@ -2421,13 +2445,14 @@
     function patchCardInPlace(li, it) {
         if (!li || !it) return;
 
-        // 1. Thumbnail (leaves checkbox & external corner badges intact)
+        // 1. Thumbnail (leaves link, checkbox & external corner badges intact)
         const thumbWrap = li.querySelector('.ruc-thumb-wrap');
         if (thumbWrap) {
+            const thumbHost = thumbWrap.querySelector('.ruc-thumb-link') || thumbWrap;
             const thumb = state.thumbCache.get(it.key);
-            const existingImg = thumbWrap.querySelector('img');
-            const existingPh = thumbWrap.querySelector('.ruc-thumb-placeholder');
-            const cb = thumbWrap.querySelector('.ruc-select-box');
+            const existingImg = thumbHost.querySelector('img');
+            const existingPh = thumbHost.querySelector('.ruc-thumb-placeholder');
+            const cb = thumbHost === thumbWrap ? thumbWrap.querySelector('.ruc-select-box') : null;
             const makePlaceholder = (label) => {
                 const ph = document.createElement('div');
                 ph.className = 'ruc-thumb-placeholder';
@@ -2445,8 +2470,8 @@
                     }, { once: true });
                     if (existingImg) existingImg.replaceWith(img);
                     else if (existingPh) existingPh.replaceWith(img);
-                    else if (cb) thumbWrap.insertBefore(img, cb);
-                    else thumbWrap.prepend(img);
+                    else if (cb) thumbHost.insertBefore(img, cb);
+                    else thumbHost.prepend(img);
                 }
             } else {
                 const phText = thumb?.state ? thumb.state : `${it.itemType} #${it.id}`;
