@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.16
+// @version      1.0.17
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.16';
+    const SCRIPT_VERSION = '1.0.17';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1474,8 +1474,8 @@
             return {
                 status: 'unavailable',
                 price: null,
-                label: 'Hidden / Unavail.',
-                title: `Omitted by Roblox Catalog API (hidden, off-sale, or moderated) · Archive release price: ${origLabel}`,
+                label: 'Hidden / Deleted',
+                title: `Omitted by Roblox Catalog API (hidden or deleted) · Archive release price: ${origLabel}`,
                 cls: 'ruc-price-unavail',
             };
         }
@@ -3186,8 +3186,8 @@
                     <option value="all">Sale: Any</option>
                     <option value="onsale">On Sale only</option>
                     <option value="offsale">Off Sale only</option>
-                    <option value="unavailable">Hidden / Unavailable</option>
-                    <option value="not-onsale">Off Sale or Hidden</option>
+                    <option value="unavailable">Hidden / Deleted</option>
+                    <option value="not-onsale">Not On Sale</option>
                 </select>
                 <select class="ruc-select ruc-price-mode">
                     <option value="all">Price: Any</option>
