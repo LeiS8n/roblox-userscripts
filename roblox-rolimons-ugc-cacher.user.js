@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.8
-// @description  Safely caches Rolimon's UGC notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
+// @version      1.4.9
+// @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
 // @match        https://discord.com/channels/*
@@ -23,8 +23,12 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.8';
+    const SCRIPT_VERSION = '1.4.9';
     const BAR_ID = 'rruc-toolbar';
+    const TARGET_GUILD_ID = '415246288779608064';
+    const TARGET_CHANNEL_ID = '1214363853559693372';
+    const TARGET_CHANNEL_NAME = 'new-ugc';
+    const TARGET_CHANNEL_PATH = `/channels/${TARGET_GUILD_ID}/${TARGET_CHANNEL_ID}`;
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
 
@@ -76,7 +80,6 @@
         {
             id: 'builtin_transparent_full',
             name: 'Transparent UGC — Full (Dec 1, 2024 – Apr 19, 2025)',
-            channel: 'new-ugc',
             keywords: '',
             startDate: '2024-12-01',
             endDate: '2025-04-19',
@@ -86,7 +89,6 @@
         {
             id: 'builtin_transparent_peak',
             name: 'Transparent UGC — Peak (Dec 20, 2024 – Mar 21, 2025)',
-            channel: 'new-ugc',
             keywords: '',
             startDate: '2024-12-20',
             endDate: '2025-03-21',
@@ -103,7 +105,6 @@
 
     const DEFAULT_SESSION = {
         activePresetId: '',
-        channel: 'new-ugc',
         keywords: '',
         startDate: '',
         endDate: '',
@@ -761,6 +762,24 @@
         #${BAR_ID} .rruc-caret.is-open {
             transform: rotate(180deg) !important;
         }
+        #${BAR_ID} .rruc-channel-pill {
+            display: inline-flex !important;
+            align-items: center !important;
+            height: 26px !important;
+            padding: 0 8px !important;
+            border-radius: 5px !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            background: #1e1f22 !important;
+            color: #b5bac1 !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+            font-size: 11.5px !important;
+            white-space: nowrap !important;
+            user-select: none !important;
+            flex: 1 !important;
+            min-width: 0 !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+        }
         #${BAR_ID} .rruc-hidden,
         .rruc-hidden {
             display: none !important;
@@ -798,12 +817,9 @@
         return `${y}-${m}-${d}`;
     }
 
-    function cleanChannelName(raw) {
-        return String(raw || '')
-            .trim()
-            .replace(/^in:\s*/i, '')
-            .replace(/^#+/, '')
-            .replace(/\s+/g, '');
+    function isInTargetChannel() {
+        const path = window.location.pathname;
+        return path === TARGET_CHANNEL_PATH || path.startsWith(`${TARGET_CHANNEL_PATH}/`);
     }
 
     function cleanKeywords(raw) {
@@ -813,12 +829,10 @@
             .trim();
     }
 
-    function buildQueryString(channel, keywords, afterDate, beforeDate) {
-        // Strict required order: in:channel_here keyword_here after:date_here before:date_here
-        const parts = [];
-        const ch = cleanChannelName(channel);
+    function buildQueryString(keywords, afterDate, beforeDate) {
+        // Strict required order: in:new-ugc keyword_here after:date_here before:date_here
+        const parts = [`in:${TARGET_CHANNEL_NAME}`];
         const kw = cleanKeywords(keywords);
-        if (ch) parts.push(`in:${ch}`);
         if (kw) parts.push(kw);
         if (afterDate) parts.push(`after:${afterDate}`);
         if (beforeDate) parts.push(`before:${beforeDate}`);
@@ -847,7 +861,6 @@
         if (startMs === null || endMs === null || startMs > endMs) return [];
 
         const step = Math.max(1, Math.min(30, Math.floor(Number(session.stepDays) || 3)));
-        const ch = cleanChannelName(session.channel);
         const kw = cleanKeywords(session.keywords);
         const batches = [];
 
@@ -858,10 +871,10 @@
             const endLabel = formatIsoDateUtc(curEnd);
             const afterDate = formatIsoDateUtc(curStart - DAY_MS);
             const beforeDate = formatIsoDateUtc(curEnd + DAY_MS);
-            const query = buildQueryString(ch, kw, afterDate, beforeDate);
+            const query = buildQueryString(kw, afterDate, beforeDate);
             batches.push({
                 index: batches.length,
-                channel: ch,
+                channel: TARGET_CHANNEL_NAME,
                 keywords: kw,
                 startLabel,
                 endLabel,
@@ -1071,17 +1084,6 @@
         return `${page}|${total}|${items.length}|${firstLink}|${lastLink}|${stateTag}`;
     }
 
-    function detectCurrentChannelName() {
-        const heading =
-            document.querySelector('main h1, [class*="titleWrapper_"] h1, [class*="chat_"] h1') ||
-            document.querySelector('[aria-label*="channel" i] h1');
-        if (heading) {
-            const cleaned = cleanChannelName(heading.textContent);
-            if (cleaned && /^[a-z0-9_-]{2,64}$/i.test(cleaned)) return cleaned;
-        }
-        return '';
-    }
-
     function parsePriceValue(raw) {
         const s = String(raw || '').trim();
         if (!s) return { price: null, priceRaw: '' };
@@ -1253,6 +1255,7 @@
     }
 
     function scanVisibleResults() {
+        if (!isInTargetChannel()) return { matched: 0, added: 0, page: null };
         const section = getSearchSection();
         if (!section) return { matched: 0, added: 0, page: null };
 
@@ -1553,6 +1556,7 @@
 
         while (Date.now() - start < timeoutMs) {
             if (token !== autoRunToken) return { ok: false, reason: 'stopped' };
+            if (!isInTargetChannel()) return { ok: false, reason: 'left_channel' };
             if (hasCaptchaOrVerification()) return { ok: false, reason: 'captcha' };
             if (!(await waitWhilePausedOrHidden(token))) return { ok: false, reason: 'stopped' };
 
@@ -1764,6 +1768,7 @@
 
         while (token === autoRunToken) {
             if (!(await waitWhilePausedOrHidden(token))) return { ok: false, reason: 'stopped' };
+            if (!isInTargetChannel()) return { ok: false, reason: 'left_channel' };
             if (hasCaptchaOrVerification()) return { ok: false, reason: 'captcha' };
 
             const liveSection = getSearchSection();
@@ -1909,7 +1914,7 @@
     }
 
     async function runMultiBatchOrchestrator() {
-        if (autoPaging) return;
+        if (autoPaging || !isInTargetChannel()) return;
         const runInfo = getPlannedRunInfo();
         const { batches, clampedIndex, planned } = runInfo;
         if (!batches.length || planned <= 0) return;
@@ -2094,7 +2099,7 @@
         const meta = {
             version: SCRIPT_VERSION,
             exportedAt: new Date().toISOString(),
-            channel: curBatch?.channel || cleanChannelName(session.channel) || 'unknown',
+            channel: TARGET_CHANNEL_NAME,
             keywords: curBatch?.keywords ?? cleanKeywords(session.keywords),
             presetName: activePreset?.name || '',
             batchNumber: curBatch ? curBatch.index + 1 : null,
@@ -2170,7 +2175,6 @@
         session.activePresetId = id || '';
         const preset = getAllPresets().find((p) => p.id === id);
         if (preset) {
-            session.channel = preset.channel || 'new-ugc';
             session.keywords = preset.keywords || '';
             session.startDate = preset.startDate || '';
             session.endDate = preset.endDate || '';
@@ -2213,7 +2217,6 @@
             }
         };
 
-        syncInput('.rruc-b-channel', session.channel || '');
         syncInput('.rruc-b-keywords', session.keywords || '');
         syncInput('.rruc-b-step', session.stepDays || 3);
         syncInput('.rruc-b-count', session.splitCount ?? 5);
@@ -2490,6 +2493,7 @@
 
             tipEl.innerHTML = `
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Version</span><span class="rruc-tip-v">v${SCRIPT_VERSION} · ${escapeHtml(paceLabel)}</span></div>
+                <div class="rruc-tip-row"><span class="rruc-tip-k">Channel</span><span class="rruc-tip-v">#${TARGET_CHANNEL_NAME} (Rolimon's)</span></div>
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Cache</span><span class="rruc-tip-v">${totalItems.toLocaleString()} items · ${uniqueTypes} types (~${estMb} MB)</span></div>
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Auto-export</span><span class="rruc-tip-v">${settings.autoExportEach ? 'On (each split)' : 'Off'}</span></div>
                 <div class="rruc-tip-row"><span class="rruc-tip-k">Date Span</span><span class="rruc-tip-v">${escapeHtml(spanStr)}</span></div>
@@ -2501,17 +2505,24 @@
         }
     }
 
+    function unmountToolbar() {
+        if (autoPaging) {
+            stopAutoPaging('Left #new-ugc — stopped.', 'warn');
+        }
+        dataMenuOpen = false;
+        confirmingClear = false;
+        addingPreset = false;
+        const existing = document.getElementById(BAR_ID);
+        if (existing) existing.remove();
+    }
+
     function ensureToolbarMounted() {
+        if (!isInTargetChannel()) {
+            unmountToolbar();
+            return;
+        }
         const section = getSearchSection();
         if (!section) return;
-
-        if (!session.channel) {
-            const detected = detectCurrentChannelName();
-            if (detected) {
-                session.channel = detected;
-                saveSession();
-            }
-        }
 
         const existing = document.getElementById(BAR_ID);
         if (existing && section.contains(existing)) {
@@ -2552,7 +2563,7 @@
                     </div>
                 </div>
                 <div class="rruc-top-right">
-                    <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Expand or collapse preset, channel, keyword & date split setup">
+                    <button type="button" class="rruc-btn rruc-batch-toggle-btn" title="Expand or collapse preset, keyword & date split setup">
                         <span>Setup</span><svg class="rruc-caret" viewBox="0 0 10 6" width="9" height="5" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
                     </button>
                     <button type="button" class="rruc-btn rruc-btn-recording rruc-run-btn">Select Preset</button>
@@ -2564,8 +2575,8 @@
             </div>
             <div class="rruc-batch-box rruc-hidden">
                 <div class="rruc-row">
-                    <select class="rruc-select rruc-b-preset" style="flex:1; min-width:0;" title="Select a saved channel & timeframe preset"></select>
-                    <button type="button" class="rruc-btn rruc-b-preset-add" title="Save current channel, keywords & timeframe as a new preset">+ Save</button>
+                    <select class="rruc-select rruc-b-preset" style="flex:1; min-width:0;" title="Select a saved timeframe & keyword preset"></select>
+                    <button type="button" class="rruc-btn rruc-b-preset-add" title="Save current keywords & timeframe as a new preset">+ Save</button>
                     <button type="button" class="rruc-btn rruc-btn-danger rruc-b-preset-del" title="Delete selected custom preset">Del</button>
                 </div>
                 <div class="rruc-row rruc-preset-save-row rruc-hidden">
@@ -2574,12 +2585,12 @@
                     <button type="button" class="rruc-btn rruc-b-preset-cancel">Cancel</button>
                 </div>
                 <div class="rruc-row rruc-inline-row">
-                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">Channel <input type="text" class="rruc-input rruc-b-channel" style="flex:1; min-width:56px;" placeholder="auto"></label>
+                    <span class="rruc-channel-pill" title="Locked to #${TARGET_CHANNEL_NAME} in Rolimon's Discord server">#${TARGET_CHANNEL_NAME}</span>
                     <label class="rruc-field-lbl" style="flex-shrink:0;" title="Days per split">Days <input type="number" class="rruc-input rruc-b-step" min="1" max="30" style="width:42px; padding:0 5px;"></label>
                     <label class="rruc-field-lbl" style="flex-shrink:0;">Splits <span class="rruc-split-join"><input type="number" class="rruc-input rruc-b-count" min="0" max="500" title="How many splits to cache in this run (0 = all remaining)"><button type="button" class="rruc-btn rruc-b-all" title="Set Splits to all remaining">All</button></span></label>
                 </div>
                 <div class="rruc-row">
-                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">Keyword(s) <input type="text" class="rruc-input rruc-b-keywords" style="flex:1; min-width:120px;" placeholder="Optional (placed between in:channel and after:date)"></label>
+                    <label class="rruc-field-lbl" style="flex:1; min-width:0;">Keyword(s) <input type="text" class="rruc-input rruc-b-keywords" style="flex:1; min-width:120px;" placeholder="Optional (placed between in:${TARGET_CHANNEL_NAME} and after:date)"></label>
                 </div>
                 <div class="rruc-row rruc-inline-row">
                     <label class="rruc-field-lbl" style="flex:1; min-width:0;">Start <input type="date" class="rruc-input rruc-b-start" style="flex:1; min-width:0;"></label>
@@ -2705,7 +2716,6 @@
             const newPreset = {
                 id: `custom_${Date.now()}`,
                 name,
-                channel: cleanChannelName(session.channel) || 'new-ugc',
                 keywords: cleanKeywords(session.keywords),
                 startDate: session.startDate,
                 endDate: session.endDate,
@@ -2740,10 +2750,6 @@
             updateToolbarUI();
         };
 
-        bar.querySelector('.rruc-b-channel').addEventListener('input', (e) => {
-            session.channel = e.target.value;
-            onQueryConfigChange();
-        });
         bar.querySelector('.rruc-b-keywords').addEventListener('input', (e) => {
             session.keywords = e.target.value;
             onQueryConfigChange();
@@ -2814,18 +2820,39 @@
     }
 
     // =========================================================================
-    // 9. OBSERVER BOOTSTRAP
+    // 9. OBSERVER & SPA ROUTE WATCHER BOOTSTRAP
     // =========================================================================
+    function syncChannelState() {
+        if (!isInTargetChannel()) {
+            unmountToolbar();
+            return;
+        }
+        if (getSearchSection()) {
+            ensureToolbarMounted();
+            scanVisibleResults();
+        }
+    }
+
     const observer = new MutationObserver(() => {
         if (scanTimer) return;
         scanTimer = setTimeout(() => {
             scanTimer = null;
-            if (getSearchSection()) {
-                ensureToolbarMounted();
-                scanVisibleResults();
-            }
+            syncChannelState();
         }, 250);
     });
+
+    const wrapHistory = (method) => {
+        const orig = history[method];
+        if (typeof orig !== 'function') return;
+        history[method] = function (...args) {
+            const res = orig.apply(this, args);
+            setTimeout(syncChannelState, 80);
+            return res;
+        };
+    };
+    wrapHistory('pushState');
+    wrapHistory('replaceState');
+    window.addEventListener('popstate', () => setTimeout(syncChannelState, 80));
 
     document.addEventListener('click', (e) => {
         if (dataMenuOpen && !e.target.closest?.('.rruc-menu-wrap')) {
@@ -2836,6 +2863,5 @@
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
-    ensureToolbarMounted();
-    if (getSearchSection()) scanVisibleResults();
+    syncChannelState();
 })();
