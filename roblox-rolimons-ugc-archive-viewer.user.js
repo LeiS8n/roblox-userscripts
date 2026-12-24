@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.14
+// @version      1.0.15
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.14';
+    const SCRIPT_VERSION = '1.0.15';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1870,8 +1870,16 @@
 
             stopFetchJob(`Fetched ${parts.join(', ') || '0 items'}${skipNote}.`, plan.assetAutoSkipped ? 'warn' : 'ok');
 
-            if (typesUpdated || state.transparencyFilter !== 'all' || state.priceMode !== 'all' || state.saleFilter !== 'all' || state.sort === 'price-asc' || state.sort === 'price-desc') {
-                rerenderGridPreserveScroll();
+            const detailsAffectList = fetchedDetails > 0 && (
+                typesUpdated ||
+                state.saleFilter !== 'all' ||
+                state.priceMode !== 'all' ||
+                state.sort === 'price-asc' ||
+                state.sort === 'price-desc'
+            );
+            const modelsAffectList = fetchedModels > 0 && state.transparencyFilter !== 'all';
+            if (detailsAffectList || modelsAffectList) {
+                rerenderGridPreserveScroll(false, typesUpdated);
             } else {
                 refreshDropdownSummaryIfOpen();
             }
@@ -2344,7 +2352,23 @@
 
         const badges = document.createElement('div');
         badges.className = 'ruc-badges';
+        populateCardBadges(badges, it, det);
 
+        card.append(thumbWrap, title, creatorLine, meta, badges);
+
+        if (det && state.fetchOpts.showDescription && det.description) {
+            const desc = document.createElement('div');
+            desc.className = 'ruc-desc';
+            desc.textContent = det.description;
+            card.appendChild(desc);
+        }
+
+        li.appendChild(card);
+        return li;
+    }
+
+    function populateCardBadges(badges, it, det) {
+        badges.textContent = '';
         const assetInfo = state.assetCache.get(it.key);
         if (assetInfo && state.fetchOpts.showTransparency) {
             const pill = document.createElement('span');
@@ -2392,18 +2416,90 @@
             pill.textContent = `Stock: ${det.unitsAvailableForConsumption}`;
             badges.appendChild(pill);
         }
+    }
 
-        card.append(thumbWrap, title, creatorLine, meta, badges);
+    function patchCardInPlace(li, it) {
+        if (!li || !it) return;
 
-        if (det && state.fetchOpts.showDescription && det.description) {
-            const desc = document.createElement('div');
-            desc.className = 'ruc-desc';
-            desc.textContent = det.description;
-            card.appendChild(desc);
+        // 1. Thumbnail (leaves checkbox & external corner badges intact)
+        const thumbWrap = li.querySelector('.ruc-thumb-wrap');
+        if (thumbWrap) {
+            const thumb = state.thumbCache.get(it.key);
+            const existingImg = thumbWrap.querySelector('img');
+            const existingPh = thumbWrap.querySelector('.ruc-thumb-placeholder');
+            const cb = thumbWrap.querySelector('.ruc-select-box');
+            const makePlaceholder = (label) => {
+                const ph = document.createElement('div');
+                ph.className = 'ruc-thumb-placeholder';
+                ph.textContent = label;
+                return ph;
+            };
+            if (thumb?.url) {
+                if (!existingImg || existingImg.getAttribute('src') !== thumb.url) {
+                    const img = document.createElement('img');
+                    img.src = thumb.url;
+                    img.alt = it.name;
+                    img.loading = 'lazy';
+                    img.addEventListener('error', () => {
+                        img.replaceWith(makePlaceholder(`${it.itemType} #${it.id}`));
+                    }, { once: true });
+                    if (existingImg) existingImg.replaceWith(img);
+                    else if (existingPh) existingPh.replaceWith(img);
+                    else if (cb) thumbWrap.insertBefore(img, cb);
+                    else thumbWrap.prepend(img);
+                }
+            } else {
+                const phText = thumb?.state ? thumb.state : `${it.itemType} #${it.id}`;
+                if (existingImg) existingImg.replaceWith(makePlaceholder(phText));
+                else if (existingPh) existingPh.textContent = phText;
+            }
         }
 
-        li.appendChild(card);
-        return li;
+        // 2. Type & Live Price / Sale Status
+        const det = state.detailsCache.get(it.key);
+        const meta = li.querySelector('.ruc-meta');
+        if (meta) {
+            const typeSpan = meta.children[0];
+            const priceSpan = meta.children[1];
+            if (typeSpan) {
+                typeSpan.textContent = formatTypeLabel(it.rawType);
+                typeSpan.title = it.rawType;
+            }
+            if (priceSpan) {
+                if (det && state.fetchOpts.showPrice) {
+                    const live = getLivePriceInfo(it);
+                    priceSpan.textContent = live.label;
+                    priceSpan.title = live.title;
+                    priceSpan.className = live.cls || '';
+                } else {
+                    priceSpan.textContent = it.price === 0 ? 'Free' : (it.price !== null ? `R$ ${it.price}` : (it.priceRaw || '—'));
+                    priceSpan.title = '';
+                    priceSpan.className = '';
+                }
+            }
+        }
+
+        // 3. Badges
+        const badges = li.querySelector('.ruc-badges');
+        if (badges) populateCardBadges(badges, it, det);
+
+        // 4. Description
+        const card = li.querySelector('.ruc-card');
+        if (card) {
+            const existingDesc = card.querySelector('.ruc-desc');
+            if (det && state.fetchOpts.showDescription && det.description) {
+                if (existingDesc) {
+                    existingDesc.textContent = det.description;
+                } else {
+                    const desc = document.createElement('div');
+                    desc.className = 'ruc-desc';
+                    desc.textContent = det.description;
+                    card.appendChild(desc);
+                }
+            } else if (existingDesc) {
+                existingDesc.remove();
+            }
+        }
     }
 
     function patchRenderedCards(keys) {
@@ -2414,7 +2510,16 @@
             if (!existing) continue;
             const it = state.byKey.get(key);
             if (!it) continue;
-            existing.replaceWith(buildCardEl(it));
+            patchCardInPlace(existing, it);
+        }
+    }
+
+    function patchAllRenderedCards() {
+        const grid = document.getElementById(GRID_ID);
+        if (!grid) return;
+        for (const li of grid.children) {
+            const it = state.byKey.get(li.dataset.key);
+            if (it) patchCardInPlace(li, it);
         }
     }
 
@@ -2532,12 +2637,92 @@
         });
     }
 
-    function rerenderGridPreserveScroll() {
-        const y = window.scrollY;
-        refreshTypeChips();
+    function getVisibleScrollAnchors() {
+        const grid = document.getElementById(GRID_ID);
+        if (!grid) return { anchors: [], scrollY: window.scrollY };
+        const dock = document.getElementById('ruc-bar-dock');
+        const minTop = dock ? Math.round(dock.getBoundingClientRect().bottom) : 0;
+        const anchors = [];
+        const cards = grid.children;
+        for (let i = 0; i < cards.length && anchors.length < 16; i++) {
+            const r = cards[i].getBoundingClientRect();
+            if (r.bottom > minTop + 4) {
+                anchors.push({ key: cards[i].dataset.key, top: r.top });
+            }
+        }
+        return { anchors, scrollY: window.scrollY };
+    }
+
+    function restoreVisibleScrollAnchor(snap) {
+        if (!snap) return;
+        const grid = document.getElementById(GRID_ID);
+        if (grid && snap.anchors.length) {
+            for (const a of snap.anchors) {
+                const el = grid.querySelector(`li.ruc-card-wrap[data-key="${CSS.escape(a.key)}"]`);
+                if (el) {
+                    const delta = el.getBoundingClientRect().top - a.top;
+                    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+                    return;
+                }
+            }
+        }
+        window.scrollTo(0, snap.scrollY);
+    }
+
+    function rerenderGridPreserveScroll(forcePatch = true, updateChips = true) {
+        const grid = document.getElementById(GRID_ID);
+        if (!grid) return;
+
+        const snap = getVisibleScrollAnchors();
+        if (updateChips) refreshTypeChips();
+
         const filtered = getFilteredSortedItems();
-        renderChunks(filtered, true);
-        window.scrollTo(0, y);
+        const desiredCount = Math.min(filtered.length, Math.max(CHUNK_SIZE, state.renderedCount || CHUNK_SIZE));
+        const desiredSlice = filtered.slice(0, desiredCount);
+
+        // If the rendered items and order are unchanged, patch in place and skip DOM rebuild
+        let sameOrder = grid.children.length === desiredSlice.length;
+        if (sameOrder) {
+            for (let i = 0; i < desiredSlice.length; i++) {
+                if (grid.children[i].dataset.key !== desiredSlice[i].key) {
+                    sameOrder = false;
+                    break;
+                }
+            }
+        }
+
+        if (sameOrder) {
+            if (forcePatch) patchAllRenderedCards();
+            state.renderedCount = desiredSlice.length;
+        } else {
+            const existingByKey = new Map();
+            for (const li of Array.from(grid.children)) {
+                existingByKey.set(li.dataset.key, li);
+            }
+            const frag = document.createDocumentFragment();
+            for (const it of desiredSlice) {
+                const reused = existingByKey.get(it.key);
+                if (reused) {
+                    if (forcePatch) patchCardInPlace(reused, it);
+                    frag.appendChild(reused);
+                } else {
+                    frag.appendChild(buildCardEl(it));
+                }
+            }
+            grid.replaceChildren(frag);
+            state.renderedCount = desiredSlice.length;
+            restoreVisibleScrollAnchor(snap);
+        }
+
+        syncFetchControlsUI(filtered.length);
+        refreshDropdownSummaryIfOpen();
+
+        const sentinel = document.getElementById('ruc-sentinel');
+        if (sentinel) {
+            sentinel.textContent = state.renderedCount < filtered.length
+                ? `Showing ${state.renderedCount.toLocaleString()} / ${filtered.length.toLocaleString()} (scroll for more)`
+                : `Showing all ${filtered.length.toLocaleString()} matching items`;
+        }
     }
 
     function updateDropdownDynamicSections(dd) {
@@ -2695,7 +2880,7 @@
                 savePrefs();
                 updateDropdownDynamicSections(dd);
                 if (state.items.length > 0 && key.startsWith('show')) {
-                    rerenderGridPreserveScroll();
+                    patchAllRenderedCards();
                 }
             });
         });
