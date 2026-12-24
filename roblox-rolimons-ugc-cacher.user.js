@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.9
+// @version      1.4.10
 // @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,12 +23,12 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.9';
+    const SCRIPT_VERSION = '1.4.10';
     const BAR_ID = 'rruc-toolbar';
     const TARGET_GUILD_ID = '415246288779608064';
-    const TARGET_CHANNEL_ID = '1214363853559693372';
+    const TARGET_GUILD_PATH = `/channels/${TARGET_GUILD_ID}`;
     const TARGET_CHANNEL_NAME = 'new-ugc';
-    const TARGET_CHANNEL_PATH = `/channels/${TARGET_GUILD_ID}/${TARGET_CHANNEL_ID}`;
+    const TARGET_CHANNEL_FILTER_RE = new RegExp(`(?:^|\\s)in:${TARGET_CHANNEL_NAME}(?:\\s|$)`, 'i');
     const DISCORD_MAX_RESULTS = 10000;
     const DAY_MS = 86400000;
 
@@ -762,24 +762,6 @@
         #${BAR_ID} .rruc-caret.is-open {
             transform: rotate(180deg) !important;
         }
-        #${BAR_ID} .rruc-channel-pill {
-            display: inline-flex !important;
-            align-items: center !important;
-            height: 26px !important;
-            padding: 0 8px !important;
-            border-radius: 5px !important;
-            border: 1px solid rgba(255, 255, 255, 0.1) !important;
-            background: #1e1f22 !important;
-            color: #b5bac1 !important;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
-            font-size: 11.5px !important;
-            white-space: nowrap !important;
-            user-select: none !important;
-            flex: 1 !important;
-            min-width: 0 !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-        }
         #${BAR_ID} .rruc-hidden,
         .rruc-hidden {
             display: none !important;
@@ -817,9 +799,22 @@
         return `${y}-${m}-${d}`;
     }
 
-    function isInTargetChannel() {
+    function isInTargetGuild() {
         const path = window.location.pathname;
-        return path === TARGET_CHANNEL_PATH || path.startsWith(`${TARGET_CHANNEL_PATH}/`);
+        return path === TARGET_GUILD_PATH || path.startsWith(`${TARGET_GUILD_PATH}/`);
+    }
+
+    function hasTargetChannelSearch() {
+        const editor = getSearchEditor();
+        if (!editor) return false;
+        const norm = normalizeSearchQuery(getEditorRawText(editor));
+        return TARGET_CHANNEL_FILTER_RE.test(norm);
+    }
+
+    function isToolbarEligible() {
+        if (!isInTargetGuild()) return false;
+        if (autoPaging) return true;
+        return Boolean(getSearchSection()) && hasTargetChannelSearch();
     }
 
     function cleanKeywords(raw) {
@@ -1255,7 +1250,7 @@
     }
 
     function scanVisibleResults() {
-        if (!isInTargetChannel()) return { matched: 0, added: 0, page: null };
+        if (!isToolbarEligible()) return { matched: 0, added: 0, page: null };
         const section = getSearchSection();
         if (!section) return { matched: 0, added: 0, page: null };
 
@@ -1556,7 +1551,7 @@
 
         while (Date.now() - start < timeoutMs) {
             if (token !== autoRunToken) return { ok: false, reason: 'stopped' };
-            if (!isInTargetChannel()) return { ok: false, reason: 'left_channel' };
+            if (!isInTargetGuild()) return { ok: false, reason: 'left_server' };
             if (hasCaptchaOrVerification()) return { ok: false, reason: 'captcha' };
             if (!(await waitWhilePausedOrHidden(token))) return { ok: false, reason: 'stopped' };
 
@@ -1768,7 +1763,7 @@
 
         while (token === autoRunToken) {
             if (!(await waitWhilePausedOrHidden(token))) return { ok: false, reason: 'stopped' };
-            if (!isInTargetChannel()) return { ok: false, reason: 'left_channel' };
+            if (!isInTargetGuild()) return { ok: false, reason: 'left_server' };
             if (hasCaptchaOrVerification()) return { ok: false, reason: 'captcha' };
 
             const liveSection = getSearchSection();
@@ -1914,7 +1909,7 @@
     }
 
     async function runMultiBatchOrchestrator() {
-        if (autoPaging || !isInTargetChannel()) return;
+        if (autoPaging || !isInTargetGuild()) return;
         const runInfo = getPlannedRunInfo();
         const { batches, clampedIndex, planned } = runInfo;
         if (!batches.length || planned <= 0) return;
@@ -2507,7 +2502,7 @@
 
     function unmountToolbar() {
         if (autoPaging) {
-            stopAutoPaging('Left #new-ugc — stopped.', 'warn');
+            stopAutoPaging("Left Rolimon's server — stopped.", 'warn');
         }
         dataMenuOpen = false;
         confirmingClear = false;
@@ -2517,7 +2512,7 @@
     }
 
     function ensureToolbarMounted() {
-        if (!isInTargetChannel()) {
+        if (!isToolbarEligible()) {
             unmountToolbar();
             return;
         }
@@ -2584,9 +2579,8 @@
                     <button type="button" class="rruc-btn rruc-btn-primary rruc-b-preset-confirm">Save</button>
                     <button type="button" class="rruc-btn rruc-b-preset-cancel">Cancel</button>
                 </div>
-                <div class="rruc-row rruc-inline-row">
-                    <span class="rruc-channel-pill" title="Locked to #${TARGET_CHANNEL_NAME} in Rolimon's Discord server">#${TARGET_CHANNEL_NAME}</span>
-                    <label class="rruc-field-lbl" style="flex-shrink:0;" title="Days per split">Days <input type="number" class="rruc-input rruc-b-step" min="1" max="30" style="width:42px; padding:0 5px;"></label>
+                <div class="rruc-row rruc-inline-row" style="justify-content:space-between;">
+                    <label class="rruc-field-lbl" style="flex-shrink:0;" title="Days per split">Days / Split <input type="number" class="rruc-input rruc-b-step" min="1" max="30" style="width:46px; padding:0 5px;"></label>
                     <label class="rruc-field-lbl" style="flex-shrink:0;">Splits <span class="rruc-split-join"><input type="number" class="rruc-input rruc-b-count" min="0" max="500" title="How many splits to cache in this run (0 = all remaining)"><button type="button" class="rruc-btn rruc-b-all" title="Set Splits to all remaining">All</button></span></label>
                 </div>
                 <div class="rruc-row">
@@ -2823,7 +2817,7 @@
     // 9. OBSERVER & SPA ROUTE WATCHER BOOTSTRAP
     // =========================================================================
     function syncChannelState() {
-        if (!isInTargetChannel()) {
+        if (!isToolbarEligible()) {
             unmountToolbar();
             return;
         }
