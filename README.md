@@ -214,7 +214,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="295" height="163" alt="Screenshot 2026-12-23 021951" src="https://github.com/user-attachments/assets/2cad2710-5dde-4e49-92bb-10f92070baaa" />
+<img width="293" height="184" alt="Screenshot 2026-12-23 210923" src="https://github.com/user-attachments/assets/228b9dd6-ac96-4712-8273-ecc28c3e13aa" />
 
 </details>
 
