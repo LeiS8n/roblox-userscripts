@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.15
+// @version      1.0.16
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.15';
+    const SCRIPT_VERSION = '1.0.16';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -2565,6 +2565,12 @@
         const stopBtn = bar.querySelector('.ruc-fetch-stop-btn');
         if (stopBtn) stopBtn.classList.toggle('ruc-hidden', !fetchJob.running);
 
+        const clearSelBtn = bar.querySelector('.ruc-clear-sel-btn');
+        if (clearSelBtn) {
+            const showClearSel = state.fetchTarget === 'selected' && selCount > 0 && !fetchJob.running;
+            clearSelBtn.classList.toggle('ruc-hidden', !showClearSel);
+        }
+
         const optBtn = bar.querySelector('.ruc-fetch-menu-btn');
         if (optBtn) {
             const dot = optBtn.querySelector('.ruc-dot-green');
@@ -3150,6 +3156,7 @@
                 </span>
                 <button type="button" class="ruc-btn ruc-btn-warn ruc-fetch-pause-btn ruc-hidden"><span class="ruc-dot-pulse"></span><span>Pause</span></button>
                 <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-fetch-stop-btn ruc-hidden">Stop</button>
+                <button type="button" class="ruc-btn ruc-clear-sel-btn ruc-hidden" title="Uncheck all selected tiles">Clear Selected</button>
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
@@ -3253,6 +3260,15 @@
         bar.querySelector('.ruc-fetch-run-btn').addEventListener('click', runBulkFetch);
         bar.querySelector('.ruc-fetch-pause-btn').addEventListener('click', togglePauseFetchJob);
         bar.querySelector('.ruc-fetch-stop-btn').addEventListener('click', () => stopFetchJob('Fetch stopped by user.', 'warn'));
+        bar.querySelector('.ruc-clear-sel-btn').addEventListener('click', () => {
+            if (fetchJob.running || state.selectedKeys.size === 0) return;
+            state.selectedKeys.clear();
+            document.querySelectorAll(`#${GRID_ID} .ruc-select-box`).forEach((cb) => {
+                cb.checked = false;
+            });
+            syncFetchControlsUI();
+            refreshDropdownSummaryIfOpen();
+        });
         bar.querySelector('.ruc-unload-btn').addEventListener('click', unloadArchive);
 
         if (state.items.length === 0) {
