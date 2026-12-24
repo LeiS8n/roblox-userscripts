@@ -202,7 +202,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 12. Roblox Rolimon's UGC Discord Cacher
-<img width="389" height="240" alt="Screenshot 2026-12-23 020025" src="https://github.com/user-attachments/assets/fc1e1e0a-579c-43a6-af88-104a48705861" />
+<img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
 
 * Safely caches Rolimon's UGC notifier embeds directly from Discord web search (zero Roblox API calls) into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
 * **Locked to Rolimon's `in:new-ugc` Searches:** Built specifically for the Rolimon's bot embed format and activates from any channel in the [**Rolimon's Discord server**](https://discord.com/invite/rolimons) whenever your search includes `in:new-ugc` (targeting [**`#new-ugc`**](https://discord.com/channels/415246288779608064/1214363853559693372)), automatically unmounting if you clear the filter or switch servers.
