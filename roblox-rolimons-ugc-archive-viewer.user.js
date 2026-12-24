@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.18
+// @version      1.0.19
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.18';
+    const SCRIPT_VERSION = '1.0.19';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -757,10 +757,35 @@
             border: 1px solid rgba(255, 255, 255, 0.09);
             box-sizing: border-box;
             height: 100%;
+            transition: border-color 0.14s ease;
+        }
+        .ruc-card.item-card-container:hover {
+            border-color: rgba(255, 255, 255, 0.24);
         }
         body.light-theme .ruc-card.item-card-container {
             background: #ffffff;
             border-color: rgba(0, 0, 0, 0.12);
+        }
+        body.light-theme .ruc-card.item-card-container:hover {
+            border-color: rgba(0, 0, 0, 0.28);
+        }
+        .ruc-card-bg-link {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            border-radius: inherit;
+            text-decoration: none;
+        }
+        .ruc-card-body-link {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
         }
         .ruc-thumb-wrap.item-card-thumb-container {
             position: relative;
@@ -774,6 +799,8 @@
             justify-content: center;
         }
         .ruc-thumb-link {
+            position: relative;
+            z-index: 2;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -804,13 +831,15 @@
             position: absolute;
             top: 6px;
             left: 6px;
-            z-index: 3;
+            z-index: 4;
             width: 16px;
             height: 16px;
             cursor: pointer;
             accent-color: #335fff;
         }
         .ruc-title.item-card-name {
+            position: relative;
+            z-index: 2;
             font-size: 12.5px;
             font-weight: 600;
             color: #f3f4f6;
@@ -820,8 +849,14 @@
             white-space: nowrap;
             display: block;
         }
+        .ruc-title.item-card-name:hover {
+            text-decoration: underline;
+        }
         body.light-theme .ruc-title.item-card-name { color: #111214; }
         .ruc-creator-line.item-card-secondary-info {
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
             font-size: 11px;
             color: #9ca3af;
             overflow: hidden;
@@ -829,9 +864,15 @@
             white-space: nowrap;
         }
         .ruc-creator.creator-name {
+            position: relative;
+            z-index: 3;
+            pointer-events: auto;
             color: #cbd5e1;
             text-decoration: none;
             font-size: 11px;
+        }
+        .ruc-creator.creator-name:hover {
+            text-decoration: underline;
         }
         body.light-theme .ruc-creator.creator-name { color: #374151; }
         .ruc-meta.item-card-price {
@@ -2378,14 +2419,30 @@
         badges.className = 'ruc-badges';
         populateCardBadges(badges, it, det);
 
-        card.append(thumbWrap, title, creatorLine, meta, badges);
+        const bgLink = document.createElement('a');
+        bgLink.className = 'ruc-card-bg-link';
+        bgLink.href = it.url;
+        bgLink.target = '_blank';
+        bgLink.rel = 'noopener';
+        bgLink.tabIndex = -1;
+        bgLink.setAttribute('aria-hidden', 'true');
+
+        const bodyLink = document.createElement('a');
+        bodyLink.className = 'ruc-card-body-link';
+        bodyLink.href = it.url;
+        bodyLink.target = '_blank';
+        bodyLink.rel = 'noopener';
+        bodyLink.tabIndex = -1;
+        bodyLink.append(meta, badges);
 
         if (det && state.fetchOpts.showDescription && det.description) {
             const desc = document.createElement('div');
             desc.className = 'ruc-desc';
             desc.textContent = det.description;
-            card.appendChild(desc);
+            bodyLink.appendChild(desc);
         }
+
+        card.append(bgLink, thumbWrap, title, creatorLine, bodyLink);
 
         li.appendChild(card);
         return li;
@@ -2509,9 +2566,9 @@
         if (badges) populateCardBadges(badges, it, det);
 
         // 4. Description
-        const card = li.querySelector('.ruc-card');
-        if (card) {
-            const existingDesc = card.querySelector('.ruc-desc');
+        const descHost = li.querySelector('.ruc-card-body-link') || li.querySelector('.ruc-card');
+        if (descHost) {
+            const existingDesc = descHost.querySelector('.ruc-desc');
             if (det && state.fetchOpts.showDescription && det.description) {
                 if (existingDesc) {
                     existingDesc.textContent = det.description;
@@ -2519,7 +2576,7 @@
                     const desc = document.createElement('div');
                     desc.className = 'ruc-desc';
                     desc.textContent = det.description;
-                    card.appendChild(desc);
+                    descHost.appendChild(desc);
                 }
             } else if (existingDesc) {
                 existingDesc.remove();
