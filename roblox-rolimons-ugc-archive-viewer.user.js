@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.12
+// @version      1.0.13
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.12';
+    const SCRIPT_VERSION = '1.0.13';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -120,6 +120,7 @@
         dateStart: '',
         dateEnd: '',
         transparencyFilter: 'all', // all | transparent | opaque | inspected
+        saleFilter: 'all',         // all | onsale | offsale | unavailable | not-onsale
         sort: 'newest',            // newest | oldest | price-asc | price-desc | creator
         fetchTarget: 'rendered',   // rendered | selected | all
         pace: PACE_PROFILES[savedPrefs.pace] ? savedPrefs.pace : 'safe',
@@ -825,6 +826,16 @@
             justify-content: space-between;
             gap: 6px;
         }
+        .ruc-price-offsale {
+            color: #fbbf24;
+            font-weight: 600;
+        }
+        .ruc-price-unavail {
+            color: #f87171;
+            font-weight: 600;
+        }
+        body.light-theme .ruc-price-offsale { color: #b45309; }
+        body.light-theme .ruc-price-unavail { color: #b91c1c; }
         .ruc-badges {
             display: flex;
             flex-wrap: wrap;
@@ -1423,14 +1434,93 @@
     // =========================================================================
     function trimDetailsRow(row) {
         if (!row || typeof row !== 'object') return null;
+        const livePrice = typeof row.price === 'number'
+            ? row.price
+            : (typeof row.lowestPrice === 'number' ? row.lowestPrice : null);
         return {
-            price: typeof row.price === 'number' ? row.price : null,
+            price: livePrice,
             priceStatus: row.priceStatus || '',
             unitsAvailableForConsumption: row.unitsAvailableForConsumption ?? null,
             favoriteCount: typeof row.favoriteCount === 'number' ? row.favoriteCount : null,
             description: typeof row.description === 'string' ? row.description.slice(0, 500) : '',
             assetType: row.assetType || null,
             fetchedAt: row.fetchedAt || Date.now(),
+        };
+    }
+
+    function getLivePriceInfo(it) {
+        const det = state.detailsCache.get(it.key);
+        const origLabel = it.price === 0 ? 'Free' : (it.price !== null ? `R$ ${it.price}` : (it.priceRaw || '—'));
+
+        if (!det) {
+            return {
+                status: 'unfetched',
+                price: it.price,
+                label: origLabel,
+                title: 'Archive release price (live details not fetched)',
+                cls: '',
+            };
+        }
+
+        const ps = String(det.priceStatus || '').trim();
+        const psLow = ps.toLowerCase();
+
+        if (psLow === 'unavailable') {
+            return {
+                status: 'unavailable',
+                price: null,
+                label: 'Hidden / Unavail.',
+                title: `Omitted by Roblox Catalog API (hidden, off-sale, or moderated) · Archive release price: ${origLabel}`,
+                cls: 'ruc-price-unavail',
+            };
+        }
+
+        if (psLow === 'off sale' || psLow === 'no resellers') {
+            return {
+                status: 'offsale',
+                price: null,
+                label: ps,
+                title: `${ps} · Archive release price: ${origLabel}`,
+                cls: 'ruc-price-offsale',
+            };
+        }
+
+        if (psLow === 'free' || det.price === 0) {
+            return {
+                status: 'onsale',
+                price: 0,
+                label: 'Free',
+                title: it.price !== 0 ? `Live price: Free · Archive release price: ${origLabel}` : 'Free',
+                cls: '',
+            };
+        }
+
+        if (typeof det.price === 'number' && det.price > 0) {
+            return {
+                status: 'onsale',
+                price: det.price,
+                label: `R$ ${det.price}`,
+                title: det.price !== it.price ? `Live price: R$ ${det.price} · Archive release price: ${origLabel}` : `R$ ${det.price}`,
+                cls: '',
+            };
+        }
+
+        if (ps) {
+            return {
+                status: 'offsale',
+                price: null,
+                label: ps,
+                title: `${ps} · Archive release price: ${origLabel}`,
+                cls: 'ruc-price-offsale',
+            };
+        }
+
+        return {
+            status: it.price !== null ? 'onsale' : 'offsale',
+            price: it.price,
+            label: origLabel,
+            title: `Archive release price: ${origLabel}`,
+            cls: '',
         };
     }
 
@@ -1452,6 +1542,7 @@
             state.search.trim() ||
             state.types.size > 0 ||
             state.priceMode !== 'all' ||
+            state.saleFilter !== 'all' ||
             state.dateStart ||
             state.dateEnd ||
             state.transparencyFilter !== 'all'
@@ -1770,7 +1861,7 @@
 
             stopFetchJob(`Fetched ${parts.join(', ') || '0 items'}${skipNote}.`, plan.assetAutoSkipped ? 'warn' : 'ok');
 
-            if (typesUpdated || state.transparencyFilter !== 'all' || state.priceMode !== 'all' || state.sort === 'price-asc' || state.sort === 'price-desc') {
+            if (typesUpdated || state.transparencyFilter !== 'all' || state.priceMode !== 'all' || state.saleFilter !== 'all' || state.sort === 'price-asc' || state.sort === 'price-desc') {
                 rerenderGridPreserveScroll();
             } else {
                 refreshDropdownSummaryIfOpen();
@@ -1944,8 +2035,13 @@
                 }
             }
             if (state.types.size > 0 && !state.types.has(it.rawType)) return false;
-            const det = state.detailsCache.get(it.key);
-            const effPrice = det?.price ?? it.price;
+            const live = getLivePriceInfo(it);
+            if (state.saleFilter === 'onsale' && live.status !== 'onsale') return false;
+            if (state.saleFilter === 'offsale' && live.status !== 'offsale') return false;
+            if (state.saleFilter === 'unavailable' && live.status !== 'unavailable') return false;
+            if (state.saleFilter === 'not-onsale' && live.status !== 'offsale' && live.status !== 'unavailable') return false;
+
+            const effPrice = live.price;
             if (state.priceMode === 'free' && effPrice !== 0) return false;
             if (state.priceMode === 'max' && maxP !== null && (effPrice === null || effPrice > maxP)) return false;
             if (startMs && (!it.ts || it.ts < startMs)) return false;
@@ -1961,10 +2057,14 @@
         out.sort((a, b) => {
             if (state.sort === 'oldest') return a.ts - b.ts;
             if (state.sort === 'creator') return a.creatorName.localeCompare(b.creatorName);
-            const pa = state.detailsCache.get(a.key)?.price ?? a.price ?? Number.POSITIVE_INFINITY;
-            const pb = state.detailsCache.get(b.key)?.price ?? b.price ?? Number.POSITIVE_INFINITY;
-            if (state.sort === 'price-asc') return pa - pb;
-            if (state.sort === 'price-desc') return pb - pa;
+            const la = getLivePriceInfo(a).price;
+            const lb = getLivePriceInfo(b).price;
+            if (state.sort === 'price-asc') {
+                return (la ?? Number.POSITIVE_INFINITY) - (lb ?? Number.POSITIVE_INFINITY);
+            }
+            if (state.sort === 'price-desc') {
+                return (lb ?? -1) - (la ?? -1);
+            }
             return b.ts - a.ts;
         });
 
@@ -2217,14 +2317,20 @@
         creatorLine.appendChild(creator);
 
         const det = state.detailsCache.get(it.key);
-        const priceVal = (det && state.fetchOpts.showPrice) ? (det.price ?? it.price) : it.price;
         const meta = document.createElement('div');
         meta.className = 'ruc-meta item-card-price';
         const typeSpan = document.createElement('span');
         typeSpan.textContent = formatTypeLabel(it.rawType);
         typeSpan.title = it.rawType;
         const priceSpan = document.createElement('span');
-        priceSpan.textContent = priceVal === 0 ? 'Free' : (priceVal !== null ? `R$ ${priceVal}` : (it.priceRaw || '—'));
+        if (det && state.fetchOpts.showPrice) {
+            const live = getLivePriceInfo(it);
+            priceSpan.textContent = live.label;
+            priceSpan.title = live.title;
+            if (live.cls) priceSpan.className = live.cls;
+        } else {
+            priceSpan.textContent = it.price === 0 ? 'Free' : (it.price !== null ? `R$ ${it.price}` : (it.priceRaw || '—'));
+        }
         meta.append(typeSpan, priceSpan);
 
         const badges = document.createElement('div');
@@ -2503,7 +2609,7 @@
                 </label>
                 <div class="ruc-sub-hdr">Show on cards (no extra API calls)</div>
                 <div class="ruc-sub-list">
-                    <label class="ruc-check"><input type="checkbox" data-opt="showPrice"> Live price</label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="showPrice"> Live price / sale status</label>
                     <label class="ruc-check"><input type="checkbox" data-opt="showStock"> Limited / remaining stock</label>
                     <label class="ruc-check"><input type="checkbox" data-opt="showFavorites"> Favorites count</label>
                     <label class="ruc-check"><input type="checkbox" data-opt="showDescription"> Description text</label>
@@ -2861,6 +2967,13 @@
                 </select>
             </div>
             <div class="ruc-row">
+                <select class="ruc-select ruc-sale-filter">
+                    <option value="all">Sale: Any</option>
+                    <option value="onsale">On Sale only</option>
+                    <option value="offsale">Off Sale only</option>
+                    <option value="unavailable">Hidden / Unavailable</option>
+                    <option value="not-onsale">Off Sale or Hidden</option>
+                </select>
                 <select class="ruc-select ruc-price-mode">
                     <option value="all">Price: Any</option>
                     <option value="free">Free only</option>
@@ -2890,6 +3003,7 @@
         bar.querySelector('.ruc-scope').value = state.scope;
         bar.querySelector('.ruc-trans').value = state.transparencyFilter;
         bar.querySelector('.ruc-sort').value = state.sort;
+        bar.querySelector('.ruc-sale-filter').value = state.saleFilter;
         bar.querySelector('.ruc-price-mode').value = state.priceMode;
         bar.querySelector('.ruc-fetch-target').value = state.fetchTarget;
 
@@ -2961,6 +3075,7 @@
         bar.querySelector('.ruc-scope').addEventListener('change', (e) => { state.scope = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-trans').addEventListener('change', (e) => { state.transparencyFilter = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-sort').addEventListener('change', (e) => { state.sort = e.target.value; renderChunks(getFilteredSortedItems(), true); });
+        bar.querySelector('.ruc-sale-filter').addEventListener('change', (e) => { state.saleFilter = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-price-mode').addEventListener('change', (e) => { state.priceMode = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-max-price').addEventListener('input', (e) => { state.maxPrice = e.target.value; triggerFilter(); });
         bar.querySelector('.ruc-date-start').addEventListener('change', (e) => { state.dateStart = e.target.value; renderChunks(getFilteredSortedItems(), true); });
