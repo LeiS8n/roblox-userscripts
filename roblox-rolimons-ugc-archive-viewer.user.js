@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.13
+// @version      1.0.14
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.13';
+    const SCRIPT_VERSION = '1.0.14';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -86,7 +86,7 @@
         showTransparency: true,
         showMaterials: true,
         showEffects: true,
-        checkTextureAlpha: false,
+        checkTextureAlpha: true,
     };
 
     function loadPrefs() {
@@ -1417,16 +1417,21 @@
 
         const imgRes = await gmRequestWithBackoff({ url: cdnUrl, responseType: 'blob' }, 'texture CDN', token);
         const bitmap = await createImageBitmap(imgRes.response);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.min(bitmap.width, 64);
-        canvas.height = Math.min(bitmap.height, 64);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        for (let i = 3; i < data.length; i += 4) {
-            if (data[i] > 0 && data[i] < 255) return true;
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.min(bitmap.width, 128);
+            canvas.height = Math.min(bitmap.height, 128);
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            for (let i = 3; i < data.length; i += 4) {
+                if (data[i] > 0 && data[i] < 255) return true;
+            }
+            return false;
+        } finally {
+            bitmap.close?.();
         }
-        return false;
     }
 
     // =========================================================================
@@ -1577,7 +1582,11 @@
 
         const thumbCalls = Math.ceil(needThumbs.length / 100);
         const detailCalls = Math.ceil(needDetails.length / 100);
-        const assetCalls = needAsset.length * (opts.checkTextureAlpha ? 4 : 2);
+        let assetCalls = 0;
+        for (const it of needAsset) {
+            const prev = state.assetCache.get(it.key);
+            assetCalls += prev ? 2 : (opts.checkTextureAlpha ? 4 : 2);
+        }
         const totalCalls = thumbCalls + detailCalls + assetCalls;
 
         return {
@@ -2339,11 +2348,24 @@
         const assetInfo = state.assetCache.get(it.key);
         if (assetInfo && state.fetchOpts.showTransparency) {
             const pill = document.createElement('span');
+            const isErr = assetInfo.format === 'zstd_error' || assetInfo.format === 'error';
+            const uncheckedTexture = !assetInfo.transparent && !isErr && Boolean(assetInfo.textureAssetId) && !assetInfo.textureAlphaChecked;
             pill.className = `ruc-pill ${assetInfo.transparent ? 'ruc-pill-hit' : ''}`;
-            pill.title = (assetInfo.reasons || []).join(' · ');
-            pill.textContent = assetInfo.transparent
-                ? (assetInfo.reasons?.[0] || 'Transparent')
-                : (assetInfo.format === 'zstd_error' || assetInfo.format === 'error' ? 'Inspect Err' : 'Opaque');
+            if (assetInfo.transparent) {
+                pill.textContent = 'Transparent';
+                pill.title = `Detected via: ${(assetInfo.reasons || []).join(' · ') || 'Model transparency'}`;
+            } else if (isErr) {
+                pill.textContent = 'Inspect Err';
+                pill.title = (assetInfo.reasons || []).join(' · ') || 'Failed to inspect model';
+            } else if (uncheckedTexture) {
+                pill.textContent = 'Model Opaque';
+                pill.title = 'Model properties are opaque, but texture PNG alpha was not checked yet — enable "Check texture transparency (PNG alpha)" and fetch again to verify.';
+            } else {
+                pill.textContent = 'Opaque';
+                pill.title = assetInfo.textureAlphaChecked
+                    ? 'Verified opaque (model properties & texture PNG alpha checked)'
+                    : 'Opaque (no translucent model properties or texture found)';
+            }
             badges.appendChild(pill);
         }
         if (assetInfo && state.fetchOpts.showMaterials && assetInfo.materials?.length) {
@@ -2630,7 +2652,8 @@
                     <label class="ruc-check"><input type="checkbox" data-opt="showEffects"> Embedded FX (ParticleEmitter, Highlight, Light)</label>
                 </div>
                 <div class="ruc-extra-api">
-                    <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Decode texture PNG alpha (&lt;255) <span class="ruc-cost">(+2 calls/item)</span></label>
+                    <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Check texture transparency (PNG alpha) <span class="ruc-cost">(+2 calls/item)</span></label>
+                    <div class="ruc-note" style="margin-top:3px;padding-left:20px;">Recommended — most translucent UGC uses semi-transparent PNG textures while keeping model Transparency at 0.</div>
                 </div>
                 <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
             </div>
