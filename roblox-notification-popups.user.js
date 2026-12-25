@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.1
+// @version      1.4.2
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -87,6 +87,7 @@
     const ICONS = {
         bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
         tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+        cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>',
         user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
         sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
@@ -975,11 +976,54 @@
 
         .rnp-actions {
             display: flex !important;
+            flex-wrap: wrap !important;
             align-items: center !important;
             justify-content: flex-end !important;
             gap: 6px !important;
             margin-top: 10px !important;
         }
+        .rnp-btn.rnp-btn-dismiss {
+            margin-right: auto !important;
+        }
+        .rnp-btn.rnp-btn-buy {
+            background: rgba(2, 183, 87, 0.16) !important;
+            border-color: rgba(2, 183, 87, 0.55) !important;
+            color: #34d399 !important;
+        }
+        .rnp-btn.rnp-btn-buy:hover:not(:disabled) {
+            background: rgba(2, 183, 87, 0.28) !important;
+            border-color: #02b757 !important;
+        }
+        body.light-theme .rnp-btn.rnp-btn-buy {
+            color: #047857 !important;
+        }
+        .rnp-btn.rnp-btn-buy-confirm {
+            background: #02b757 !important;
+            border-color: #02b757 !important;
+            color: #ffffff !important;
+        }
+        .rnp-btn.rnp-btn-buy-confirm:hover:not(:disabled) {
+            background: #029e4b !important;
+        }
+        .rnp-btn.rnp-btn-buy-done {
+            background: rgba(2, 183, 87, 0.22) !important;
+            border-color: rgba(2, 183, 87, 0.6) !important;
+            color: #34d399 !important;
+            opacity: 1 !important;
+        }
+        body.light-theme .rnp-btn.rnp-btn-buy-done {
+            color: #047857 !important;
+        }
+        .rnp-buy-feedback {
+            margin-top: 7px !important;
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            line-height: 1.3 !important;
+        }
+        .rnp-buy-feedback.rnp-fb-ok { color: #34d399 !important; }
+        .rnp-buy-feedback.rnp-fb-err { color: #f87171 !important; }
+        body.light-theme .rnp-buy-feedback.rnp-fb-ok { color: #047857 !important; }
+        body.light-theme .rnp-buy-feedback.rnp-fb-err { color: #dc2626 !important; }
         .rnp-btn {
             display: inline-flex !important;
             align-items: center !important;
@@ -1316,10 +1360,25 @@
                 }
                 if (res.ok) {
                     const json = await res.json();
-                    const prices = (json?.data || [])
-                        .map((r) => Number(r?.price))
-                        .filter((p) => Number.isFinite(p) && p > 0);
-                    return { ok: true, minPrice: prices.length > 0 ? Math.min(...prices) : null };
+                    const valid = (json?.data || [])
+                        .filter((r) => Number.isFinite(Number(r?.price)) && Number(r.price) > 0)
+                        .sort((a, b) => Number(a.price) - Number(b.price));
+                    const best = valid[0] || null;
+                    const bestSellerId = Number(best?.seller?.sellerId || 0);
+                    const bestProductId = String(best?.collectibleProductId || detail.collectibleProductId || '');
+                    const bestInstanceId = String(best?.collectibleItemInstanceId || '');
+                    const reseller = (best && bestProductId && bestInstanceId && bestSellerId > 0)
+                        ? {
+                            kind: 'collectible_resale',
+                            collectibleItemId: String(detail.collectibleItemId),
+                            collectibleProductId: bestProductId,
+                            collectibleItemInstanceId: bestInstanceId,
+                            sellerId: bestSellerId,
+                            sellerType: String(best.seller?.sellerType || 'User'),
+                            price: Number(best.price),
+                        }
+                        : null;
+                    return { ok: true, minPrice: best ? Number(best.price) : null, reseller };
                 }
             } catch {}
         }
@@ -1334,10 +1393,23 @@
                 }
                 if (res.ok) {
                     const json = await res.json();
-                    const prices = (json?.data || [])
-                        .map((r) => Number(r?.price))
-                        .filter((p) => Number.isFinite(p) && p > 0);
-                    return { ok: true, minPrice: prices.length > 0 ? Math.min(...prices) : null };
+                    const valid = (json?.data || [])
+                        .filter((r) => Number.isFinite(Number(r?.price)) && Number(r.price) > 0)
+                        .sort((a, b) => Number(a.price) - Number(b.price));
+                    const best = valid[0] || null;
+                    const bestProductId = Number(detail.productId || 0);
+                    const bestUserAssetId = Number(best?.userAssetId || 0);
+                    const bestSellerId = Number(best?.seller?.id || 0);
+                    const reseller = (best && bestProductId > 0 && bestUserAssetId > 0 && bestSellerId > 0)
+                        ? {
+                            kind: 'classic_resale',
+                            productId: bestProductId,
+                            userAssetId: bestUserAssetId,
+                            sellerId: bestSellerId,
+                            price: Number(best.price),
+                        }
+                        : null;
+                    return { ok: true, minPrice: best ? Number(best.price) : null, reseller };
                 }
             } catch {}
         }
@@ -1354,6 +1426,140 @@
             || detail.hasResellers === true
             || Number(detail.totalQuantity) > 0,
         );
+    }
+
+    let cachedPurchaserId = null;
+
+    async function getLoggedInUserId() {
+        if (cachedPurchaserId) return cachedPurchaserId;
+        const metaId = Number(document.querySelector('meta[name="user-data"]')?.getAttribute('data-userid'));
+        if (Number.isFinite(metaId) && metaId > 0) {
+            cachedPurchaserId = metaId;
+            return cachedPurchaserId;
+        }
+        try {
+            const res = await rbxFetch('https://users.roblox.com/v1/users/authenticated');
+            if (res.ok) {
+                const d = await res.json();
+                const apiId = Number(d?.id);
+                if (Number.isFinite(apiId) && apiId > 0) {
+                    cachedPurchaserId = apiId;
+                    return cachedPurchaserId;
+                }
+            }
+        } catch {}
+        return null;
+    }
+
+    function makeIdempotencyKey() {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+        return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    function buildPrimaryBuyInfo(detail, price) {
+        if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) return null;
+        const sellerId = Number(detail.creatorTargetId || 0);
+        if (sellerId <= 0) return null;
+
+        if (detail.collectibleItemId && detail.collectibleProductId) {
+            return {
+                kind: 'collectible_primary',
+                collectibleItemId: String(detail.collectibleItemId),
+                collectibleProductId: String(detail.collectibleProductId),
+                sellerId,
+                sellerType: String(detail.creatorType || 'User'),
+                price,
+            };
+        }
+
+        const productId = Number(detail.productId || 0);
+        if (productId > 0) {
+            return {
+                kind: 'classic_primary',
+                productId,
+                sellerId,
+                price,
+            };
+        }
+        return null;
+    }
+
+    function formatPurchaseError(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return 'Purchase failed';
+        if (/insufficient\s*funds|not enough robux/i.test(s)) return 'Not enough Robux';
+        if (/already\s*own/i.test(s)) return 'Already owned';
+        if (/price\s*changed|quantity\s*exhausted|sold\s*out|no\s*longer\s*for\s*sale|invalid\s*resale/i.test(s)) {
+            return 'Price changed or listing sold';
+        }
+        if (/two\s*step|challenge|verification/i.test(s)) return 'Verification required — buy on item page';
+        return s.length > 64 ? `${s.slice(0, 61)}...` : s;
+    }
+
+    async function executeQuickBuy(buyInfo) {
+        if (!buyInfo || typeof buyInfo !== 'object') {
+            return { ok: false, message: 'Missing purchase details' };
+        }
+
+        try {
+            let res;
+            if (buyInfo.kind === 'collectible_primary' || buyInfo.kind === 'collectible_resale') {
+                const purchaserId = await getLoggedInUserId();
+                if (!purchaserId) return { ok: false, message: 'Could not verify your Roblox account' };
+
+                const isResale = buyInfo.kind === 'collectible_resale';
+                const endpoint = isResale
+                    ? `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(buyInfo.collectibleItemId)}/purchase-resale`
+                    : `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(buyInfo.collectibleItemId)}/purchase-item`;
+
+                const payload = {
+                    collectibleItemId: buyInfo.collectibleItemId,
+                    collectibleProductId: buyInfo.collectibleProductId,
+                    expectedCurrency: 1,
+                    expectedPrice: buyInfo.price,
+                    expectedPurchaserId: purchaserId,
+                    expectedPurchaserType: 'User',
+                    expectedSellerId: buyInfo.sellerId,
+                    expectedSellerType: buyInfo.sellerType || 'User',
+                    idempotencyKey: makeIdempotencyKey(),
+                };
+                if (isResale) {
+                    payload.collectibleItemInstanceId = buyInfo.collectibleItemInstanceId;
+                }
+
+                res = await rbxFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+            } else if (buyInfo.kind === 'classic_primary' || buyInfo.kind === 'classic_resale') {
+                const payload = {
+                    expectedCurrency: 1,
+                    expectedPrice: buyInfo.price,
+                    expectedSellerId: buyInfo.sellerId,
+                };
+                if (buyInfo.kind === 'classic_resale' && buyInfo.userAssetId) {
+                    payload.userAssetId = buyInfo.userAssetId;
+                }
+                res = await rbxFetch(`https://economy.roblox.com/v1/purchases/products/${buyInfo.productId}`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+            } else {
+                return { ok: false, message: 'Unsupported item type' };
+            }
+
+            if (res.headers.has('rblx-challenge-id')) {
+                return { ok: false, message: 'Verification required — buy on item page' };
+            }
+
+            const data = await res.json().catch(() => null);
+            if (res.ok && data?.purchased === true) {
+                return { ok: true };
+            }
+            const reason = data?.errorMessage || data?.reason || data?.errors?.[0]?.message || `HTTP ${res.status}`;
+            return { ok: false, message: formatPurchaseError(reason) };
+        } catch {
+            return { ok: false, message: 'Network error — try on item page' };
+        }
     }
 
     function resolvePriceSnapshot(detail, liveResale = null) {
@@ -1377,8 +1583,10 @@
 
         if (isLimited) {
             let resalePrice = null;
+            let resaleBuyInfo = null;
             if (liveResale?.ok) {
                 resalePrice = liveResale.minPrice;
+                resaleBuyInfo = liveResale.reseller || null;
             } else {
                 // Fallback if live reseller endpoint was temporarily unavailable
                 if (typeof detail.lowestResalePrice === 'number' && detail.lowestResalePrice > 0) {
@@ -1395,36 +1603,58 @@
             const webPrimaryPrice = (!isInExperienceOnly && unitsLeft > 0 && !isOffSale && rawPrice !== null)
                 ? rawPrice
                 : null;
+            const primaryBuyInfo = webPrimaryPrice !== null ? buildPrimaryBuyInfo(detail, webPrimaryPrice) : null;
 
             if (webPrimaryPrice !== null && resalePrice !== null) {
                 if (webPrimaryPrice <= resalePrice) {
-                    return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag };
+                    return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag, buyInfo: primaryBuyInfo };
                 }
-                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag };
+                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag, buyInfo: resaleBuyInfo };
             }
             if (resalePrice !== null) {
-                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag };
+                return { name: detail.name, price: resalePrice, status: 'on_sale', source: 'Reseller', kindTag, buyInfo: resaleBuyInfo };
             }
             if (webPrimaryPrice !== null) {
-                return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag };
+                return { name: detail.name, price: webPrimaryPrice, status: 'on_sale', source: 'Original', kindTag, buyInfo: primaryBuyInfo };
             }
-            return { name: detail.name, price: null, status: 'no_resellers', source: 'Reseller', kindTag };
+            return { name: detail.name, price: null, status: 'no_resellers', source: 'Reseller', kindTag, buyInfo: null };
         }
 
         // Standard non-limited asset or bundle
         if (isOffSale) {
-            return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag };
+            return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag, buyInfo: null };
         }
         if (rawPrice !== null) {
-            return { name: detail.name, price: rawPrice, status: 'on_sale', source: '', kindTag };
+            return {
+                name: detail.name,
+                price: rawPrice,
+                status: 'on_sale',
+                source: '',
+                kindTag,
+                buyInfo: isInExperienceOnly ? null : buildPrimaryBuyInfo(detail, rawPrice),
+            };
         }
         if (/free/i.test(priceStatus)) {
-            return { name: detail.name, price: 0, status: 'on_sale', source: '', kindTag };
+            return {
+                name: detail.name,
+                price: 0,
+                status: 'on_sale',
+                source: '',
+                kindTag,
+                buyInfo: isInExperienceOnly ? null : buildPrimaryBuyInfo(detail, 0),
+            };
         }
         if (typeof detail.lowestPrice === 'number' && Number.isFinite(detail.lowestPrice)) {
-            return { name: detail.name, price: detail.lowestPrice, status: 'on_sale', source: '', kindTag };
+            return {
+                name: detail.name,
+                price: detail.lowestPrice,
+                status: 'on_sale',
+                source: '',
+                kindTag,
+                buyInfo: isInExperienceOnly ? null : buildPrimaryBuyInfo(detail, detail.lowestPrice),
+            };
         }
-        return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag };
+        return { name: detail.name, price: null, status: 'off_sale', source: '', kindTag, buyInfo: null };
     }
 
     function buildPriceChangeAlert(item, prevPrice, prevStatus, snap) {
@@ -1477,6 +1707,7 @@
             body,
             webUrl: getItemWebUrl(item),
             actionLabel: 'View Item',
+            buyInfo: nextPrice !== null ? (snap.buyInfo || null) : null,
             thumbId: String(item.id),
             thumbType: item.itemType === 'Bundle' ? 'bundle' : 'asset',
             isCircleThumb: false,
@@ -1838,6 +2069,8 @@
         let body = '';
         let webUrl = getUserProfileUrl(user.id);
         let actionLabel = 'View Profile';
+        let secondaryUrl = null;
+        let secondaryLabel = '';
 
         if (nextType === 2) {
             headerLabel = switchedGame ? 'Switched Game' : 'In Game';
@@ -1850,6 +2083,8 @@
             if (next.placeId) {
                 webUrl = `https://www.roblox.com/games/${next.placeId}`;
                 actionLabel = 'View Game';
+                secondaryUrl = getUserProfileUrl(user.id);
+                secondaryLabel = 'Profile';
             }
         } else if (nextType === 1) {
             headerLabel = 'User Online';
@@ -1879,6 +2114,8 @@
             body,
             webUrl,
             actionLabel,
+            secondaryUrl,
+            secondaryLabel,
             thumbId: String(user.id),
             thumbType: 'user',
             isCircleThumb: true,
@@ -2172,15 +2409,103 @@
         main.appendChild(thumb);
         main.appendChild(textCol);
 
+        let buyFeedbackEl = null;
+
         const actions = document.createElement('div');
         actions.className = 'rnp-actions';
 
         const dismissBtn = document.createElement('button');
         dismissBtn.type = 'button';
-        dismissBtn.className = 'rnp-btn';
+        dismissBtn.className = 'rnp-btn rnp-btn-dismiss';
         dismissBtn.textContent = 'Dismiss';
         dismissBtn.addEventListener('click', () => dismissToastElement(toast));
         actions.appendChild(dismissBtn);
+
+        if (notif.buyInfo && typeof notif.buyInfo.price === 'number') {
+            buyFeedbackEl = document.createElement('div');
+            buyFeedbackEl.className = 'rnp-buy-feedback';
+            buyFeedbackEl.style.display = 'none';
+
+            const priceTag = formatRobux(notif.buyInfo.price);
+            const idleLabel = notif.buyInfo.price === 0 ? 'Get Free' : `Buy · ${priceTag}`;
+            const confirmLabel = notif.buyInfo.price === 0 ? 'Confirm Free?' : `Confirm ${priceTag}?`;
+
+            let buyStage = 'idle'; // 'idle' | 'confirm' | 'busy' | 'done'
+            let confirmTimer = null;
+
+            const buyBtn = document.createElement('button');
+            buyBtn.type = 'button';
+            buyBtn.className = 'rnp-btn rnp-btn-buy';
+            buyBtn.title = `Purchase directly at ${priceTag} (requires 2nd click to confirm)`;
+            buyBtn.innerHTML = `${ICONS.cart}<span></span>`;
+            const buyLabelSpan = buyBtn.querySelector('span');
+            buyLabelSpan.textContent = idleLabel;
+
+            const resetBuyConfirm = () => {
+                if (confirmTimer) {
+                    clearTimeout(confirmTimer);
+                    confirmTimer = null;
+                }
+                if (buyStage !== 'confirm') return;
+                buyStage = 'idle';
+                buyBtn.className = 'rnp-btn rnp-btn-buy';
+                buyLabelSpan.textContent = idleLabel;
+            };
+
+            buyBtn.addEventListener('click', async () => {
+                if (buyStage === 'busy' || buyStage === 'done') return;
+
+                if (buyStage === 'idle') {
+                    buyStage = 'confirm';
+                    buyBtn.className = 'rnp-btn rnp-btn-buy-confirm';
+                    buyLabelSpan.textContent = confirmLabel;
+                    confirmTimer = setTimeout(resetBuyConfirm, 4500);
+                    return;
+                }
+
+                if (confirmTimer) {
+                    clearTimeout(confirmTimer);
+                    confirmTimer = null;
+                }
+                buyStage = 'busy';
+                buyBtn.disabled = true;
+                buyLabelSpan.textContent = 'Buying...';
+                buyFeedbackEl.style.display = 'none';
+
+                const res = await executeQuickBuy(notif.buyInfo);
+                if (!toast.isConnected) return;
+
+                if (res.ok) {
+                    buyStage = 'done';
+                    buyBtn.className = 'rnp-btn rnp-btn-buy-done';
+                    buyLabelSpan.textContent = 'Purchased!';
+                    buyFeedbackEl.className = 'rnp-buy-feedback rnp-fb-ok';
+                    buyFeedbackEl.textContent = `Purchased for ${priceTag}.`;
+                    buyFeedbackEl.style.display = 'block';
+                } else {
+                    buyStage = 'idle';
+                    buyBtn.disabled = false;
+                    buyBtn.className = 'rnp-btn rnp-btn-buy';
+                    buyLabelSpan.textContent = idleLabel;
+                    buyFeedbackEl.className = 'rnp-buy-feedback rnp-fb-err';
+                    buyFeedbackEl.textContent = res.message;
+                    buyFeedbackEl.style.display = 'block';
+                }
+            });
+            actions.appendChild(buyBtn);
+        }
+
+        if (notif.secondaryUrl) {
+            const secBtn = document.createElement('button');
+            secBtn.type = 'button';
+            secBtn.className = 'rnp-btn';
+            secBtn.innerHTML = `<span></span>${ICONS.extLink}`;
+            secBtn.querySelector('span').textContent = notif.secondaryLabel || 'Profile';
+            secBtn.addEventListener('click', () => {
+                window.open(notif.secondaryUrl, '_blank', 'noopener');
+            });
+            actions.appendChild(secBtn);
+        }
 
         const primaryBtn = document.createElement('button');
         primaryBtn.type = 'button';
@@ -2203,6 +2528,7 @@
 
         toast.appendChild(top);
         toast.appendChild(main);
+        if (buyFeedbackEl) toast.appendChild(buyFeedbackEl);
         toast.appendChild(actions);
 
         container.appendChild(toast);
