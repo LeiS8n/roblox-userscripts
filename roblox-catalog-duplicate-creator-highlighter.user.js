@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.3
+// @version      1.4.4
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -120,6 +120,8 @@
     let currentHue = Math.floor(Math.random() * 360);
     let lastUrl = window.location.href;
     let batchTimer = null;
+    let needsPrune = false;
+    let lastVisibleRootsSig = '';
 
     function isCatalogBrowsePage(urlObj) {
         return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(urlObj.pathname);
@@ -215,11 +217,26 @@
     function isHiddenTile(card) {
         const wrap = card.closest?.('.catalog-item-container') || card;
         const li = wrap.parentElement?.tagName === 'LI' ? wrap.parentElement : null;
-        return (
+        if (
             wrap.classList.contains('rcb-hidden-tile') ||
             wrap.classList.contains('rwci-hidden-owned-tile') ||
             Boolean(li && (li.classList.contains('rcb-hidden-tile') || li.classList.contains('rwci-hidden-owned-tile')))
-        );
+        ) {
+            return true;
+        }
+        const listParent = (li || wrap).parentElement;
+        return Boolean(listParent && listParent.getClientRects().length === 0);
+    }
+
+    function getVisibleRootsSignature() {
+        const roots = document.querySelectorAll(RESULTS_ROOT_SELECTOR);
+        const visible = [];
+        roots.forEach((root, idx) => {
+            if (root.getClientRects().length > 0) {
+                visible.push(root.id || `${root.tagName}_${idx}`);
+            }
+        });
+        return visible.join('|');
     }
 
     function scheduleBatch() {
@@ -231,6 +248,7 @@
         const roots = document.querySelectorAll(RESULTS_ROOT_SELECTOR);
         if (roots.length > 0) {
             roots.forEach((root) => {
+                if (root.getClientRects().length === 0) return;
                 root.querySelectorAll(CARD_SELECTOR).forEach((card) => pendingCards.add(card));
             });
         } else {
@@ -264,7 +282,9 @@
             el.style.removeProperty('--dup-edge-light');
         });
 
+        needsPrune = false;
         isDisabledRoute = isDisabledCatalogRoute(window.location.href);
+        lastVisibleRootsSig = getVisibleRootsSignature();
         if (!isDisabledRoute) {
             queueAllExistingCards();
         }
@@ -332,6 +352,7 @@
         batchTimer = null;
         if (isDisabledRoute) {
             pendingCards.clear();
+            needsPrune = false;
             return;
         }
 
@@ -341,13 +362,29 @@
         }
         pendingCards.clear();
 
+        if (needsPrune) {
+            needsPrune = false;
+            for (const [cleanName, list] of creatorRegistry.entries()) {
+                if (list.some((entry) => !entry.creatorEl.isConnected || isHiddenTile(entry.tileEl))) {
+                    dirtyCreators.add(cleanName);
+                }
+            }
+        }
+
         for (const cleanName of dirtyCreators) {
             const existing = (creatorRegistry.get(cleanName) || []).filter(
                 (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl),
             );
+            if (existing.length === 0) {
+                creatorRegistry.delete(cleanName);
+                continue;
+            }
             creatorRegistry.set(cleanName, existing);
 
-            if (existing.length > 1) {
+            if (existing.length === 1) {
+                clearCreatorHighlight(existing[0].creatorEl);
+                clearTileHighlight(existing[0]);
+            } else {
                 const colors = getCreatorColor(cleanName);
                 const hideTileHighlight = dismissedTileHighlights.has(cleanName);
                 existing.forEach((entry) => applyHighlight(entry, existing.length, colors, hideTileHighlight));
@@ -386,12 +423,17 @@
 
         let queued = false;
         for (const mutation of mutations) {
-            if (mutation.addedNodes.length === 0) continue;
-
             const targetInResults = Boolean(
                 mutation.target.matches?.(RESULTS_ROOT_SELECTOR) ||
                 mutation.target.closest?.(RESULTS_ROOT_SELECTOR),
             );
+
+            if (mutation.removedNodes.length > 0 && targetInResults) {
+                needsPrune = true;
+                queued = true;
+            }
+
+            if (mutation.addedNodes.length === 0) continue;
 
             for (const node of mutation.addedNodes) {
                 if (node.nodeType !== 1) continue;
@@ -435,7 +477,17 @@
         if (queued) scheduleBatch();
     });
 
+    const bodyClassObserver = new MutationObserver(() => {
+        if (isDisabledRoute) return;
+        const sig = getVisibleRootsSignature();
+        if (sig !== lastVisibleRootsSig) {
+            resetStateAndRescan();
+        }
+    });
+    bodyClassObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
     observer.observe(document.body, { childList: true, subtree: true });
+    lastVisibleRootsSig = getVisibleRootsSignature();
     if (!isDisabledRoute) {
         queueAllExistingCards();
     }
