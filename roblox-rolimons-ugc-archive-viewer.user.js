@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.22
+// @version      1.0.23
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.22';
+    const SCRIPT_VERSION = '1.0.23';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -156,6 +156,7 @@
         confirmBookmarkDeleteId: null,
         libraryOpen: false,
         confirmDeleteLibId: null,
+        renamingLibId: null,
         libraryMetaLoaded: false,
         hasAutoLoadedSession: false,
         exportParts: 1,
@@ -1464,10 +1465,13 @@
     async function idbSaveLibraryFile({ kind, name, count, sizeBytes, data }) {
         const id = makeLibraryId(kind, name);
         const prev = state.libraryFiles.find((f) => f.id === id);
+        const keepCustomName = Boolean(prev?.customName && prev?.name);
         const meta = {
             id,
             kind,
-            name,
+            name: keepCustomName ? prev.name : name,
+            fileName: name,
+            customName: keepCustomName,
             count,
             sizeBytes: Number(sizeBytes) || 0,
             savedAt: Date.now(),
@@ -1513,6 +1517,26 @@
             });
         } catch {}
         syncLibraryButton();
+    }
+
+    async function idbRenameLibraryFile(id, newName) {
+        const meta = state.libraryFiles.find((f) => f.id === id);
+        const cleaned = String(newName || '').trim();
+        if (!meta || !cleaned) return false;
+        meta.name = cleaned;
+        meta.customName = cleaned !== (meta.fileName || cleaned);
+        try {
+            const db = await openCacheDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_LIB_META_STORE, 'readwrite');
+                tx.objectStore(IDB_LIB_META_STORE).put(meta);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     async function idbDeleteLibraryFile(id) {
@@ -3771,6 +3795,7 @@
             state.confirmClearCache = false;
             state.confirmBookmarkDeleteId = null;
             state.confirmDeleteLibId = null;
+            state.renamingLibId = null;
             document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
             document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
             document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)`)?.remove();
@@ -4119,6 +4144,8 @@
             const loaded = state.loadedLibraryIds.has(f.id);
             const checked = !loaded && state.librarySelectedIds.has(f.id);
             const confirmingDel = state.confirmDeleteLibId === f.id;
+            const renaming = state.renamingLibId === f.id;
+            const nameTip = (f.fileName && f.fileName !== f.name) ? `${f.name} (${f.fileName})` : f.name;
             const metaText = `${Number(f.count || 0).toLocaleString()} items${f.sizeBytes ? ` · ${formatBytes(f.sizeBytes)}` : ''}`;
 
             return `
@@ -4127,7 +4154,7 @@
                         <input type="checkbox" class="ruc-lib-cb" data-id="${escapeHtml(f.id)}" ${checked ? 'checked' : ''} ${loaded ? 'disabled' : ''} title="${loaded ? 'Already loaded in RAM' : 'Select to load'}">
                         <div class="ruc-lib-info">
                             <div class="ruc-lib-name-line">
-                                <span class="ruc-lib-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+                                <span class="ruc-lib-name" title="${escapeHtml(nameTip)}">${escapeHtml(f.name)}</span>
                                 <span class="ruc-lib-status ${loaded ? 'is-loaded' : ''}">${loaded ? 'Loaded' : 'Not loaded'}</span>
                             </div>
                             <span class="ruc-lib-meta">${escapeHtml(metaText)}</span>
@@ -4135,9 +4162,17 @@
                         <div class="ruc-lib-row-btns">
                             <button type="button" class="ruc-btn ruc-lib-auto-btn ${f.autoLoad ? 'is-on' : ''}" data-id="${escapeHtml(f.id)}" title="Automatically load this file when opening UGC Archive on page reload">Auto${f.autoLoad ? ': On' : ''}</button>
                             <button type="button" class="ruc-btn ${loaded ? '' : 'ruc-btn-primary'} ruc-lib-load-one" data-id="${escapeHtml(f.id)}" ${loaded ? 'disabled' : ''}>${loaded ? 'Loaded' : 'Load'}</button>
+                            <button type="button" class="ruc-btn ruc-lib-rename-btn" data-id="${escapeHtml(f.id)}" title="Rename display label (keeps file data intact)">Rename</button>
                             <button type="button" class="ruc-btn ruc-btn-danger ruc-lib-del-btn" data-id="${escapeHtml(f.id)}" title="Remove from browser IndexedDB storage">Del</button>
                         </div>
                     </div>
+                    ${renaming ? `
+                        <div class="ruc-bm-save-row">
+                            <input type="text" class="ruc-input ruc-lib-rename-input" style="flex:1;min-width:0;height:26px;" value="${escapeHtml(f.name)}" data-id="${escapeHtml(f.id)}" placeholder="Display name...">
+                            <button type="button" class="ruc-btn ruc-btn-primary ruc-lib-rename-save" style="height:26px;font-size:11px;" data-id="${escapeHtml(f.id)}">Save</button>
+                            <button type="button" class="ruc-btn ruc-lib-rename-cancel" style="height:26px;font-size:11px;">Cancel</button>
+                        </div>
+                    ` : ''}
                     ${confirmingDel ? `
                         <div class="ruc-confirm-box">
                             <span>Delete "${escapeHtml(f.name)}" from browser storage?</span>
@@ -4272,8 +4307,54 @@
             });
         });
 
+        container.querySelectorAll('.ruc-lib-rename-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.confirmDeleteLibId = null;
+                state.renamingLibId = state.renamingLibId === btn.dataset.id ? null : btn.dataset.id;
+                refreshThis();
+                const inp = container.querySelector('.ruc-lib-rename-input');
+                if (inp) {
+                    inp.focus();
+                    inp.select();
+                }
+            });
+        });
+
+        const commitRename = async (id) => {
+            const inp = container.querySelector('.ruc-lib-rename-input');
+            const nextName = (inp?.value || '').trim();
+            state.renamingLibId = null;
+            if (id && nextName) {
+                const ok = await idbRenameLibraryFile(id, nextName);
+                if (ok) setBusy(`Renamed saved file to "${nextName}".`, 'ok');
+            }
+            refreshThis();
+        };
+
+        container.querySelector('.ruc-lib-rename-save')?.addEventListener('click', (e) => {
+            commitRename(e.currentTarget.dataset.id);
+        });
+
+        container.querySelector('.ruc-lib-rename-cancel')?.addEventListener('click', () => {
+            state.renamingLibId = null;
+            refreshThis();
+        });
+
+        container.querySelector('.ruc-lib-rename-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commitRename(e.currentTarget.dataset.id);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                state.renamingLibId = null;
+                refreshThis();
+            }
+        });
+
         container.querySelectorAll('.ruc-lib-del-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
+                state.renamingLibId = null;
                 state.confirmDeleteLibId = btn.dataset.id;
                 refreshThis();
             });
@@ -4627,6 +4708,7 @@
             if (keep !== 'lib') {
                 state.libraryOpen = false;
                 state.confirmDeleteLibId = null;
+                state.renamingLibId = null;
                 bar.querySelector('.ruc-lib-dropdown')?.remove();
             }
         };
@@ -4650,6 +4732,7 @@
 
             state.libraryOpen = !state.libraryOpen;
             state.confirmDeleteLibId = null;
+            state.renamingLibId = null;
             bar.querySelector('.ruc-lib-dropdown')?.remove();
             if (state.libraryOpen) {
                 await idbLoadLibraryMeta();
@@ -4814,6 +4897,7 @@
         if (state.libraryOpen && !e.target.closest?.('.ruc-lib-dropdown, .ruc-lib-menu-btn')) {
             state.libraryOpen = false;
             state.confirmDeleteLibId = null;
+            state.renamingLibId = null;
             document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
         }
     });
@@ -4833,6 +4917,7 @@
         if (state.libraryOpen) {
             state.libraryOpen = false;
             state.confirmDeleteLibId = null;
+            state.renamingLibId = null;
             document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
         }
         if (state.dropdownOpen) {
