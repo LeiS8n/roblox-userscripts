@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.2
+// @version      1.4.3
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -1463,11 +1463,11 @@
         const sellerId = Number(detail.creatorTargetId || 0);
         if (sellerId <= 0) return null;
 
-        if (detail.collectibleItemId && detail.collectibleProductId) {
+        if (detail.collectibleItemId) {
             return {
                 kind: 'collectible_primary',
                 collectibleItemId: String(detail.collectibleItemId),
-                collectibleProductId: String(detail.collectibleProductId),
+                collectibleProductId: String(detail.collectibleProductId || ''),
                 sellerId,
                 sellerType: String(detail.creatorType || 'User'),
                 price,
@@ -1510,19 +1510,43 @@
                 if (!purchaserId) return { ok: false, message: 'Could not verify your Roblox account' };
 
                 const isResale = buyInfo.kind === 'collectible_resale';
+                let collectibleProductId = String(buyInfo.collectibleProductId || '');
+                let expectedSellerId = buyInfo.sellerId;
+                let expectedSellerType = buyInfo.sellerType || 'User';
+
+                if (!isResale && !collectibleProductId) {
+                    const metaRes = await rbxFetch('https://apis.roblox.com/marketplace-items/v1/items/details', {
+                        method: 'POST',
+                        body: JSON.stringify({ itemIds: [buyInfo.collectibleItemId] }),
+                    });
+                    if (!metaRes.ok) {
+                        return { ok: false, message: `Could not load purchase info (HTTP ${metaRes.status})` };
+                    }
+                    const metaList = await metaRes.json().catch(() => null);
+                    const meta = Array.isArray(metaList) ? metaList[0] : null;
+                    collectibleProductId = String(meta?.collectibleProductId || '');
+                    if (!collectibleProductId) {
+                        return { ok: false, message: 'Purchase info unavailable — buy on item page' };
+                    }
+                    if (Number(meta?.creatorId) > 0) expectedSellerId = Number(meta.creatorId);
+                    if (typeof meta?.creatorType === 'string' && meta.creatorType) {
+                        expectedSellerType = meta.creatorType;
+                    }
+                }
+
                 const endpoint = isResale
                     ? `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(buyInfo.collectibleItemId)}/purchase-resale`
                     : `https://apis.roblox.com/marketplace-sales/v1/item/${encodeURIComponent(buyInfo.collectibleItemId)}/purchase-item`;
 
                 const payload = {
                     collectibleItemId: buyInfo.collectibleItemId,
-                    collectibleProductId: buyInfo.collectibleProductId,
+                    collectibleProductId,
                     expectedCurrency: 1,
                     expectedPrice: buyInfo.price,
                     expectedPurchaserId: purchaserId,
                     expectedPurchaserType: 'User',
-                    expectedSellerId: buyInfo.sellerId,
-                    expectedSellerType: buyInfo.sellerType || 'User',
+                    expectedSellerId,
+                    expectedSellerType,
                     idempotencyKey: makeIdempotencyKey(),
                 };
                 if (isResale) {
@@ -1574,8 +1598,10 @@
         const isOffSale = /off\s*sale/i.test(priceStatus);
         const rawPrice = typeof detail.price === 'number' && Number.isFinite(detail.price) ? detail.price : null;
         const unitsLeft = Number(detail.unitsAvailableForConsumption || 0);
-        const saleLoc = String(detail.saleLocationType ?? '');
-        const isInExperienceOnly = saleLoc === '3' || saleLoc === '0' || /experience|devapi|notapplicable/i.test(saleLoc);
+        const saleLoc = String(detail.saleLocationType ?? '').trim();
+        const isInExperienceOnly =
+            saleLoc === '2' || saleLoc === '4' || saleLoc === '6'
+            || (/experience|devapi/i.test(saleLoc) && !/shop/i.test(saleLoc));
 
         const kindTag = isUgcLimited
             ? 'UGC Ltd'
