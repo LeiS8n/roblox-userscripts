@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.3
+// @version      2.1.4
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -2656,11 +2656,11 @@
         const href = link.getAttribute('href') || '';
         const name = link.textContent?.trim() || '';
 
-        const groupMatch = href.match(/\/(?:groups|communities)\/(\d+)/i);
+        const groupMatch = href.match(/\/(?:groups|communities|ugc-group-store)\/(\d+)/i);
         if (groupMatch) {
             return { type: 'Group', id: Number(groupMatch[1]), name };
         }
-        const userMatch = href.match(/\/users\/(\d+)/i);
+        const userMatch = href.match(/\/(?:users|ugc-creator-store)\/(\d+)/i);
         if (userMatch) {
             return { type: 'User', id: Number(userMatch[1]), name };
         }
@@ -2881,11 +2881,20 @@
         }
     }
 
+    function isTargetInHiddenGrid(target) {
+        const listParent = target?.parentElement;
+        return Boolean(listParent && listParent.getClientRects().length === 0);
+    }
+
     function syncHiddenCount(forceButtonUpdate = false) {
+        let nextCount = 0;
         for (const target of hiddenTargets) {
-            if (!target.isConnected) hiddenTargets.delete(target);
+            if (!target.isConnected) {
+                hiddenTargets.delete(target);
+            } else if (!isTargetInHiddenGrid(target)) {
+                nextCount++;
+            }
         }
-        const nextCount = hiddenTargets.size;
         if (forceButtonUpdate || nextCount !== hiddenCountOnPage) {
             hiddenCountOnPage = nextCount;
             updateCatalogHeaderButton();
@@ -3727,6 +3736,12 @@
     });
 
     if (!IS_IN_IFRAME) {
+        const bodyClassObserver = new MutationObserver(() => {
+            if (isCatalogBrowsePage() && hiddenTargets.size > 0) {
+                scheduleWork({ prune: true });
+            }
+        });
+        bodyClassObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
         pruneStaleBlockedCreators(true);
     }
 
