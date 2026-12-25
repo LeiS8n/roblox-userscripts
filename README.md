@@ -183,7 +183,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 11. Roblox Rolimon's UGC Archive Viewer
-<img width="1898" height="499" alt="Screenshot 2026-12-25 024143" src="https://github.com/user-attachments/assets/51b80acc-a536-480f-b027-efaa92a25b6e" />
+<img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
 * Standalone `/catalog` viewer for browsing imported Rolimon's UGC JSON archives in RAM (clears on refresh or **Unload RAM**), with an optional browser **Library** (IndexedDB) for storing and auto-loading archive and fetched-cache files.
 * **Catalog Toolbar & Sticky Dock:** Adds a **UGC Archive** toggle button directly into the `/catalog` search bar (next to **Hide Owned** and **Blocked Creators**), replaces Roblox's native sort/filter bar while open, and keeps the archive toolbar docked in place while only the item grid scrolls.
@@ -196,7 +196,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="1095" height="702" alt="ResizedImage_2026-12-25_02-46-00_5066" src="https://github.com/user-attachments/assets/53b83db9-e1a6-4974-b13c-ff75a05ebe53" />
+<img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
 
 </details>
 
