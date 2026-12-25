@@ -1478,7 +1478,6 @@
             body,
             webUrl: getItemWebUrl(item),
             actionLabel: 'View Item',
-            buyInfo: nextPrice !== null ? (snap.buyInfo || null) : null,
             thumbId: String(item.id),
             thumbType: item.itemType === 'Bundle' ? 'bundle' : 'asset',
             isCircleThumb: false,
@@ -2180,8 +2179,6 @@
         main.appendChild(thumb);
         main.appendChild(textCol);
 
-        let buyFeedbackEl = null;
-
         const actions = document.createElement('div');
         actions.className = 'rnp-actions';
 
@@ -2191,80 +2188,6 @@
         dismissBtn.textContent = 'Dismiss';
         dismissBtn.addEventListener('click', () => dismissToastElement(toast));
         actions.appendChild(dismissBtn);
-
-        if (notif.buyInfo && typeof notif.buyInfo.price === 'number') {
-            buyFeedbackEl = document.createElement('div');
-            buyFeedbackEl.className = 'rnp-buy-feedback';
-            buyFeedbackEl.style.display = 'none';
-
-            const priceTag = formatRobux(notif.buyInfo.price);
-            const idleLabel = notif.buyInfo.price === 0 ? 'Get Free' : `Buy · ${priceTag}`;
-            const confirmLabel = notif.buyInfo.price === 0 ? 'Confirm Free?' : `Confirm ${priceTag}?`;
-
-            let buyStage = 'idle'; // 'idle' | 'confirm' | 'busy' | 'done'
-            let confirmTimer = null;
-
-            const buyBtn = document.createElement('button');
-            buyBtn.type = 'button';
-            buyBtn.className = 'rnp-btn rnp-btn-buy';
-            buyBtn.title = `Purchase directly at ${priceTag} (requires 2nd click to confirm)`;
-            buyBtn.innerHTML = `${ICONS.cart}<span></span>`;
-            const buyLabelSpan = buyBtn.querySelector('span');
-            buyLabelSpan.textContent = idleLabel;
-
-            const resetBuyConfirm = () => {
-                if (confirmTimer) {
-                    clearTimeout(confirmTimer);
-                    confirmTimer = null;
-                }
-                if (buyStage !== 'confirm') return;
-                buyStage = 'idle';
-                buyBtn.className = 'rnp-btn rnp-btn-buy';
-                buyLabelSpan.textContent = idleLabel;
-            };
-
-            buyBtn.addEventListener('click', async () => {
-                if (buyStage === 'busy' || buyStage === 'done') return;
-
-                if (buyStage === 'idle') {
-                    buyStage = 'confirm';
-                    buyBtn.className = 'rnp-btn rnp-btn-buy-confirm';
-                    buyLabelSpan.textContent = confirmLabel;
-                    confirmTimer = setTimeout(resetBuyConfirm, 4500);
-                    return;
-                }
-
-                if (confirmTimer) {
-                    clearTimeout(confirmTimer);
-                    confirmTimer = null;
-                }
-                buyStage = 'busy';
-                buyBtn.disabled = true;
-                buyLabelSpan.textContent = 'Buying...';
-                buyFeedbackEl.style.display = 'none';
-
-                const res = await executeQuickBuy(notif.buyInfo);
-                if (!toast.isConnected) return;
-
-                if (res.ok) {
-                    buyStage = 'done';
-                    buyBtn.className = 'rnp-btn rnp-btn-buy-done';
-                    buyLabelSpan.textContent = 'Purchased!';
-                    buyFeedbackEl.className = 'rnp-buy-feedback rnp-fb-ok';
-                    buyFeedbackEl.textContent = `Purchased for ${priceTag}.`;
-                    buyFeedbackEl.style.display = 'block';
-                } else {
-                    buyStage = 'idle';
-                    buyBtn.disabled = false;
-                    buyBtn.className = 'rnp-btn rnp-btn-buy';
-                    buyLabelSpan.textContent = idleLabel;
-                    buyFeedbackEl.className = 'rnp-buy-feedback rnp-fb-err';
-                    buyFeedbackEl.textContent = res.message;
-                    buyFeedbackEl.style.display = 'block';
-                }
-            });
-            actions.appendChild(buyBtn);
-        }
 
         if (notif.secondaryUrl) {
             const secBtn = document.createElement('button');
@@ -2299,7 +2222,6 @@
 
         toast.appendChild(top);
         toast.appendChild(main);
-        if (buyFeedbackEl) toast.appendChild(buyFeedbackEl);
         toast.appendChild(actions);
 
         container.appendChild(toast);
