@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.0
+// @version      1.4.1
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -584,10 +584,13 @@
             display: none !important;
         }
         .rnp-tab-pane {
-            flex: 1 1 auto !important;
-            min-height: 170px !important;
+            flex: 1 1 0 !important;
+            min-height: 180px !important;
             display: flex !important;
             flex-direction: column !important;
+        }
+        .rnp-tab-pane > * {
+            flex-shrink: 0 !important;
         }
         .rnp-tab-pane.rnp-hidden {
             display: none !important;
@@ -648,7 +651,9 @@
             margin-top: 5px !important;
             font-size: 11px !important;
             font-weight: 600 !important;
-            min-height: 0 !important;
+            line-height: 1.35 !important;
+            word-break: break-word !important;
+            flex-shrink: 0 !important;
             color: var(--rnp-muted) !important;
         }
         .rnp-form-status.rnp-status-err {
@@ -659,7 +664,7 @@
         }
         .rnp-tracked-list {
             margin-top: 8px !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0 !important;
             min-height: 76px !important;
             overflow-y: auto !important;
             scrollbar-width: thin !important;
