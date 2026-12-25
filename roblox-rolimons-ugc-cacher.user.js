@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.10
+// @version      1.4.11
 // @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.10';
+    const SCRIPT_VERSION = '1.4.11';
     const BAR_ID = 'rruc-toolbar';
     const TARGET_GUILD_ID = '415246288779608064';
     const TARGET_GUILD_PATH = `/channels/${TARGET_GUILD_ID}`;
@@ -76,7 +76,42 @@
         },
     };
 
-    const BUILTIN_PRESETS = [
+    const CHANNEL_START_YEAR = 2024;
+    const CHANNEL_START_DATE = '2024-03-04';
+
+    function buildYearlyPresets() {
+        const now = new Date();
+        const curYear = now.getUTCFullYear();
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const todayIso = `${curYear}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+        const todayShort = `${months[now.getUTCMonth()]} ${now.getUTCDate()}`;
+
+        const list = [];
+        for (let y = CHANNEL_START_YEAR; y <= curYear; y++) {
+            const isFirst = y === CHANNEL_START_YEAR;
+            const isCurrent = y === curYear;
+            const startDate = isFirst ? CHANNEL_START_DATE : `${y}-01-01`;
+            const endDate = isCurrent ? todayIso : `${y}-12-31`;
+            const startShort = isFirst ? 'Mar 4' : 'Jan 1';
+            const endShort = isCurrent ? todayShort : 'Dec 31';
+            const suffix = isCurrent ? ' — YTD' : '';
+
+            list.push({
+                id: `builtin_year_${y}`,
+                name: `${y}${suffix} (${startShort} – ${endShort}, ${y})`,
+                keywords: '',
+                startDate,
+                endDate,
+                stepDays: 3,
+                builtin: true,
+            });
+        }
+        return list;
+    }
+
+    const YEARLY_PRESETS = buildYearlyPresets();
+
+    const EVENT_PRESETS = [
         {
             id: 'builtin_transparent_full',
             name: 'Transparent UGC — Full (Dec 1, 2024 – Apr 19, 2025)',
@@ -92,6 +127,24 @@
             keywords: '',
             startDate: '2024-12-20',
             endDate: '2025-03-21',
+            stepDays: 3,
+            builtin: true,
+        },
+        {
+            id: 'builtin_iec_accessories_full',
+            name: 'In-Experience UGC Accessories — Full (Oct 24, 2025 – Feb 28, 2026)',
+            keywords: '',
+            startDate: '2025-10-24',
+            endDate: '2026-02-28',
+            stepDays: 3,
+            builtin: true,
+        },
+        {
+            id: 'builtin_iec_accessories_peak',
+            name: 'In-Experience UGC Accessories — Peak (Oct 31, 2025 – Jan 15, 2026)',
+            keywords: '',
+            startDate: '2025-10-31',
+            endDate: '2026-01-15',
             stepDays: 3,
             builtin: true,
         },
@@ -208,7 +261,7 @@
     }
 
     function getAllPresets() {
-        return [...BUILTIN_PRESETS, ...customPresets];
+        return [...YEARLY_PRESETS, ...EVENT_PRESETS, ...customPresets];
     }
 
     function syncActivePresetProgress() {
@@ -2160,7 +2213,8 @@
             sel.appendChild(grp);
         };
 
-        addGroup('Built-in Presets', BUILTIN_PRESETS);
+        addGroup('Yearly Archives', YEARLY_PRESETS);
+        addGroup('Event Windows', EVENT_PRESETS);
         addGroup('Saved Presets', customPresets);
 
         sel.value = session.activePresetId || '';
