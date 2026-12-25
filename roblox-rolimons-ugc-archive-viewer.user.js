@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.24
-// @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
+// @version      1.0.25
+// @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
-// @match        https://www.roblox.com/catalog*
-// @match        https://www.roblox.com/*/catalog*
+// @match        *://*.roblox.com/catalog*
+// @match        *://*.roblox.com/*/catalog*
+// @match        *://*.roblox.com/marketplace*
+// @match        *://*.roblox.com/*/marketplace*
 // @require      https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
@@ -23,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.24';
+    const SCRIPT_VERSION = '1.0.25';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -207,20 +209,36 @@
     // 1. STYLES (Toolbar Slot, Sticky Dock, Archive Grid & Fetch Dropdown)
     // =========================================================================
     GM_addStyle(`
-        /* Shared fallback slot layout if Owned Indicators / Creator Blocker are off */
-        .buy-btns-container .rcx-catalog-slot.rcx-slot-desktop {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            margin-left: 8px;
-            flex-shrink: 0;
+        /* Shared Catalog Header Slot (Desktop + Mobile — works standalone or alongside other scripts) */
+        body.rcx-on-catalog .catalog-header a.buy-robux {
+            display: none !important;
+        }
+        .rcx-catalog-slot {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            flex-shrink: 0 !important;
+        }
+        .rcx-catalog-slot.rcx-slot-desktop {
+            margin: 0 8px 0 12px !important;
+        }
+        .rcx-catalog-slot.rcx-slot-mobile {
+            gap: 6px !important;
+            margin: 0 0 0 auto !important;
+        }
+        body:not(.rcx-mobile-header) .rcx-slot-mobile {
+            display: none !important;
+        }
+        body.rcx-mobile-header .rcx-slot-desktop {
+            display: none !important;
         }
         .ruc-catalog-btn {
+            order: 30 !important;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
-            height: 36px;
+            height: 38px;
             padding: 0 11px;
             border-radius: 8px;
             border: 1px solid rgba(255, 255, 255, 0.16);
@@ -232,6 +250,7 @@
             white-space: nowrap;
             cursor: pointer;
             box-sizing: border-box;
+            flex-shrink: 0;
             transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
         }
         .ruc-catalog-btn:hover {
@@ -2885,28 +2904,71 @@
         document.documentElement.style.setProperty('--ruc-sticky-top', `${topPx}px`);
     }
 
+    function isCatalogBrowsePage() {
+        return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(window.location.pathname);
+    }
+
+    function isMobileHeaderActive() {
+        const searchBar = document.getElementById('search-bar');
+        if (searchBar) return getComputedStyle(searchBar).display === 'none';
+        const mobileSearch = document.querySelector('.mobile-search-container');
+        if (mobileSearch) return getComputedStyle(mobileSearch).display !== 'none';
+        return window.innerWidth <= 991;
+    }
+
+    function syncHeaderLayoutMode() {
+        if (!isCatalogBrowsePage()) {
+            document.body.classList.remove('rcx-mobile-header');
+            return;
+        }
+        document.body.classList.toggle('rcx-mobile-header', isMobileHeaderActive());
+    }
+
+    function getOrCreateCatalogSlot(container, mode) {
+        const cls = mode === 'mobile' ? 'rcx-slot-mobile' : 'rcx-slot-desktop';
+        let slot = container.querySelector(`:scope > .rcx-catalog-slot.${cls}`);
+        if (!slot) {
+            slot = document.createElement('div');
+            slot.className = `rcx-catalog-slot ${cls}`;
+            const buyRobux = container.querySelector('a.buy-robux, .buy-robux');
+            if (buyRobux) buyRobux.insertAdjacentElement('afterend', slot);
+            else if (mode === 'desktop') container.prepend(slot);
+            else container.appendChild(slot);
+        }
+        return slot;
+    }
+
     function ensureSlotButtonsMounted() {
-        const buyBtns = document.querySelector('#search-bar .buy-btns-container, .search-container .buy-btns-container');
+        const onCatalog = isCatalogBrowsePage();
+        document.body.classList.toggle('rcx-on-catalog', onCatalog);
+
+        if (!onCatalog) {
+            if (state.open) setArchiveOpen(false);
+            document.body.classList.remove('rcx-mobile-header');
+            document.querySelectorAll('.ruc-catalog-btn').forEach((el) => el.remove());
+            document.querySelectorAll('.rcx-catalog-slot').forEach((s) => {
+                if (s.children.length === 0) s.remove();
+            });
+            return;
+        }
+
+        const buyBtns = document.querySelector('#search-bar .buy-btns-container, .search-container .buy-btns-container, .buy-btns-container');
         if (buyBtns) {
-            let desktopSlot = buyBtns.querySelector('.rcx-catalog-slot.rcx-slot-desktop')
-                || buyBtns.querySelector('.rcx-catalog-slot');
-            if (!desktopSlot) {
-                desktopSlot = document.createElement('div');
-                desktopSlot.className = 'rcx-catalog-slot rcx-slot-desktop';
-                const buyRobux = buyBtns.querySelector('.buy-robux');
-                if (buyRobux) buyRobux.insertAdjacentElement('afterend', desktopSlot);
-                else buyBtns.prepend(desktopSlot);
-            }
+            const desktopSlot = getOrCreateCatalogSlot(buyBtns, 'desktop');
             if (!desktopSlot.querySelector('.ruc-catalog-btn')) {
                 desktopSlot.appendChild(createSlotButton(false));
             }
         }
 
-        const mobileSlot = document.querySelector('.rcx-catalog-slot.rcx-slot-mobile');
-        if (mobileSlot && !mobileSlot.querySelector('.ruc-catalog-btn')) {
-            mobileSlot.appendChild(createSlotButton(true));
+        const headingContainer = document.querySelector('.catalog-header .heading-container');
+        if (headingContainer) {
+            const mobileSlot = getOrCreateCatalogSlot(headingContainer, 'mobile');
+            if (!mobileSlot.querySelector('.ruc-catalog-btn')) {
+                mobileSlot.appendChild(createSlotButton(true));
+            }
         }
 
+        syncHeaderLayoutMode();
         syncSlotButtons();
         syncStickyOffset();
     }
@@ -4986,9 +5048,15 @@
         }
     });
 
-    window.addEventListener('resize', syncStickyOffset, { passive: true });
+    window.addEventListener('resize', () => {
+        syncHeaderLayoutMode();
+        syncStickyOffset();
+    }, { passive: true });
 
     let mountTimer = null;
+    let slotObserverActive = false;
+    let idbPreloadStarted = false;
+
     const slotObserver = new MutationObserver(() => {
         if (mountTimer) return;
         mountTimer = setTimeout(() => {
@@ -4997,16 +5065,51 @@
         }, 120);
     });
 
-    slotObserver.observe(document.body, { childList: true, subtree: true });
-    ensureSlotButtonsMounted();
-
-    idbLoadLibraryMeta();
-    if (state.saveLocal) {
-        idbLoadAll().then(() => {
-            if (state.open) {
-                syncFetchControlsUI();
-                refreshDropdownSummaryIfOpen();
+    function syncBrowseRoute() {
+        const onCatalog = isCatalogBrowsePage();
+        if (onCatalog) {
+            if (!slotObserverActive) {
+                slotObserver.observe(document.body, { childList: true, subtree: true });
+                slotObserverActive = true;
             }
-        });
+            ensureSlotButtonsMounted();
+            if (!idbPreloadStarted) {
+                idbPreloadStarted = true;
+                idbLoadLibraryMeta();
+                if (state.saveLocal) {
+                    idbLoadAll().then(() => {
+                        if (state.open) {
+                            syncFetchControlsUI();
+                            refreshDropdownSummaryIfOpen();
+                        }
+                    });
+                }
+            }
+        } else {
+            if (slotObserverActive) {
+                slotObserver.disconnect();
+                slotObserverActive = false;
+            }
+            if (mountTimer) {
+                clearTimeout(mountTimer);
+                mountTimer = null;
+            }
+            ensureSlotButtonsMounted();
+        }
     }
+
+    const wrapHistory = (method) => {
+        const orig = history[method];
+        if (typeof orig !== 'function') return;
+        history[method] = function (...args) {
+            const res = orig.apply(this, args);
+            setTimeout(syncBrowseRoute, 60);
+            return res;
+        };
+    };
+    wrapHistory('pushState');
+    wrapHistory('replaceState');
+    window.addEventListener('popstate', () => setTimeout(syncBrowseRoute, 60));
+
+    syncBrowseRoute();
 })();
