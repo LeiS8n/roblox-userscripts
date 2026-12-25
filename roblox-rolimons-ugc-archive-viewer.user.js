@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.23
+// @version      1.0.24
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.23';
+    const SCRIPT_VERSION = '1.0.24';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -125,7 +125,8 @@
         libraryFiles: [],          // metadata rows from IndexedDB library_meta
         librarySelectedIds: new Set(),
         loadedLibraryIds: new Set(),
-        thumbCache: new Map(),     // key -> { url, state }
+        liveFetchedKeys: new Set(),
+        thumbCache: new Map(),     // key -> { url, state, fetchedAt }
         detailsCache: new Map(),   // key -> trimmed detailsObj
         assetCache: new Map(),     // key -> assetInspectionObj
         selectedKeys: new Set(),
@@ -142,8 +143,9 @@
         sort: 'newest',            // newest | oldest | price-asc | price-desc | creator
         fetchTarget: 'rendered',   // rendered | selected | all
         pace: PACE_PROFILES[savedPrefs.pace] ? savedPrefs.pace : 'safe',
-        saveLocal: Boolean(savedPrefs.saveLocal),
+        saveLocal: savedPrefs.saveLocal !== undefined ? Boolean(savedPrefs.saveLocal) : true,
         saveImportedToLibrary: Boolean(savedPrefs.saveImportedToLibrary),
+        refetchCached: false,      // session-only; resets to false on reload
         fetchOpts: {
             ...DEFAULT_FETCH_OPTS,
             ...(savedPrefs.fetchOpts && typeof savedPrefs.fetchOpts === 'object' ? savedPrefs.fetchOpts : {}),
@@ -1367,14 +1369,16 @@
         } catch {}
     }
 
+    function shouldApplyFetchedEntry(existing, incoming, preferIncomingOnTie = false) {
+        if (!existing) return true;
+        const incTs = Number(incoming?.fetchedAt) || 0;
+        const exTs = Number(existing?.fetchedAt) || 0;
+        return preferIncomingOnTie ? incTs >= exTs : incTs > exTs;
+    }
+
     async function idbPersistAllCurrent() {
-        if (!state.saveLocal) return;
-        const allKeys = new Set([
-            ...state.thumbCache.keys(),
-            ...state.detailsCache.keys(),
-            ...state.assetCache.keys(),
-        ]);
-        const list = Array.from(allKeys);
+        if (!state.saveLocal || state.liveFetchedKeys.size === 0) return;
+        const list = Array.from(state.liveFetchedKeys);
         const BATCH = 1500;
         for (let i = 0; i < list.length; i += BATCH) {
             await idbPutKeys(list.slice(i, i + BATCH));
@@ -1395,12 +1399,17 @@
             let loaded = 0;
             for (const row of rows) {
                 if (!row || !row.key) continue;
-                if (row.thumb && !state.thumbCache.has(row.key)) state.thumbCache.set(row.key, row.thumb);
-                if (row.details && !state.detailsCache.has(row.key)) {
+                if (row.thumb && shouldApplyFetchedEntry(state.thumbCache.get(row.key), row.thumb, true)) {
+                    state.thumbCache.set(row.key, row.thumb);
+                }
+                if (row.details && shouldApplyFetchedEntry(state.detailsCache.get(row.key), row.details, true)) {
                     state.detailsCache.set(row.key, row.details);
                     hydrateItemFromDetails(state.byKey.get(row.key), row.details);
                 }
-                if (row.asset && !state.assetCache.has(row.key)) state.assetCache.set(row.key, row.asset);
+                if (row.asset && shouldApplyFetchedEntry(state.assetCache.get(row.key), row.asset, true)) {
+                    state.assetCache.set(row.key, row.asset);
+                }
+                state.liveFetchedKeys.add(row.key);
                 loaded++;
             }
             idbHydrated = true;
@@ -2122,14 +2131,21 @@
 
     function computeFetchPlan(targetItems = getTargetItems()) {
         const opts = state.fetchOpts;
-        const needThumbs = opts.thumbs ? targetItems.filter((it) => !state.thumbCache.has(it.key)) : [];
-        const needDetails = opts.details ? targetItems.filter((it) => !state.detailsCache.has(it.key)) : [];
+        const force = Boolean(state.refetchCached);
+        const needThumbs = opts.thumbs
+            ? (force ? targetItems : targetItems.filter((it) => !state.thumbCache.has(it.key)))
+            : [];
+        const needDetails = opts.details
+            ? (force ? targetItems : targetItems.filter((it) => !state.detailsCache.has(it.key)))
+            : [];
         const rawNeedAsset = opts.asset
-            ? targetItems.filter((it) => {
-                const prev = state.assetCache.get(it.key);
-                if (!prev) return true;
-                return Boolean(opts.checkTextureAlpha && prev.textureAssetId && !prev.textureAlphaChecked);
-            })
+            ? (force
+                ? targetItems
+                : targetItems.filter((it) => {
+                    const prev = state.assetCache.get(it.key);
+                    if (!prev) return true;
+                    return Boolean(opts.checkTextureAlpha && prev.textureAssetId && !prev.textureAlphaChecked);
+                }))
             : [];
 
         const assetAutoSkipped = opts.asset && rawNeedAsset.length > RBXM_AUTO_SKIP_LIMIT;
@@ -2140,7 +2156,7 @@
         let assetCalls = 0;
         for (const it of needAsset) {
             const prev = state.assetCache.get(it.key);
-            assetCalls += prev ? 2 : (opts.checkTextureAlpha ? 4 : 2);
+            assetCalls += (!force && prev) ? 2 : (opts.checkTextureAlpha ? 4 : 2);
         }
         const totalCalls = thumbCalls + detailCalls + assetCalls;
 
@@ -2208,6 +2224,7 @@
         fetchJob.label = 'Starting fetch…';
         fetchJob.detail = '';
 
+        const forceRefetch = Boolean(state.refetchCached);
         let typesUpdated = false;
         let fetchedThumbs = 0;
         let fetchedDetails = 0;
@@ -2259,11 +2276,14 @@
 
                 const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
                 const updatedKeys = [];
+                const nowTs = Date.now();
                 for (const row of payload?.data || []) {
                     state.thumbCache.set(row.requestId, {
                         url: row.imageUrl || '',
                         state: row.state || 'Unknown',
+                        fetchedAt: nowTs,
                     });
+                    state.liveFetchedKeys.add(row.requestId);
                     updatedKeys.push(row.requestId);
                     fetchedThumbs++;
                 }
@@ -2312,6 +2332,7 @@
                     const trimmed = trimDetailsRow(row);
                     if (trimmed) {
                         state.detailsCache.set(key, trimmed);
+                        state.liveFetchedKeys.add(key);
                         returnedKeys.add(key);
                         updatedKeys.push(key);
                         fetchedDetails++;
@@ -2320,9 +2341,9 @@
                         }
                     }
                 }
-                // Mark missing/deleted items so future runs don't re-query them endlessly
+                // Mark omitted/deleted items (and update previously on-sale items that were later hidden/deleted)
                 for (const it of slice) {
-                    if (!returnedKeys.has(it.key) && !state.detailsCache.has(it.key)) {
+                    if (!returnedKeys.has(it.key)) {
                         state.detailsCache.set(it.key, {
                             price: null,
                             priceStatus: 'Unavailable',
@@ -2332,7 +2353,9 @@
                             assetType: null,
                             fetchedAt: Date.now(),
                         });
+                        state.liveFetchedKeys.add(it.key);
                         updatedKeys.push(it.key);
+                        fetchedDetails++;
                     }
                 }
 
@@ -2358,9 +2381,9 @@
 
                 try {
                     if (it.itemType !== 'Asset') {
-                        state.assetCache.set(it.key, { format: 'bundle', transparent: false, reasons: ['Bundle'], materials: [], effects: [] });
+                        state.assetCache.set(it.key, { format: 'bundle', transparent: false, reasons: ['Bundle'], materials: [], effects: [], fetchedAt: Date.now() });
                     } else {
-                        const existing = state.assetCache.get(it.key);
+                        const existing = forceRefetch ? null : state.assetCache.get(it.key);
                         let summary = existing;
                         if (!summary) {
                             const locRes = await gmRequestWithBackoff({
@@ -2389,8 +2412,10 @@
                                 summary.reasons.push('TextureAlpha:err');
                             }
                         }
+                        summary.fetchedAt = Date.now();
                         state.assetCache.set(it.key, summary);
                     }
+                    state.liveFetchedKeys.add(it.key);
                     fetchedModels++;
                 } catch (err) {
                     if (err.message === 'STOPPED') return;
@@ -2400,7 +2425,9 @@
                         reasons: [err.message || 'Fetch error'],
                         materials: [],
                         effects: [],
+                        fetchedAt: Date.now(),
                     });
+                    state.liveFetchedKeys.add(it.key);
                 }
 
                 await idbPutKeys([it.key]);
@@ -2514,22 +2541,30 @@
             if (!rec || typeof rec !== 'object') continue;
             let touched = false;
             if (rec.thumb && typeof rec.thumb === 'object') {
-                state.thumbCache.set(key, {
+                const incomingThumb = {
                     url: String(rec.thumb.url || ''),
                     state: String(rec.thumb.state || 'Completed'),
-                });
+                    fetchedAt: Number(rec.thumb.fetchedAt) || 0,
+                };
+                if (shouldApplyFetchedEntry(state.thumbCache.get(key), incomingThumb, false)) {
+                    state.thumbCache.set(key, incomingThumb);
+                }
                 touched = true;
             }
             if (rec.details && typeof rec.details === 'object') {
                 const trimmed = trimDetailsRow(rec.details);
                 if (trimmed) {
-                    state.detailsCache.set(key, trimmed);
-                    hydrateItemFromDetails(state.byKey.get(key), trimmed);
+                    if (shouldApplyFetchedEntry(state.detailsCache.get(key), trimmed, false)) {
+                        state.detailsCache.set(key, trimmed);
+                        hydrateItemFromDetails(state.byKey.get(key), trimmed);
+                    }
                     touched = true;
                 }
             }
             if (rec.asset && typeof rec.asset === 'object') {
-                state.assetCache.set(key, rec.asset);
+                if (shouldApplyFetchedEntry(state.assetCache.get(key), rec.asset, false)) {
+                    state.assetCache.set(key, rec.asset);
+                }
                 touched = true;
             }
             if (touched) count++;
@@ -3473,10 +3508,14 @@
                     ? `models auto-skipped`
                     : `${plan.needAsset.length.toLocaleString()} models (${plan.assetCalls.toLocaleString()} calls)`);
             }
+            const workPrefix = state.refetchCached ? 'Re-fetch work' : 'Uncached work';
+            const skipHint = state.refetchCached
+                ? ' (re-fetching cached items enabled).'
+                : ' (already-cached items are skipped).';
             estBox.innerHTML =
                 `<b>Target: ${targetName} (${plan.targetCount.toLocaleString()} items)</b><br>` +
                 (plan.totalCalls > 0
-                    ? `Uncached work: ${parts.join(' · ')} — <b>~${plan.totalCalls.toLocaleString()} API requests</b> (already-cached items are skipped).`
+                    ? `${workPrefix}: ${parts.join(' · ')} — <b>~${plan.totalCalls.toLocaleString()} API requests</b>${skipHint}`
                     : `All items in this target are already cached for the enabled API groups.`);
         }
 
@@ -3574,6 +3613,13 @@
                 <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
             </div>
             <div class="ruc-group">
+                <label class="ruc-switch-row">
+                    <span>Re-fetch already cached items</span>
+                    <input type="checkbox" class="ruc-switch ruc-refetch-toggle">
+                </label>
+                <div class="ruc-note">Off by default so fetching skips items already in your cache or Library sidecars. Turn on to refresh live prices, off-sale status, or deletions—newer live fetches automatically override older Library sidecars (resets to off on reload).</div>
+            </div>
+            <div class="ruc-group">
                 <div class="ruc-group-title">
                     <span>Bulk Fetch Pacing</span>
                     <select class="ruc-select ruc-pace-sel" style="height:26px;font-size:11.5px;">
@@ -3614,6 +3660,13 @@
                     patchAllRenderedCards();
                 }
             });
+        });
+
+        const refetchToggle = dd.querySelector('.ruc-refetch-toggle');
+        refetchToggle.checked = Boolean(state.refetchCached);
+        refetchToggle.addEventListener('change', () => {
+            state.refetchCached = Boolean(refetchToggle.checked);
+            updateDropdownDynamicSections(dd);
         });
 
         const paceSel = dd.querySelector('.ruc-pace-sel');
@@ -3662,8 +3715,13 @@
             state.thumbCache.clear();
             state.detailsCache.clear();
             state.assetCache.clear();
+            state.liveFetchedKeys.clear();
+            for (const f of state.loadedFetchedFiles) {
+                if (f.libraryId) state.loadedLibraryIds.delete(f.libraryId);
+            }
+            state.loadedFetchedFiles = [];
             await idbClearAll();
-            setBusy('Cleared all saved fetched thumbnails, details, and model inspections.', 'ok');
+            setBusy('Cleared all live fetched cache data (saved Library sidecars remain available in Library).', 'ok');
             syncFetchControlsUI();
             updateDropdownDynamicSections(dd);
             if (state.items.length > 0) rerenderGridPreserveScroll();
@@ -4564,6 +4622,7 @@
             state.thumbCache.clear();
             state.detailsCache.clear();
             state.assetCache.clear();
+            state.liveFetchedKeys.clear();
             idbHydrated = false;
         }
         const savedLibCount = state.libraryFiles.length;
