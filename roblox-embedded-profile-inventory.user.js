@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Embedded Profile Inventory
 // @namespace    roblox-profile-inventory-embed
-// @version      1.2.1
+// @version      1.2.2
 // @description  Embeds a user's inventory natively onto their profile page, removes redundant inner page headers, blocks frame-busting redirects, and handles SPA navigation.
 // @author       LeiSatan
 // @license      MIT
@@ -141,7 +141,7 @@
     });
 
     const parentStyle = document.createElement('style');
-    parentStyle.textContent = `html, body, .profile-platform-container { overflow-anchor: none !important; }`;
+    parentStyle.textContent = `html.repi-profile-page, html.repi-profile-page body, html.repi-profile-page .profile-platform-container { overflow-anchor: none !important; }`;
     document.documentElement.appendChild(parentStyle);
 
     window.addEventListener('message', (e) => {
@@ -257,6 +257,7 @@
 
     function evaluateRoute() {
         const match = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(\d+)\/profile/i);
+        document.documentElement.classList.toggle('repi-profile-page', Boolean(match));
         if (!match) {
             activeUserId = null;
             clearExistingEmbed();
