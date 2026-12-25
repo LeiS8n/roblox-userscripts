@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.20
+// @version      1.0.21
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.20';
+    const SCRIPT_VERSION = '1.0.21';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -145,7 +145,8 @@
         confirmClearCache: false,
         bookmarks: loadBookmarks(),
         bookmarksOpen: false,
-        confirmBookmarkAction: null, // { id, kind: 'overwrite' | 'delete' }
+        bookmarkPickMode: null,      // null | { kind: 'new', name } | { kind: 'overwrite', id }
+        confirmBookmarkDeleteId: null,
         exportParts: 1,
         busyText: '',
         busyTone: 'normal',
@@ -1040,13 +1041,83 @@
             font-size: 11.5px;
             color: #9ca3af;
         }
-        .ruc-card-wrap.ruc-bm-flash .ruc-card {
-            animation: rucBmFlash 2.2s ease-out;
+        /* Only show tile selection checkboxes when Fetch target is Selected (and never during bookmark picking) */
+        ul#${GRID_ID}:not(.ruc-select-mode) .ruc-select-box,
+        ul#${GRID_ID}.ruc-bm-pick-mode .ruc-select-box {
+            display: none !important;
+        }
+
+        /* Bookmark Pick Mode: lock out links & draw high-contrast pulsing highlight above Duplicate Creator Highlighter */
+        .ruc-pick-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 7px;
+            background: rgba(51, 95, 255, 0.18);
+            border: 1px solid rgba(96, 165, 250, 0.65);
+            color: #e0edff;
+            font-size: 12px;
+        }
+        body.light-theme .ruc-pick-banner {
+            background: #eff6ff;
+            border-color: #3b82f6;
+            color: #1e3a8a;
+        }
+        ul#${GRID_ID}.ruc-bm-pick-mode a {
+            pointer-events: none !important;
+        }
+        ul#${GRID_ID}.ruc-bm-pick-mode > li.ruc-card-wrap {
+            position: relative;
+            cursor: pointer;
+            transition: opacity 0.14s ease, transform 0.14s ease;
+        }
+        ul#${GRID_ID}.ruc-bm-pick-mode:hover > li.ruc-card-wrap:not(:hover) {
+            opacity: 0.74;
+        }
+        ul#${GRID_ID}.ruc-bm-pick-mode > li.ruc-card-wrap:hover {
+            z-index: 10;
+            transform: translateY(-2px);
+        }
+        ul#${GRID_ID}.ruc-bm-pick-mode > li.ruc-card-wrap:hover .ruc-card::after {
+            content: '';
+            position: absolute;
+            inset: -2px;
+            border-radius: 11px;
+            pointer-events: none;
+            z-index: 25;
+            border: 2.5px solid #ffffff;
+            background: rgba(51, 95, 255, 0.16);
+            box-shadow: 0 0 0 3px #335fff, 0 0 22px rgba(51, 95, 255, 0.9);
+            animation: rucBmPickPulse 1.15s ease-in-out infinite;
+        }
+        @keyframes rucBmPickPulse {
+            0%, 100% {
+                opacity: 1;
+                box-shadow: 0 0 0 3px #335fff, 0 0 22px rgba(51, 95, 255, 0.9);
+            }
+            50% {
+                opacity: 0.42;
+                box-shadow: 0 0 0 2px #60a5fa, 0 0 8px rgba(51, 95, 255, 0.35);
+            }
+        }
+        .ruc-card-wrap.ruc-bm-flash .ruc-card::after {
+            content: '';
+            position: absolute;
+            inset: -2px;
+            border-radius: 11px;
+            pointer-events: none;
+            z-index: 25;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 0 0 3px #335fff, 0 0 22px rgba(51, 95, 255, 0.85);
+            animation: rucBmFlash 2.2s ease-out forwards;
         }
         @keyframes rucBmFlash {
-            0% { box-shadow: 0 0 0 3px #335fff, 0 0 20px rgba(51, 95, 255, 0.75); border-color: #60a5fa; }
-            65% { box-shadow: 0 0 0 3px #335fff, 0 0 14px rgba(51, 95, 255, 0.45); border-color: #60a5fa; }
-            100% { box-shadow: none; }
+            0% { opacity: 1; }
+            65% { opacity: 0.9; }
+            100% { opacity: 0; }
         }
     `);
 
@@ -2375,8 +2446,9 @@
             }
             renderArchiveView();
             syncStickyOffset();
-        } else if (shell) {
-            shell.classList.add('ruc-hidden');
+        } else {
+            if (state.bookmarkPickMode) setBookmarkPickMode(null);
+            if (shell) shell.classList.add('ruc-hidden');
         }
     }
 
@@ -2771,6 +2843,11 @@
         if (optBtn) {
             const dot = optBtn.querySelector('.ruc-dot-green');
             if (dot) dot.classList.toggle('ruc-hidden', !state.saveLocal || getTotalCachedKeyCount() === 0);
+        }
+
+        const grid = document.getElementById(GRID_ID);
+        if (grid) {
+            grid.classList.toggle('ruc-select-mode', state.fetchTarget === 'selected');
         }
     }
 
@@ -3204,38 +3281,124 @@
         return tags;
     }
 
-    function getBookmarkAnchorInfo() {
-        if (!state.items.length) return null;
-        const filtered = getFilteredSortedItems();
-        if (!filtered.length) return null;
-
-        if (state.selectedKeys.size > 0) {
-            const selIdx = filtered.findIndex((it) => state.selectedKeys.has(it.key));
-            if (selIdx !== -1) {
-                return { item: filtered[selIdx], index: selIdx, total: filtered.length, source: 'selected' };
-            }
-        }
-
-        const snap = getVisibleScrollAnchors();
-        for (const a of snap.anchors) {
-            const visIdx = filtered.findIndex((it) => it.key === a.key);
-            if (visIdx !== -1) {
-                return { item: filtered[visIdx], index: visIdx, total: filtered.length, source: 'visible' };
-            }
-        }
-
-        return { item: filtered[0], index: 0, total: filtered.length, source: 'top' };
-    }
-
-    function buildDefaultBookmarkName(anchor, filters) {
-        const pos = `#${(anchor.index + 1).toLocaleString()}`;
+    function buildDefaultBookmarkName(item, index, filters) {
+        const pos = `#${(index + 1).toLocaleString()}`;
         if (filters.search && filters.search.trim()) {
             return `${filters.search.trim().slice(0, 28)} · ${pos}`;
         }
         if (filters.types.length === 1) {
             return `${formatTypeLabel(filters.types[0])} · ${pos}`;
         }
-        return `${anchor.item.name.slice(0, 30)} · ${pos}`;
+        return `${item.name.slice(0, 30)} · ${pos}`;
+    }
+
+    function flashCardEl(cardEl) {
+        if (!cardEl || !cardEl.isConnected) return;
+        cardEl.classList.remove('ruc-bm-flash');
+        void cardEl.offsetWidth;
+        cardEl.classList.add('ruc-bm-flash');
+        setTimeout(() => cardEl.classList.remove('ruc-bm-flash'), 2400);
+    }
+
+    function syncBookmarkPickUI() {
+        const mode = state.bookmarkPickMode;
+        const grid = document.getElementById(GRID_ID);
+        if (grid) grid.classList.toggle('ruc-bm-pick-mode', Boolean(mode));
+
+        const bmBtn = document.querySelector(`#${BAR_ID} .ruc-bm-menu-btn`);
+        if (bmBtn) bmBtn.classList.toggle('ruc-btn-primary', Boolean(mode));
+
+        const banner = document.querySelector(`#${BAR_ID} .ruc-pick-banner`);
+        if (!banner) return;
+        if (!mode) {
+            banner.classList.add('ruc-hidden');
+            banner.innerHTML = '';
+            return;
+        }
+
+        let promptHtml;
+        if (mode.kind === 'overwrite') {
+            const targetBm = state.bookmarks.find((b) => b.id === mode.id);
+            const bmName = targetBm ? targetBm.name : 'bookmark';
+            promptHtml = `<span><b>Overwrite "${escapeHtml(bmName)}":</b> Click any tile to set its new anchor (saves your current filters &amp; sort too).</span>`;
+        } else if (mode.name) {
+            promptHtml = `<span><b>Save "${escapeHtml(mode.name)}":</b> Click any tile to anchor this bookmark (links are paused while picking).</span>`;
+        } else {
+            promptHtml = '<span><b>Bookmark Mode:</b> Click any tile to anchor your position &amp; current filters (links are paused while picking).</span>';
+        }
+
+        banner.classList.remove('ruc-hidden');
+        banner.innerHTML = `${promptHtml}<button type="button" class="ruc-btn ruc-pick-cancel" style="height:26px;">Cancel (Esc)</button>`;
+        banner.querySelector('.ruc-pick-cancel')?.addEventListener('click', () => {
+            setBookmarkPickMode(null);
+            setBusy('Bookmark picking canceled.', 'normal');
+        });
+    }
+
+    function setBookmarkPickMode(mode) {
+        state.bookmarkPickMode = mode || null;
+        if (mode) {
+            state.bookmarksOpen = false;
+            state.dropdownOpen = false;
+            state.confirmClearCache = false;
+            state.confirmBookmarkDeleteId = null;
+            document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
+        }
+        syncBookmarkPickUI();
+    }
+
+    function handleBookmarkTilePick(cardEl) {
+        const mode = state.bookmarkPickMode;
+        if (!mode || !cardEl) return;
+
+        const tileKey = cardEl.dataset.key;
+        const filtered = getFilteredSortedItems();
+        const index = filtered.findIndex((it) => it.key === tileKey);
+        if (index === -1) return;
+
+        const item = filtered[index];
+        const total = filtered.length;
+        const filters = captureCurrentFilters();
+
+        if (mode.kind === 'overwrite') {
+            const idx = state.bookmarks.findIndex((b) => b.id === mode.id);
+            if (idx !== -1) {
+                const bm = state.bookmarks[idx];
+                bm.tileKey = item.key;
+                bm.tileName = item.name;
+                bm.index = index;
+                bm.total = total;
+                bm.filters = filters;
+                bm.updatedAt = Date.now();
+                state.bookmarks.splice(idx, 1);
+                state.bookmarks.unshift(bm);
+                saveBookmarks();
+                setBookmarkPickMode(null);
+                flashCardEl(cardEl);
+                setBusy(`Updated bookmark "${bm.name}" → ${item.name} (#${(index + 1).toLocaleString()} / ${total.toLocaleString()}).`, 'ok');
+                return;
+            }
+            setBookmarkPickMode(null);
+            return;
+        }
+
+        const bm = {
+            id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: mode.name || buildDefaultBookmarkName(item, index, filters),
+            tileKey: item.key,
+            tileName: item.name,
+            index,
+            total,
+            filters,
+            updatedAt: Date.now(),
+        };
+        state.bookmarks.unshift(bm);
+        saveBookmarks();
+        syncBookmarksButton();
+        setBookmarkPickMode(null);
+        flashCardEl(cardEl);
+        setBusy(`Saved bookmark "${bm.name}" → ${item.name} (#${(index + 1).toLocaleString()} / ${total.toLocaleString()}).`, 'ok');
     }
 
     function formatBookmarkTime(ts) {
@@ -3282,8 +3445,9 @@
         const f = bm.filters || {};
         const needsFilterChange = !filtersMatchState(f);
 
+        if (state.bookmarkPickMode) setBookmarkPickMode(null);
         state.bookmarksOpen = false;
-        state.confirmBookmarkAction = null;
+        state.confirmBookmarkDeleteId = null;
         document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
 
         if (needsFilterChange) {
@@ -3351,10 +3515,7 @@
             requestAnimationFrame(() => {
                 alignCard();
                 if (token !== activeJumpToken || !cardEl.isConnected) return;
-                cardEl.classList.remove('ruc-bm-flash');
-                void cardEl.offsetWidth;
-                cardEl.classList.add('ruc-bm-flash');
-                setTimeout(() => cardEl.classList.remove('ruc-bm-flash'), 2400);
+                flashCardEl(cardEl);
             });
             setTimeout(alignCard, 90);
         }
@@ -3372,61 +3533,42 @@
         dd.addEventListener('click', (e) => e.stopPropagation());
 
         const renderContent = () => {
-            const anchor = getBookmarkAnchorInfo();
+            const hasTiles = state.items.length > 0 && getFilteredSortedItems().length > 0;
             const currentFilters = captureCurrentFilters();
             const currentTags = describeBookmarkFilters(currentFilters);
 
-            let anchorHtml;
-            if (!state.items.length) {
-                anchorHtml = '<div class="ruc-note">Import an archive JSON to save your current tile &amp; filter position.</div>';
-            } else if (!anchor) {
-                anchorHtml = '<div class="ruc-note">No matching tiles under current filters to bookmark.</div>';
-            } else {
-                const srcLabel = anchor.source === 'selected' ? 'Selected tile' : 'Top visible tile';
-                const tipLine = anchor.source !== 'selected'
-                    ? '<div class="ruc-note" style="margin-top:2px;">Tip: tick a tile\'s checkbox to bookmark a specific tile.</div>'
-                    : '';
-                anchorHtml = `
-                    <div class="ruc-bm-item-tile"><b>${srcLabel}:</b> ${escapeHtml(anchor.item.name)} (#${(anchor.index + 1).toLocaleString()} / ${anchor.total.toLocaleString()})</div>
-                    <div class="ruc-bm-pills">${currentTags.map((t) => `<span class="ruc-pill">${escapeHtml(t)}</span>`).join('')}</div>
-                    ${tipLine}
-                `;
-            }
+            const saveInfoHtml = !state.items.length
+                ? '<div class="ruc-note">Import an archive JSON to save a bookmarked tile &amp; filter position.</div>'
+                : (!hasTiles
+                    ? '<div class="ruc-note">No matching tiles under current filters to bookmark.</div>'
+                    : `
+                        <div class="ruc-note">Click <b>Pick Tile</b>, then click any item tile to anchor this bookmark along with your active filters:</div>
+                        <div class="ruc-bm-pills">${currentTags.map((t) => `<span class="ruc-pill">${escapeHtml(t)}</span>`).join('')}</div>
+                    `);
 
             const listHtml = state.bookmarks.length === 0
-                ? '<div class="ruc-bm-empty">No saved bookmarks yet. Scroll to where you left off (or tick a tile) and click <b>+ Save</b>.</div>'
+                ? '<div class="ruc-bm-empty">No saved bookmarks yet. Click <b>Pick Tile</b> above and click the tile where you left off.</div>'
                 : state.bookmarks.map((bm) => {
                     const tags = describeBookmarkFilters(bm.filters);
                     const posText = Number.isFinite(bm.index)
                         ? `#${(bm.index + 1).toLocaleString()}${bm.total ? ` / ${Number(bm.total).toLocaleString()}` : ''}`
                         : '';
-                    const confirm = state.confirmBookmarkAction?.id === bm.id ? state.confirmBookmarkAction.kind : null;
-                    let actionsHtml;
-                    if (confirm === 'overwrite') {
-                        actionsHtml = `
-                            <div class="ruc-confirm-box" style="background:rgba(217,119,6,0.16);border-color:rgba(217,119,6,0.5);">
-                                <span>Overwrite with current tile &amp; filters?</span>
-                                <button type="button" class="ruc-btn ruc-bm-cancel" data-id="${escapeHtml(bm.id)}">Cancel</button>
-                                <button type="button" class="ruc-btn ruc-btn-warn ruc-bm-confirm-overwrite" data-id="${escapeHtml(bm.id)}">Overwrite</button>
-                            </div>
-                        `;
-                    } else if (confirm === 'delete') {
-                        actionsHtml = `
+                    const confirmingDel = state.confirmBookmarkDeleteId === bm.id;
+                    const actionsHtml = confirmingDel
+                        ? `
                             <div class="ruc-confirm-box">
                                 <span>Delete this bookmark?</span>
                                 <button type="button" class="ruc-btn ruc-bm-cancel" data-id="${escapeHtml(bm.id)}">Cancel</button>
                                 <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-bm-confirm-del" data-id="${escapeHtml(bm.id)}">Delete</button>
                             </div>
-                        `;
-                    } else {
-                        actionsHtml = `
+                        `
+                        : `
                             <div class="ruc-bm-actions">
                                 <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-jump" data-id="${escapeHtml(bm.id)}" title="Restore filters &amp; scroll to this tile">Jump</button>
-                                <button type="button" class="ruc-btn ruc-bm-overwrite" data-id="${escapeHtml(bm.id)}" ${anchor ? '' : 'disabled'} style="margin-left:auto;" title="Overwrite this bookmark with your current tile &amp; filters">Overwrite</button>
+                                <button type="button" class="ruc-btn ruc-bm-overwrite" data-id="${escapeHtml(bm.id)}" ${hasTiles ? '' : 'disabled'} style="margin-left:auto;" title="Pick a new tile to overwrite this bookmark's position &amp; filters">Overwrite</button>
                                 <button type="button" class="ruc-btn ruc-btn-danger ruc-bm-del" data-id="${escapeHtml(bm.id)}" title="Delete this bookmark">Del</button>
                             </div>
                         `;
-                    }
                     return `
                         <div class="ruc-bm-item">
                             <div class="ruc-bm-item-head">
@@ -3442,44 +3584,28 @@
 
             dd.innerHTML = `
                 <div class="ruc-group">
-                    <div class="ruc-group-title"><span>Save Current Position</span></div>
-                    ${anchorHtml}
+                    <div class="ruc-group-title"><span>Save Position Bookmark</span></div>
+                    ${saveInfoHtml}
                     <div class="ruc-bm-save-row" style="margin-top:3px;">
-                        <input type="text" class="ruc-input ruc-bm-name" style="flex:1;min-width:0;" placeholder="Bookmark name (optional)..." ${anchor ? '' : 'disabled'}>
-                        <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-save-btn" ${anchor ? '' : 'disabled'}>+ Save</button>
+                        <input type="text" class="ruc-input ruc-bm-name" style="flex:1;min-width:0;" placeholder="Bookmark name (optional)..." ${hasTiles ? '' : 'disabled'}>
+                        <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-pick-btn" ${hasTiles ? '' : 'disabled'}>Pick Tile</button>
                     </div>
                 </div>
                 <div class="ruc-bm-list">${listHtml}</div>
             `;
 
             const nameInput = dd.querySelector('.ruc-bm-name');
-            const doSave = () => {
-                const liveAnchor = getBookmarkAnchorInfo();
-                if (!liveAnchor) return;
-                const filters = captureCurrentFilters();
+            const startNewPick = () => {
+                if (!hasTiles) return;
                 const customName = (nameInput?.value || '').trim();
-                const bm = {
-                    id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-                    name: customName || buildDefaultBookmarkName(liveAnchor, filters),
-                    tileKey: liveAnchor.item.key,
-                    tileName: liveAnchor.item.name,
-                    index: liveAnchor.index,
-                    total: liveAnchor.total,
-                    filters,
-                    updatedAt: Date.now(),
-                };
-                state.bookmarks.unshift(bm);
-                saveBookmarks();
-                syncBookmarksButton();
-                setBusy(`Saved bookmark "${bm.name}" (${liveAnchor.item.name}, #${(liveAnchor.index + 1).toLocaleString()}).`, 'ok');
-                renderContent();
+                setBookmarkPickMode({ kind: 'new', name: customName });
             };
 
-            dd.querySelector('.ruc-bm-save-btn')?.addEventListener('click', doSave);
+            dd.querySelector('.ruc-bm-pick-btn')?.addEventListener('click', startNewPick);
             nameInput?.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    doSave();
+                    startNewPick();
                 }
             });
 
@@ -3492,45 +3618,21 @@
 
             dd.querySelectorAll('.ruc-bm-overwrite').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    state.confirmBookmarkAction = { id: btn.dataset.id, kind: 'overwrite' };
-                    renderContent();
+                    if (!hasTiles) return;
+                    setBookmarkPickMode({ kind: 'overwrite', id: btn.dataset.id });
                 });
             });
 
             dd.querySelectorAll('.ruc-bm-del').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    state.confirmBookmarkAction = { id: btn.dataset.id, kind: 'delete' };
+                    state.confirmBookmarkDeleteId = btn.dataset.id;
                     renderContent();
                 });
             });
 
             dd.querySelectorAll('.ruc-bm-cancel').forEach((btn) => {
                 btn.addEventListener('click', () => {
-                    state.confirmBookmarkAction = null;
-                    renderContent();
-                });
-            });
-
-            dd.querySelectorAll('.ruc-bm-confirm-overwrite').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const liveAnchor = getBookmarkAnchorInfo();
-                    const idx = state.bookmarks.findIndex((b) => b.id === btn.dataset.id);
-                    state.confirmBookmarkAction = null;
-                    if (!liveAnchor || idx === -1) {
-                        renderContent();
-                        return;
-                    }
-                    const bm = state.bookmarks[idx];
-                    bm.tileKey = liveAnchor.item.key;
-                    bm.tileName = liveAnchor.item.name;
-                    bm.index = liveAnchor.index;
-                    bm.total = liveAnchor.total;
-                    bm.filters = captureCurrentFilters();
-                    bm.updatedAt = Date.now();
-                    state.bookmarks.splice(idx, 1);
-                    state.bookmarks.unshift(bm);
-                    saveBookmarks();
-                    setBusy(`Updated bookmark "${bm.name}" to ${liveAnchor.item.name} (#${(liveAnchor.index + 1).toLocaleString()}).`, 'ok');
+                    state.confirmBookmarkDeleteId = null;
                     renderContent();
                 });
             });
@@ -3538,7 +3640,7 @@
             dd.querySelectorAll('.ruc-bm-confirm-del').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     const idx = state.bookmarks.findIndex((b) => b.id === btn.dataset.id);
-                    state.confirmBookmarkAction = null;
+                    state.confirmBookmarkDeleteId = null;
                     if (idx !== -1) {
                         const removed = state.bookmarks.splice(idx, 1)[0];
                         saveBookmarks();
@@ -3715,6 +3817,7 @@
 
     function unloadArchive() {
         activeJumpToken += 1;
+        state.bookmarkPickMode = null;
         if (fetchJob.running) {
             stopFetchJob();
         }
@@ -3811,6 +3914,7 @@
                 <label class="ruc-check">To <input type="date" class="ruc-input ruc-date-end" value="${escapeHtml(state.dateEnd)}"></label>
             </div>
             <div class="ruc-chips"></div>
+            <div class="ruc-pick-banner ruc-hidden"></div>
             <div class="ruc-prog-wrap ruc-hidden">
                 <div class="ruc-prog-head">
                     <span class="ruc-prog-lbl">Fetching…</span>
@@ -3856,8 +3960,9 @@
         bar.querySelector('.ruc-import-btn').addEventListener('click', () => ensureFileInput().click());
         bar.querySelector('.ruc-fetch-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
+            if (state.bookmarkPickMode) setBookmarkPickMode(null);
             state.bookmarksOpen = false;
-            state.confirmBookmarkAction = null;
+            state.confirmBookmarkDeleteId = null;
             bar.querySelector('.ruc-bm-dropdown')?.remove();
 
             state.dropdownOpen = !state.dropdownOpen;
@@ -3867,12 +3972,16 @@
         });
         bar.querySelector('.ruc-bm-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
+            if (state.bookmarkPickMode) {
+                setBookmarkPickMode(null);
+                return;
+            }
             state.dropdownOpen = false;
             state.confirmClearCache = false;
             bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown)')?.remove();
 
             state.bookmarksOpen = !state.bookmarksOpen;
-            state.confirmBookmarkAction = null;
+            state.confirmBookmarkDeleteId = null;
             bar.querySelector('.ruc-bm-dropdown')?.remove();
             if (state.bookmarksOpen) bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
         });
@@ -3939,6 +4048,20 @@
         const grid = document.createElement('ul');
         grid.id = GRID_ID;
         grid.className = 'organic-items-wrapper';
+        grid.addEventListener('click', (e) => {
+            if (!state.bookmarkPickMode) return;
+            const cardEl = e.target.closest?.('li.ruc-card-wrap');
+            if (!cardEl) return;
+            e.preventDefault();
+            e.stopPropagation();
+            handleBookmarkTilePick(cardEl);
+        }, true);
+        grid.addEventListener('auxclick', (e) => {
+            if (!state.bookmarkPickMode) return;
+            if (!e.target.closest?.('li.ruc-card-wrap')) return;
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
         shell.appendChild(grid);
 
         const sentinel = document.createElement('div');
@@ -3948,6 +4071,7 @@
 
         renderChunks(getFilteredSortedItems(), true);
         updateFetchProgressUI();
+        syncBookmarkPickUI();
 
         if (sentinelObserver) sentinelObserver.disconnect();
         sentinelObserver = new IntersectionObserver((entries) => {
@@ -3971,8 +4095,27 @@
         }
         if (state.bookmarksOpen && !e.target.closest?.('.ruc-bm-dropdown, .ruc-bm-menu-btn')) {
             state.bookmarksOpen = false;
-            state.confirmBookmarkAction = null;
+            state.confirmBookmarkDeleteId = null;
             document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (state.bookmarkPickMode) {
+            setBookmarkPickMode(null);
+            setBusy('Bookmark picking canceled.', 'normal');
+            return;
+        }
+        if (state.bookmarksOpen) {
+            state.bookmarksOpen = false;
+            state.confirmBookmarkDeleteId = null;
+            document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+        }
+        if (state.dropdownOpen) {
+            state.dropdownOpen = false;
+            state.confirmClearCache = false;
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
         }
     });
 
