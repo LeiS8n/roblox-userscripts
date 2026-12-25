@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.19
+// @version      1.0.20
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.19';
+    const SCRIPT_VERSION = '1.0.20';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -32,6 +32,7 @@
     const RBXM_SOFT_WARN_LIMIT = 500;
 
     const PREFS_STORAGE_KEY = 'ruc_archive_viewer_prefs_v1';
+    const BOOKMARKS_STORAGE_KEY = 'ruc_archive_viewer_bookmarks_v1';
     const IDB_NAME = 'ruc_fetched_cache_db_v1';
     const IDB_STORE = 'entries';
     const IDB_VERSION = 1;
@@ -100,6 +101,17 @@
         }
     }
 
+    function loadBookmarks() {
+        try {
+            const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed.filter((b) => b && typeof b === 'object' && b.id) : [];
+        } catch {
+            return [];
+        }
+    }
+
     const savedPrefs = loadPrefs();
 
     const state = {
@@ -131,6 +143,9 @@
         },
         dropdownOpen: false,
         confirmClearCache: false,
+        bookmarks: loadBookmarks(),
+        bookmarksOpen: false,
+        confirmBookmarkAction: null, // { id, kind: 'overwrite' | 'delete' }
         exportParts: 1,
         busyText: '',
         busyTone: 'normal',
@@ -154,6 +169,7 @@
     let observedHeaderEl = null;
     let idbPromise = null;
     let idbHydrated = false;
+    let activeJumpToken = 0;
 
     function savePrefs() {
         try {
@@ -162,6 +178,12 @@
                 saveLocal: state.saveLocal,
                 fetchOpts: state.fetchOpts,
             }));
+        } catch {}
+    }
+
+    function saveBookmarks() {
+        try {
+            localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(state.bookmarks));
         } catch {}
     }
 
@@ -933,6 +955,98 @@
             text-align: center;
             color: #9ca3af;
             font-size: 12px;
+        }
+        .ruc-bm-count {
+            font-size: 11px;
+            opacity: 0.85;
+            font-variant-numeric: tabular-nums;
+        }
+        .ruc-bm-count:empty {
+            display: none;
+        }
+        .ruc-bm-save-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ruc-bm-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+        .ruc-bm-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+        body.light-theme .ruc-bm-item {
+            background: #f8fafc;
+            border-color: rgba(0, 0, 0, 0.11);
+        }
+        .ruc-bm-item-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ruc-bm-item-name {
+            font-weight: 700;
+            font-size: 12.5px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .ruc-bm-item-time {
+            font-size: 10.5px;
+            color: #9ca3af;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        body.light-theme .ruc-bm-item-time { color: #64748b; }
+        .ruc-bm-item-tile {
+            font-size: 11px;
+            color: #cbd5e1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        body.light-theme .ruc-bm-item-tile { color: #334155; }
+        .ruc-bm-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .ruc-bm-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 2px;
+        }
+        .ruc-bm-actions .ruc-btn {
+            height: 26px;
+            font-size: 11.5px;
+            padding: 0 9px;
+        }
+        .ruc-bm-empty {
+            text-align: center;
+            padding: 12px 8px;
+            font-size: 11.5px;
+            color: #9ca3af;
+        }
+        .ruc-card-wrap.ruc-bm-flash .ruc-card {
+            animation: rucBmFlash 2.2s ease-out;
+        }
+        @keyframes rucBmFlash {
+            0% { box-shadow: 0 0 0 3px #335fff, 0 0 20px rgba(51, 95, 255, 0.75); border-color: #60a5fa; }
+            65% { box-shadow: 0 0 0 3px #335fff, 0 0 14px rgba(51, 95, 255, 0.45); border-color: #60a5fa; }
+            100% { box-shadow: none; }
         }
     `);
 
@@ -2680,14 +2794,15 @@
         }
     }
 
-    function renderChunks(filteredItems, reset = false) {
+    function renderChunks(filteredItems, reset = false, batchSize = CHUNK_SIZE) {
         const grid = document.getElementById(GRID_ID);
         if (!grid) return;
         if (reset) {
+            activeJumpToken += 1;
             grid.innerHTML = '';
             state.renderedCount = 0;
         }
-        const nextSlice = filteredItems.slice(state.renderedCount, state.renderedCount + CHUNK_SIZE);
+        const nextSlice = filteredItems.slice(state.renderedCount, state.renderedCount + batchSize);
         const frag = document.createDocumentFragment();
         for (const it of nextSlice) frag.appendChild(buildCardEl(it));
         grid.appendChild(frag);
@@ -3030,6 +3145,415 @@
         return dd;
     }
 
+    const SALE_FILTER_LABELS = {
+        onsale: 'On Sale',
+        offsale: 'Off Sale',
+        unavailable: 'Hidden / Deleted',
+        'not-onsale': 'Not On Sale',
+    };
+    const SORT_LABELS = {
+        newest: 'Sort: Newest',
+        oldest: 'Sort: Oldest',
+        'price-asc': 'Sort: Price ↑',
+        'price-desc': 'Sort: Price ↓',
+        creator: 'Sort: Creator',
+    };
+
+    function captureCurrentFilters() {
+        return {
+            search: state.search,
+            scope: state.scope,
+            types: Array.from(state.types),
+            saleFilter: state.saleFilter,
+            priceMode: state.priceMode,
+            maxPrice: state.maxPrice,
+            dateStart: state.dateStart,
+            dateEnd: state.dateEnd,
+            transparencyFilter: state.transparencyFilter,
+            sort: state.sort,
+        };
+    }
+
+    function describeBookmarkFilters(f) {
+        if (!f || typeof f !== 'object') return ['Sort: Newest'];
+        const tags = [];
+        if (f.search && f.search.trim()) {
+            const scopeTag = f.scope && f.scope !== 'all' ? `${f.scope}: ` : '';
+            tags.push(`"${scopeTag}${f.search.trim()}"`);
+        }
+        if (f.saleFilter && f.saleFilter !== 'all') {
+            tags.push(SALE_FILTER_LABELS[f.saleFilter] || f.saleFilter);
+        }
+        if (f.priceMode === 'free') {
+            tags.push('Free only');
+        } else if (f.priceMode === 'max' && f.maxPrice !== '' && f.maxPrice != null) {
+            tags.push(`Max R$ ${f.maxPrice}`);
+        }
+        if (f.dateStart || f.dateEnd) {
+            tags.push(`${f.dateStart || '…'} → ${f.dateEnd || '…'}`);
+        }
+        if (f.transparencyFilter && f.transparencyFilter !== 'all') {
+            tags.push(`Transp: ${f.transparencyFilter}`);
+        }
+        if (Array.isArray(f.types) && f.types.length > 0) {
+            const shown = f.types.slice(0, 3).map(formatTypeLabel);
+            if (f.types.length > 3) shown.push(`+${f.types.length - 3} more`);
+            tags.push(shown.join(', '));
+        }
+        tags.push(SORT_LABELS[f.sort] || 'Sort: Newest');
+        return tags;
+    }
+
+    function getBookmarkAnchorInfo() {
+        if (!state.items.length) return null;
+        const filtered = getFilteredSortedItems();
+        if (!filtered.length) return null;
+
+        if (state.selectedKeys.size > 0) {
+            const selIdx = filtered.findIndex((it) => state.selectedKeys.has(it.key));
+            if (selIdx !== -1) {
+                return { item: filtered[selIdx], index: selIdx, total: filtered.length, source: 'selected' };
+            }
+        }
+
+        const snap = getVisibleScrollAnchors();
+        for (const a of snap.anchors) {
+            const visIdx = filtered.findIndex((it) => it.key === a.key);
+            if (visIdx !== -1) {
+                return { item: filtered[visIdx], index: visIdx, total: filtered.length, source: 'visible' };
+            }
+        }
+
+        return { item: filtered[0], index: 0, total: filtered.length, source: 'top' };
+    }
+
+    function buildDefaultBookmarkName(anchor, filters) {
+        const pos = `#${(anchor.index + 1).toLocaleString()}`;
+        if (filters.search && filters.search.trim()) {
+            return `${filters.search.trim().slice(0, 28)} · ${pos}`;
+        }
+        if (filters.types.length === 1) {
+            return `${formatTypeLabel(filters.types[0])} · ${pos}`;
+        }
+        return `${anchor.item.name.slice(0, 30)} · ${pos}`;
+    }
+
+    function formatBookmarkTime(ts) {
+        if (!ts) return '';
+        try {
+            return new Date(ts).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+            });
+        } catch {
+            return '';
+        }
+    }
+
+    function syncBookmarksButton() {
+        const countEl = document.querySelector(`#${BAR_ID} .ruc-bm-count`);
+        if (countEl) {
+            countEl.textContent = state.bookmarks.length > 0 ? `(${state.bookmarks.length})` : '';
+        }
+    }
+
+    function filtersMatchState(f) {
+        if (!f) return false;
+        const bmTypes = Array.isArray(f.types) ? f.types : [];
+        return (
+            (f.search || '') === state.search &&
+            (f.scope || 'all') === state.scope &&
+            (f.saleFilter || 'all') === state.saleFilter &&
+            (f.priceMode || 'all') === state.priceMode &&
+            String(f.maxPrice ?? '') === String(state.maxPrice ?? '') &&
+            (f.dateStart || '') === state.dateStart &&
+            (f.dateEnd || '') === state.dateEnd &&
+            (f.transparencyFilter || 'all') === state.transparencyFilter &&
+            (f.sort || 'newest') === state.sort &&
+            bmTypes.length === state.types.size &&
+            bmTypes.every((t) => state.types.has(t))
+        );
+    }
+
+    async function jumpToBookmark(bm) {
+        if (!bm) return;
+        const f = bm.filters || {};
+        const needsFilterChange = !filtersMatchState(f);
+
+        state.bookmarksOpen = false;
+        state.confirmBookmarkAction = null;
+        document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+
+        if (needsFilterChange) {
+            state.search = f.search || '';
+            state.scope = f.scope || 'all';
+            state.types = new Set(Array.isArray(f.types) ? f.types : []);
+            state.saleFilter = f.saleFilter || 'all';
+            state.priceMode = f.priceMode || 'all';
+            state.maxPrice = f.maxPrice ?? '';
+            state.dateStart = f.dateStart || '';
+            state.dateEnd = f.dateEnd || '';
+            state.transparencyFilter = f.transparencyFilter || 'all';
+            state.sort = f.sort || 'newest';
+        }
+
+        if (state.items.length === 0) {
+            renderArchiveView();
+            setBusy(`Restored filters from "${bm.name}" — import an archive JSON, then click Jump to scroll to the saved tile.`, 'warn');
+            return;
+        }
+
+        if (needsFilterChange) {
+            renderArchiveView();
+        }
+
+        const token = ++activeJumpToken;
+        const filtered = getFilteredSortedItems();
+        if (!filtered.length) {
+            setBusy(`Restored "${bm.name}", but 0 items match these filters in the loaded archive.`, 'warn');
+            return;
+        }
+
+        let targetIdx = bm.tileKey ? filtered.findIndex((it) => it.key === bm.tileKey) : -1;
+        const exactMatch = targetIdx !== -1;
+        if (!exactMatch) {
+            targetIdx = Math.max(0, Math.min(filtered.length - 1, Number(bm.index) || 0));
+        }
+
+        const neededCount = Math.min(filtered.length, Math.max(CHUNK_SIZE, targetIdx + CHUNK_SIZE));
+        if (state.renderedCount < neededCount) {
+            setBusy(`Jumping to "${bm.name}" (#${(targetIdx + 1).toLocaleString()})…`, 'normal');
+            while (state.renderedCount < neededCount) {
+                if (token !== activeJumpToken) return;
+                const step = Math.min(400, neededCount - state.renderedCount);
+                renderChunks(filtered, false, step);
+                await new Promise((r) => requestAnimationFrame(r));
+            }
+        }
+
+        if (token !== activeJumpToken) return;
+
+        const grid = document.getElementById(GRID_ID);
+        const targetItem = filtered[targetIdx];
+        const cardEl = grid?.querySelector(`li.ruc-card-wrap[data-key="${CSS.escape(targetItem.key)}"]`);
+
+        if (cardEl) {
+            const alignCard = () => {
+                if (token !== activeJumpToken || !cardEl.isConnected) return;
+                const dock = document.getElementById('ruc-bar-dock');
+                const dockBottom = dock ? Math.round(dock.getBoundingClientRect().bottom) : 0;
+                const y = window.scrollY + cardEl.getBoundingClientRect().top - (dockBottom + 12);
+                window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
+            };
+            alignCard();
+            requestAnimationFrame(() => {
+                alignCard();
+                if (token !== activeJumpToken || !cardEl.isConnected) return;
+                cardEl.classList.remove('ruc-bm-flash');
+                void cardEl.offsetWidth;
+                cardEl.classList.add('ruc-bm-flash');
+                setTimeout(() => cardEl.classList.remove('ruc-bm-flash'), 2400);
+            });
+            setTimeout(alignCard, 90);
+        }
+
+        if (exactMatch) {
+            setBusy(`Jumped to "${bm.name}" — ${targetItem.name} (#${(targetIdx + 1).toLocaleString()} / ${filtered.length.toLocaleString()}).`, 'ok');
+        } else {
+            setBusy(`Restored "${bm.name}" — exact tile wasn't in results, jumped to #${(targetIdx + 1).toLocaleString()} / ${filtered.length.toLocaleString()}.`, 'warn');
+        }
+    }
+
+    function buildBookmarksDropdown() {
+        const dd = document.createElement('div');
+        dd.className = 'ruc-dropdown ruc-bm-dropdown';
+        dd.addEventListener('click', (e) => e.stopPropagation());
+
+        const renderContent = () => {
+            const anchor = getBookmarkAnchorInfo();
+            const currentFilters = captureCurrentFilters();
+            const currentTags = describeBookmarkFilters(currentFilters);
+
+            let anchorHtml;
+            if (!state.items.length) {
+                anchorHtml = '<div class="ruc-note">Import an archive JSON to save your current tile &amp; filter position.</div>';
+            } else if (!anchor) {
+                anchorHtml = '<div class="ruc-note">No matching tiles under current filters to bookmark.</div>';
+            } else {
+                const srcLabel = anchor.source === 'selected' ? 'Selected tile' : 'Top visible tile';
+                const tipLine = anchor.source !== 'selected'
+                    ? '<div class="ruc-note" style="margin-top:2px;">Tip: tick a tile\'s checkbox to bookmark a specific tile.</div>'
+                    : '';
+                anchorHtml = `
+                    <div class="ruc-bm-item-tile"><b>${srcLabel}:</b> ${escapeHtml(anchor.item.name)} (#${(anchor.index + 1).toLocaleString()} / ${anchor.total.toLocaleString()})</div>
+                    <div class="ruc-bm-pills">${currentTags.map((t) => `<span class="ruc-pill">${escapeHtml(t)}</span>`).join('')}</div>
+                    ${tipLine}
+                `;
+            }
+
+            const listHtml = state.bookmarks.length === 0
+                ? '<div class="ruc-bm-empty">No saved bookmarks yet. Scroll to where you left off (or tick a tile) and click <b>+ Save</b>.</div>'
+                : state.bookmarks.map((bm) => {
+                    const tags = describeBookmarkFilters(bm.filters);
+                    const posText = Number.isFinite(bm.index)
+                        ? `#${(bm.index + 1).toLocaleString()}${bm.total ? ` / ${Number(bm.total).toLocaleString()}` : ''}`
+                        : '';
+                    const confirm = state.confirmBookmarkAction?.id === bm.id ? state.confirmBookmarkAction.kind : null;
+                    let actionsHtml;
+                    if (confirm === 'overwrite') {
+                        actionsHtml = `
+                            <div class="ruc-confirm-box" style="background:rgba(217,119,6,0.16);border-color:rgba(217,119,6,0.5);">
+                                <span>Overwrite with current tile &amp; filters?</span>
+                                <button type="button" class="ruc-btn ruc-bm-cancel" data-id="${escapeHtml(bm.id)}">Cancel</button>
+                                <button type="button" class="ruc-btn ruc-btn-warn ruc-bm-confirm-overwrite" data-id="${escapeHtml(bm.id)}">Overwrite</button>
+                            </div>
+                        `;
+                    } else if (confirm === 'delete') {
+                        actionsHtml = `
+                            <div class="ruc-confirm-box">
+                                <span>Delete this bookmark?</span>
+                                <button type="button" class="ruc-btn ruc-bm-cancel" data-id="${escapeHtml(bm.id)}">Cancel</button>
+                                <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-bm-confirm-del" data-id="${escapeHtml(bm.id)}">Delete</button>
+                            </div>
+                        `;
+                    } else {
+                        actionsHtml = `
+                            <div class="ruc-bm-actions">
+                                <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-jump" data-id="${escapeHtml(bm.id)}" title="Restore filters &amp; scroll to this tile">Jump</button>
+                                <button type="button" class="ruc-btn ruc-bm-overwrite" data-id="${escapeHtml(bm.id)}" ${anchor ? '' : 'disabled'} style="margin-left:auto;" title="Overwrite this bookmark with your current tile &amp; filters">Overwrite</button>
+                                <button type="button" class="ruc-btn ruc-btn-danger ruc-bm-del" data-id="${escapeHtml(bm.id)}" title="Delete this bookmark">Del</button>
+                            </div>
+                        `;
+                    }
+                    return `
+                        <div class="ruc-bm-item">
+                            <div class="ruc-bm-item-head">
+                                <span class="ruc-bm-item-name" title="${escapeHtml(bm.name)}">${escapeHtml(bm.name)}</span>
+                                <span class="ruc-bm-item-time">${escapeHtml(formatBookmarkTime(bm.updatedAt))}</span>
+                            </div>
+                            <div class="ruc-bm-item-tile" title="${escapeHtml(bm.tileName || '')}">Tile: ${escapeHtml(bm.tileName || bm.tileKey || 'Unknown')}${posText ? ` · ${posText}` : ''}</div>
+                            <div class="ruc-bm-pills">${tags.map((t) => `<span class="ruc-pill">${escapeHtml(t)}</span>`).join('')}</div>
+                            ${actionsHtml}
+                        </div>
+                    `;
+                }).join('');
+
+            dd.innerHTML = `
+                <div class="ruc-group">
+                    <div class="ruc-group-title"><span>Save Current Position</span></div>
+                    ${anchorHtml}
+                    <div class="ruc-bm-save-row" style="margin-top:3px;">
+                        <input type="text" class="ruc-input ruc-bm-name" style="flex:1;min-width:0;" placeholder="Bookmark name (optional)..." ${anchor ? '' : 'disabled'}>
+                        <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-save-btn" ${anchor ? '' : 'disabled'}>+ Save</button>
+                    </div>
+                </div>
+                <div class="ruc-bm-list">${listHtml}</div>
+            `;
+
+            const nameInput = dd.querySelector('.ruc-bm-name');
+            const doSave = () => {
+                const liveAnchor = getBookmarkAnchorInfo();
+                if (!liveAnchor) return;
+                const filters = captureCurrentFilters();
+                const customName = (nameInput?.value || '').trim();
+                const bm = {
+                    id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    name: customName || buildDefaultBookmarkName(liveAnchor, filters),
+                    tileKey: liveAnchor.item.key,
+                    tileName: liveAnchor.item.name,
+                    index: liveAnchor.index,
+                    total: liveAnchor.total,
+                    filters,
+                    updatedAt: Date.now(),
+                };
+                state.bookmarks.unshift(bm);
+                saveBookmarks();
+                syncBookmarksButton();
+                setBusy(`Saved bookmark "${bm.name}" (${liveAnchor.item.name}, #${(liveAnchor.index + 1).toLocaleString()}).`, 'ok');
+                renderContent();
+            };
+
+            dd.querySelector('.ruc-bm-save-btn')?.addEventListener('click', doSave);
+            nameInput?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    doSave();
+                }
+            });
+
+            dd.querySelectorAll('.ruc-bm-jump').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const bm = state.bookmarks.find((b) => b.id === btn.dataset.id);
+                    if (bm) jumpToBookmark(bm);
+                });
+            });
+
+            dd.querySelectorAll('.ruc-bm-overwrite').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.confirmBookmarkAction = { id: btn.dataset.id, kind: 'overwrite' };
+                    renderContent();
+                });
+            });
+
+            dd.querySelectorAll('.ruc-bm-del').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.confirmBookmarkAction = { id: btn.dataset.id, kind: 'delete' };
+                    renderContent();
+                });
+            });
+
+            dd.querySelectorAll('.ruc-bm-cancel').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.confirmBookmarkAction = null;
+                    renderContent();
+                });
+            });
+
+            dd.querySelectorAll('.ruc-bm-confirm-overwrite').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const liveAnchor = getBookmarkAnchorInfo();
+                    const idx = state.bookmarks.findIndex((b) => b.id === btn.dataset.id);
+                    state.confirmBookmarkAction = null;
+                    if (!liveAnchor || idx === -1) {
+                        renderContent();
+                        return;
+                    }
+                    const bm = state.bookmarks[idx];
+                    bm.tileKey = liveAnchor.item.key;
+                    bm.tileName = liveAnchor.item.name;
+                    bm.index = liveAnchor.index;
+                    bm.total = liveAnchor.total;
+                    bm.filters = captureCurrentFilters();
+                    bm.updatedAt = Date.now();
+                    state.bookmarks.splice(idx, 1);
+                    state.bookmarks.unshift(bm);
+                    saveBookmarks();
+                    setBusy(`Updated bookmark "${bm.name}" to ${liveAnchor.item.name} (#${(liveAnchor.index + 1).toLocaleString()}).`, 'ok');
+                    renderContent();
+                });
+            });
+
+            dd.querySelectorAll('.ruc-bm-confirm-del').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const idx = state.bookmarks.findIndex((b) => b.id === btn.dataset.id);
+                    state.confirmBookmarkAction = null;
+                    if (idx !== -1) {
+                        const removed = state.bookmarks.splice(idx, 1)[0];
+                        saveBookmarks();
+                        syncBookmarksButton();
+                        setBusy(`Deleted bookmark "${removed.name}".`, 'ok');
+                    }
+                    renderContent();
+                });
+            });
+        };
+
+        renderContent();
+        return dd;
+    }
+
     let isExportingMerged = false;
 
     async function exportMergedArchiveJSON() {
@@ -3190,6 +3714,7 @@
     }
 
     function unloadArchive() {
+        activeJumpToken += 1;
         if (fetchJob.running) {
             stopFetchJob();
         }
@@ -3223,9 +3748,14 @@
                 <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs (RAM)</button>
                 <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
-                <div class="ruc-menu-wrap">
+                <div class="ruc-menu-wrap ruc-fetch-wrap">
                     <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
                         <span class="ruc-dot-green ruc-hidden"></span><span>Fetch Options</span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
+                    </button>
+                </div>
+                <div class="ruc-menu-wrap ruc-bm-wrap">
+                    <button type="button" class="ruc-btn ruc-bm-menu-btn" title="Save, overwrite, or jump back to bookmarked tiles and filters">
+                        <span>Bookmarks</span><span class="ruc-bm-count"></span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
                     </button>
                 </div>
                 <span class="ruc-fetch-join">
@@ -3304,8 +3834,12 @@
         bar.querySelector('.ruc-price-mode').value = state.priceMode;
         bar.querySelector('.ruc-fetch-target').value = state.fetchTarget;
 
+        syncBookmarksButton();
         if (state.dropdownOpen) {
-            bar.querySelector('.ruc-menu-wrap')?.appendChild(buildFetchDropdown());
+            bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
+        }
+        if (state.bookmarksOpen) {
+            bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
         }
 
         const wireDropTarget = (el) => {
@@ -3322,11 +3856,25 @@
         bar.querySelector('.ruc-import-btn').addEventListener('click', () => ensureFileInput().click());
         bar.querySelector('.ruc-fetch-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
+            state.bookmarksOpen = false;
+            state.confirmBookmarkAction = null;
+            bar.querySelector('.ruc-bm-dropdown')?.remove();
+
             state.dropdownOpen = !state.dropdownOpen;
             state.confirmClearCache = false;
-            const existing = bar.querySelector('.ruc-dropdown');
-            if (existing) existing.remove();
-            if (state.dropdownOpen) bar.querySelector('.ruc-menu-wrap')?.appendChild(buildFetchDropdown());
+            bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown)')?.remove();
+            if (state.dropdownOpen) bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
+        });
+        bar.querySelector('.ruc-bm-menu-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.dropdownOpen = false;
+            state.confirmClearCache = false;
+            bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown)')?.remove();
+
+            state.bookmarksOpen = !state.bookmarksOpen;
+            state.confirmBookmarkAction = null;
+            bar.querySelector('.ruc-bm-dropdown')?.remove();
+            if (state.bookmarksOpen) bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
         });
 
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
@@ -3416,10 +3964,15 @@
     // 8. GLOBAL LISTENERS, IDB PRELOAD & SLOT OBSERVER
     // =========================================================================
     document.addEventListener('click', (e) => {
-        if (state.dropdownOpen && !e.target.closest?.('.ruc-dropdown, .ruc-fetch-menu-btn')) {
+        if (state.dropdownOpen && !e.target.closest?.('.ruc-dropdown:not(.ruc-bm-dropdown), .ruc-fetch-menu-btn')) {
             state.dropdownOpen = false;
             state.confirmClearCache = false;
-            document.querySelector(`#${BAR_ID} .ruc-dropdown`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
+        }
+        if (state.bookmarksOpen && !e.target.closest?.('.ruc-bm-dropdown, .ruc-bm-menu-btn')) {
+            state.bookmarksOpen = false;
+            state.confirmBookmarkAction = null;
+            document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
         }
     });
 
