@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.4
+// @version      1.4.5
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -296,7 +296,7 @@
     }
 
     // =========================================================================
-    // 2. STYLES (TOAST STACK + BELL HEADER SETTINGS & TRACKED ITEMS PANEL)
+    // 2. STYLES (TOAST STACK + BELL HEADER SETTINGS & TRACKER PANEL)
     // =========================================================================
     GM_addStyle(`
         :root {
@@ -589,39 +589,12 @@
             display: flex !important;
             flex-direction: column !important;
         }
-        .rnp-tab-pane > * {
+        .rnp-tab-pane > :not(.rnp-tracked-list) {
             flex-shrink: 0 !important;
         }
         .rnp-tab-pane.rnp-hidden {
             display: none !important;
         }
-        .rnp-tracked-thumb.rnp-thumb-circle {
-            border-radius: 50% !important;
-        }
-        .rnp-status-dot {
-            width: 7px !important;
-            height: 7px !important;
-            border-radius: 50% !important;
-            display: inline-block !important;
-            flex-shrink: 0 !important;
-            background: var(--rnp-muted) !important;
-        }
-        .rnp-status-dot.rnp-dot-online { background: #3b82f6 !important; }
-        .rnp-status-dot.rnp-dot-ingame { background: #02b757 !important; }
-        .rnp-status-dot.rnp-dot-studio { background: #f59e0b !important; }
-        .rnp-status-text {
-            font-weight: 600 !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            white-space: nowrap !important;
-        }
-        .rnp-status-text.rnp-st-online { color: #60a5fa !important; }
-        .rnp-status-text.rnp-st-ingame { color: #34d399 !important; }
-        .rnp-status-text.rnp-st-studio { color: #fbbf24 !important; }
-        .rnp-status-text.rnp-st-offline { color: var(--rnp-muted) !important; font-weight: 500 !important; }
-        body.light-theme .rnp-status-text.rnp-st-online { color: #2563eb !important; }
-        body.light-theme .rnp-status-text.rnp-st-ingame { color: #15803d !important; }
-        body.light-theme .rnp-status-text.rnp-st-studio { color: #b45309 !important; }
         .rnp-tracked-form {
             display: flex !important;
             align-items: center !important;
@@ -707,6 +680,9 @@
             justify-content: center !important;
             color: var(--rnp-muted) !important;
         }
+        .rnp-tracked-thumb.rnp-thumb-circle {
+            border-radius: 50% !important;
+        }
         .rnp-tracked-thumb img {
             width: 100% !important;
             height: 100% !important;
@@ -764,6 +740,30 @@
         body.light-theme .rnp-kind-tag {
             background: rgba(0, 0, 0, 0.08) !important;
         }
+        .rnp-status-dot {
+            width: 7px !important;
+            height: 7px !important;
+            border-radius: 50% !important;
+            display: inline-block !important;
+            flex-shrink: 0 !important;
+            background: var(--rnp-muted) !important;
+        }
+        .rnp-status-dot.rnp-dot-online { background: #3b82f6 !important; }
+        .rnp-status-dot.rnp-dot-ingame { background: #02b757 !important; }
+        .rnp-status-dot.rnp-dot-studio { background: #f59e0b !important; }
+        .rnp-status-text {
+            font-weight: 600 !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+        }
+        .rnp-status-text.rnp-st-online { color: #60a5fa !important; }
+        .rnp-status-text.rnp-st-ingame { color: #34d399 !important; }
+        .rnp-status-text.rnp-st-studio { color: #fbbf24 !important; }
+        .rnp-status-text.rnp-st-offline { color: var(--rnp-muted) !important; font-weight: 500 !important; }
+        body.light-theme .rnp-status-text.rnp-st-online { color: #2563eb !important; }
+        body.light-theme .rnp-status-text.rnp-st-ingame { color: #15803d !important; }
+        body.light-theme .rnp-status-text.rnp-st-studio { color: #b45309 !important; }
         .rnp-remove-btn {
             width: 24px !important;
             height: 24px !important;
@@ -981,9 +981,6 @@
             gap: 6px !important;
             margin-top: 10px !important;
         }
-        .rnp-btn.rnp-btn-dismiss {
-            margin-right: auto !important;
-        }
         .rnp-btn {
             display: inline-flex !important;
             align-items: center !important;
@@ -1002,6 +999,9 @@
             box-sizing: border-box !important;
             white-space: nowrap !important;
             transition: background 0.14s ease, border-color 0.14s ease !important;
+        }
+        .rnp-btn.rnp-btn-dismiss {
+            margin-right: auto !important;
         }
         .rnp-btn:hover {
             background: var(--rnp-surface-hover) !important;
@@ -1343,6 +1343,11 @@
                         .filter((p) => Number.isFinite(p) && p > 0);
                     return { ok: true, minPrice: prices.length > 0 ? Math.min(...prices) : null };
                 }
+            } catch {}
+        }
+
+        return { ok: false, minPrice: null };
+    }
 
     function isLimitedDetail(detail) {
         const restrictions = Array.isArray(detail.itemRestrictions) ? detail.itemRestrictions : [];
@@ -2320,7 +2325,7 @@
     }
 
     // =========================================================================
-    // 7. NOTIFICATION CHECKER (LOAD, NAVIGATION & OPTIONAL 60S POLL)
+    // 7. NOTIFICATION CHECKER (LOAD, NAVIGATION & OPTIONAL BACKGROUND POLL)
     // =========================================================================
     let checkInProgress = false;
     let lastLocalCheckAt = 0;
@@ -2496,8 +2501,9 @@
             });
             panel.querySelector('.rnp-pane-items')?.classList.toggle('rnp-hidden', tab !== 'items');
             panel.querySelector('.rnp-pane-users')?.classList.toggle('rnp-hidden', tab !== 'users');
-            const checkSpan = panel.querySelector('.rnp-check-now-btn span');
-            if (checkSpan && !panel.querySelector('.rnp-check-now-btn')?.disabled) {
+            const checkBtn = panel.querySelector('.rnp-check-now-btn');
+            const checkSpan = checkBtn?.querySelector('span');
+            if (checkSpan && !checkBtn.disabled) {
                 checkSpan.textContent = tab === 'users' ? 'Check Users' : 'Check Prices';
             }
         });
@@ -3160,7 +3166,7 @@
                 timeLabel: 'Just now',
                 isInteracted: false,
                 title: 'Test Roblox Notification',
-                body: 'New invites, events, announcements, and price alerts will slide in here.',
+                body: 'New invites, events, price drops, and user status alerts will slide in here.',
                 webUrl: null,
                 actionLabel: 'Open Bell',
                 thumbId: '',
