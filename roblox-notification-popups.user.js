@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.3.9
-// @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications and tracked catalog/limited item price changes, configurable from the Roblox Notifications bell header.
+// @version      1.4.0
+// @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js
@@ -26,6 +26,7 @@
     const SETTINGS_KEY = 'roblox_notif_popups_settings_v1';
     const STATE_KEY = 'roblox_notif_popups_state_v1';
     const TRACKED_ITEMS_KEY = 'roblox_notif_popups_tracked_items_v1';
+    const TRACKED_USERS_KEY = 'roblox_notif_popups_tracked_users_v1';
     const ACTIVE_TAB_KEY = 'roblox_notif_popups_active_tab_v1';
     const TOAST_RELAY_KEY = 'roblox_notif_popups_toast_relay_v1';
     const TOAST_ACK_KEY = 'roblox_notif_popups_toast_ack_v1';
@@ -36,6 +37,7 @@
     const MAX_VISIBLE_TOASTS = 4;
     const MIN_NAV_CHECK_GAP_MS = 8000;
     const MANUAL_PRICE_CHECK_GAP_MS = 10000;
+    const MANUAL_USER_CHECK_GAP_MS = 10000;
     const RATE_LIMIT_BACKOFF_MS = 120000;
 
     const MIN_BG_POLL_SEC = 30;
@@ -46,21 +48,28 @@
     const MAX_PRICE_CHECK_MIN = 1440;
     const DEFAULT_PRICE_CHECK_MIN = 2;
 
+    const MIN_USER_CHECK_MIN = 1;
+    const MAX_USER_CHECK_MIN = 1440;
+    const DEFAULT_USER_CHECK_MIN = 2;
+
     const DEFAULT_SETTINGS = {
         inPageToasts: true,
         osNotifications: false,
         soundEnabled: true,
         backgroundPolling: false,
         priceDropsOnly: true,
+        userInGameOnly: false,
         backgroundPollSec: DEFAULT_BG_POLL_SEC,
         priceCheckMin: DEFAULT_PRICE_CHECK_MIN,
+        userCheckMin: DEFAULT_USER_CHECK_MIN,
+        activeTrackerTab: 'items',
     };
 
     const SETTING_ITEMS = [
         { key: 'inPageToasts', label: 'In-Page Popups', sub: 'Bottom-right sliding cards' },
         { key: 'osNotifications', label: 'OS / Desktop Notifications', sub: 'System notification alerts' },
         { key: 'soundEnabled', label: 'Notification Sound', sub: 'Play chime on new alerts' },
-        { key: 'backgroundPolling', label: 'Background Check', sub: 'Auto-check notifications & prices while open' },
+        { key: 'backgroundPolling', label: 'Background Check', sub: 'Auto-check notifications, prices & users while open' },
     ];
 
     const PRICE_DROPS_SETTING = {
@@ -69,9 +78,16 @@
         sub: 'Turn off to alert on all price changes',
     };
 
+    const USER_INGAME_SETTING = {
+        key: 'userInGameOnly',
+        label: 'In-Game Only',
+        sub: 'Turn off to alert on Online, Studio & Offline changes',
+    };
+
     const ICONS = {
         bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
         tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+        user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
         sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
         extLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
@@ -88,6 +104,8 @@
         const merged = { ...DEFAULT_SETTINGS, ...(obj && typeof obj === 'object' ? obj : {}) };
         merged.backgroundPollSec = clampInt(merged.backgroundPollSec, MIN_BG_POLL_SEC, MAX_BG_POLL_SEC, DEFAULT_BG_POLL_SEC);
         merged.priceCheckMin = clampInt(merged.priceCheckMin, MIN_PRICE_CHECK_MIN, MAX_PRICE_CHECK_MIN, DEFAULT_PRICE_CHECK_MIN);
+        merged.userCheckMin = clampInt(merged.userCheckMin, MIN_USER_CHECK_MIN, MAX_USER_CHECK_MIN, DEFAULT_USER_CHECK_MIN);
+        merged.activeTrackerTab = merged.activeTrackerTab === 'users' ? 'users' : 'items';
         return merged;
     }
 
@@ -112,9 +130,20 @@
                 lastPollAt: Number.isFinite(Number(parsed.lastPollAt)) ? Number(parsed.lastPollAt) : 0,
                 lastPriceCheckAt: Number.isFinite(Number(parsed.lastPriceCheckAt)) ? Number(parsed.lastPriceCheckAt) : 0,
                 priceBackoffUntil: Number.isFinite(Number(parsed.priceBackoffUntil)) ? Number(parsed.priceBackoffUntil) : 0,
+                lastUserCheckAt: Number.isFinite(Number(parsed.lastUserCheckAt)) ? Number(parsed.lastUserCheckAt) : 0,
+                userBackoffUntil: Number.isFinite(Number(parsed.userBackoffUntil)) ? Number(parsed.userBackoffUntil) : 0,
             };
         } catch {
-            return { initialized: false, baselineTs: 0, seenIds: [], lastPollAt: 0, lastPriceCheckAt: 0, priceBackoffUntil: 0 };
+            return {
+                initialized: false,
+                baselineTs: 0,
+                seenIds: [],
+                lastPollAt: 0,
+                lastPriceCheckAt: 0,
+                priceBackoffUntil: 0,
+                lastUserCheckAt: 0,
+                userBackoffUntil: 0,
+            };
         }
     }
 
@@ -129,9 +158,21 @@
         }
     }
 
+    function loadTrackedUsers() {
+        try {
+            const raw = GM_getValue(TRACKED_USERS_KEY, null);
+            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter((x) => x && Number.isFinite(Number(x.id)) && Number(x.id) > 0);
+        } catch {
+            return [];
+        }
+    }
+
     let settings = loadSettings();
     let sharedState = loadState();
     let trackedItems = loadTrackedItems();
+    let trackedUsers = loadTrackedUsers();
 
     function saveSettings(partial) {
         settings = sanitizeSettings({ ...settings, ...partial });
@@ -152,6 +193,12 @@
     function saveTrackedItems(nextItems) {
         trackedItems = nextItems;
         GM_setValue(TRACKED_ITEMS_KEY, JSON.stringify(trackedItems));
+        renderAllTrackedLists();
+    }
+
+    function saveTrackedUsers(nextUsers) {
+        trackedUsers = nextUsers;
+        GM_setValue(TRACKED_USERS_KEY, JSON.stringify(trackedUsers));
         renderAllTrackedLists();
     }
 
@@ -199,6 +246,10 @@
         });
         GM_addValueChangeListener(TRACKED_ITEMS_KEY, () => {
             trackedItems = loadTrackedItems();
+            renderAllTrackedLists();
+        });
+        GM_addValueChangeListener(TRACKED_USERS_KEY, () => {
+            trackedUsers = loadTrackedUsers();
             renderAllTrackedLists();
         });
         GM_addValueChangeListener(TOAST_RELAY_KEY, (_name, _oldVal, newVal, remote) => {
@@ -480,7 +531,7 @@
             text-align: left !important;
         }
 
-        /* Tracked Items Price Watcher Section */
+        /* Tracked Items & Users Section */
         .rnp-section-divider {
             margin: 10px 0 9px !important;
             border-top: 1px solid var(--rnp-border) !important;
@@ -489,8 +540,85 @@
             display: flex !important;
             align-items: center !important;
             justify-content: space-between !important;
-            margin-bottom: 7px !important;
+            gap: 8px !important;
+            margin-bottom: 8px !important;
         }
+        .rnp-tab-bar {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 2px !important;
+            padding: 2px !important;
+            border-radius: 7px !important;
+            background: var(--rnp-well) !important;
+            border: 1px solid var(--rnp-border) !important;
+        }
+        .rnp-tab-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            height: 22px !important;
+            padding: 0 9px !important;
+            border: none !important;
+            border-radius: 5px !important;
+            background: transparent !important;
+            color: var(--rnp-muted) !important;
+            font-size: 11.5px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+            white-space: nowrap !important;
+            transition: background 0.14s ease, color 0.14s ease !important;
+        }
+        .rnp-tab-btn:hover {
+            color: var(--rnp-text) !important;
+        }
+        .rnp-tab-btn.rnp-tab-active {
+            background: var(--rnp-accent) !important;
+            color: #ffffff !important;
+        }
+        .rnp-tab-count {
+            font-size: 10.5px !important;
+            opacity: 0.85 !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+        .rnp-tab-count:empty {
+            display: none !important;
+        }
+        .rnp-tab-pane {
+            flex: 1 1 auto !important;
+            min-height: 170px !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+        .rnp-tab-pane.rnp-hidden {
+            display: none !important;
+        }
+        .rnp-tracked-thumb.rnp-thumb-circle {
+            border-radius: 50% !important;
+        }
+        .rnp-status-dot {
+            width: 7px !important;
+            height: 7px !important;
+            border-radius: 50% !important;
+            display: inline-block !important;
+            flex-shrink: 0 !important;
+            background: var(--rnp-muted) !important;
+        }
+        .rnp-status-dot.rnp-dot-online { background: #3b82f6 !important; }
+        .rnp-status-dot.rnp-dot-ingame { background: #02b757 !important; }
+        .rnp-status-dot.rnp-dot-studio { background: #f59e0b !important; }
+        .rnp-status-text {
+            font-weight: 600 !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+        }
+        .rnp-status-text.rnp-st-online { color: #60a5fa !important; }
+        .rnp-status-text.rnp-st-ingame { color: #34d399 !important; }
+        .rnp-status-text.rnp-st-studio { color: #fbbf24 !important; }
+        .rnp-status-text.rnp-st-offline { color: var(--rnp-muted) !important; font-weight: 500 !important; }
+        body.light-theme .rnp-status-text.rnp-st-online { color: #2563eb !important; }
+        body.light-theme .rnp-status-text.rnp-st-ingame { color: #15803d !important; }
+        body.light-theme .rnp-status-text.rnp-st-studio { color: #b45309 !important; }
         .rnp-tracked-form {
             display: flex !important;
             align-items: center !important;
@@ -1550,6 +1678,364 @@
     }
 
     // =========================================================================
+    // 5B. USER PRESENCE TRACKER (ONLINE, IN GAME, IN STUDIO, OFFLINE)
+    // =========================================================================
+    function getUserProfileUrl(userId) {
+        return `https://www.roblox.com/users/${userId}/profile`;
+    }
+
+    function parseTrackedUserInput(raw) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return null;
+
+        const profileUrl = trimmed.match(/\/users\/(\d+)/i);
+        if (profileUrl) return { id: Number(profileUrl[1]), username: null };
+
+        const pureNum = trimmed.match(/^(\d+)$/);
+        if (pureNum) return { id: Number(pureNum[1]), username: null };
+
+        const uname = trimmed.match(/^@?([A-Za-z0-9_]{3,20})$/);
+        if (uname) return { id: null, username: uname[1] };
+
+        return null;
+    }
+
+    function normalizePresenceType(raw) {
+        const n = Number(raw);
+        if (n === 1 || n === 2 || n === 3) return n;
+        return 0; // 0 = Offline, 4 = Invisible (shown as Offline)
+    }
+
+    function isMeaningfulLocation(loc) {
+        const s = String(loc || '').trim();
+        if (!s) return false;
+        return !/^(website|offline|game|in game|studio|roblox studio)$/i.test(s);
+    }
+
+    function formatUserDisplayLabel(user) {
+        const disp = String(user.displayName || '').trim();
+        const uname = String(user.username || '').trim();
+        if (disp && uname && disp.toLowerCase() !== uname.toLowerCase()) {
+            return `${disp} (@${uname})`;
+        }
+        return uname || disp || `User #${user.id}`;
+    }
+
+    function formatUserStatusDisplay(user) {
+        const type = normalizePresenceType(user.lastPresenceType);
+        const loc = isMeaningfulLocation(user.lastLocation) ? String(user.lastLocation).trim() : '';
+        if (type === 2) {
+            return {
+                text: loc ? `In Game · ${loc}` : 'In Game',
+                textCls: 'rnp-st-ingame',
+                dotCls: 'rnp-dot-ingame',
+            };
+        }
+        if (type === 3) {
+            return {
+                text: loc ? `In Studio · ${loc}` : 'In Studio',
+                textCls: 'rnp-st-studio',
+                dotCls: 'rnp-dot-studio',
+            };
+        }
+        if (type === 1) {
+            return { text: 'Online', textCls: 'rnp-st-online', dotCls: 'rnp-dot-online' };
+        }
+        return { text: 'Offline', textCls: 'rnp-st-offline', dotCls: '' };
+    }
+
+    async function fetchUserIdentity(parsed) {
+        if (parsed.id) {
+            const res = await rbxFetch(`https://users.roblox.com/v1/users/${parsed.id}`);
+            if (res.status === 429) return { rateLimited: true };
+            if (!res.ok) return null;
+            const d = await res.json();
+            if (!d?.id) return null;
+            return {
+                id: Number(d.id),
+                username: String(d.name || ''),
+                displayName: String(d.displayName || d.name || ''),
+            };
+        }
+
+        const res = await rbxFetch('https://users.roblox.com/v1/usernames/users', {
+            method: 'POST',
+            body: JSON.stringify({ usernames: [parsed.username], excludeBannedUsers: false }),
+        });
+        if (res.status === 429) return { rateLimited: true };
+        if (!res.ok) return null;
+        const json = await res.json();
+        const hit = Array.isArray(json?.data) ? json.data[0] : null;
+        if (!hit?.id) return null;
+        return {
+            id: Number(hit.id),
+            username: String(hit.name || ''),
+            displayName: String(hit.displayName || hit.name || ''),
+        };
+    }
+
+    async function fetchUserPresencesBatch(userIds) {
+        const map = new Map();
+        let rateLimited = false;
+        let retryAfterMs = 0;
+
+        for (let i = 0; i < userIds.length; i += 100) {
+            const chunk = userIds.slice(i, i + 100).map((id) => Number(id));
+            try {
+                const res = await rbxFetch('https://presence.roblox.com/v1/presence/users', {
+                    method: 'POST',
+                    body: JSON.stringify({ userIds: chunk }),
+                });
+                if (res.status === 429) {
+                    rateLimited = true;
+                    retryAfterMs = parseRetryAfterMs(res);
+                    break;
+                }
+                if (!res.ok) continue;
+                const json = await res.json();
+                for (const p of json?.userPresences || []) {
+                    const uid = Number(p?.userId);
+                    if (!Number.isFinite(uid) || uid <= 0) continue;
+                    const placeId = Number(p.placeId || p.rootPlaceId);
+                    const universeId = Number(p.universeId);
+                    map.set(uid, {
+                        presenceType: normalizePresenceType(p.userPresenceType),
+                        lastLocation: String(p.lastLocation || '').trim(),
+                        placeId: Number.isFinite(placeId) && placeId > 0 ? placeId : null,
+                        universeId: Number.isFinite(universeId) && universeId > 0 ? universeId : null,
+                    });
+                }
+            } catch {}
+        }
+        return { map, rateLimited, retryAfterMs };
+    }
+
+    function buildUserStatusAlert(user, prev, next) {
+        const prevType = normalizePresenceType(prev.presenceType);
+        const nextType = normalizePresenceType(next.presenceType);
+        const loc = isMeaningfulLocation(next.lastLocation) ? next.lastLocation : '';
+
+        const switchedGame = Boolean(
+            prevType === 2 && nextType === 2 && (
+                (next.placeId && prev.placeId && next.placeId !== prev.placeId)
+                || (next.universeId && prev.universeId && next.universeId !== prev.universeId)
+                || (loc && isMeaningfulLocation(prev.lastLocation) && loc !== prev.lastLocation)
+            ),
+        );
+
+        if (prevType === nextType && !switchedGame) return null;
+
+        const inGameOnly = Boolean(settings.userInGameOnly);
+        if (inGameOnly && nextType !== 2) return null;
+
+        let headerLabel = 'User Status';
+        let accentColor = '#335fff';
+        let body = '';
+        let webUrl = getUserProfileUrl(user.id);
+        let actionLabel = 'View Profile';
+
+        if (nextType === 2) {
+            headerLabel = switchedGame ? 'Switched Game' : 'In Game';
+            accentColor = '#02b757';
+            if (loc) {
+                body = switchedGame ? `Now playing ${loc}` : `Playing ${loc}`;
+            } else {
+                body = switchedGame ? 'Switched to another experience' : 'Started playing an experience';
+            }
+            if (next.placeId) {
+                webUrl = `https://www.roblox.com/games/${next.placeId}`;
+                actionLabel = 'View Game';
+            }
+        } else if (nextType === 1) {
+            headerLabel = 'User Online';
+            accentColor = '#335fff';
+            if (prevType === 2) body = 'Left game (now on website)';
+            else if (prevType === 3) body = 'Left Studio (now on website)';
+            else body = 'Came online on Roblox';
+        } else if (nextType === 3) {
+            headerLabel = 'In Studio';
+            accentColor = '#f59e0b';
+            body = loc ? `Developing: ${loc}` : 'Opened Roblox Studio';
+        } else {
+            headerLabel = 'User Offline';
+            accentColor = '#6b7280';
+            body = 'Went offline';
+        }
+
+        return {
+            id: `user_${user.id}_${nextType}_${next.placeId || 0}_${Date.now()}`,
+            eventTs: Date.now(),
+            timeLabel: 'Just now',
+            isInteracted: false,
+            headerLabel,
+            headerIcon: ICONS.user,
+            accentColor,
+            title: formatUserDisplayLabel(user),
+            body,
+            webUrl,
+            actionLabel,
+            thumbId: String(user.id),
+            thumbType: 'user',
+            isCircleThumb: true,
+            thumbUrl: user.thumbUrl || '',
+        };
+    }
+
+    async function addTrackedUserFromInput(rawInput) {
+        const parsed = parseTrackedUserInput(rawInput);
+        if (!parsed) {
+            return { ok: false, message: 'Enter a valid User ID, @username, or profile URL.' };
+        }
+
+        const identity = await fetchUserIdentity(parsed);
+        if (identity?.rateLimited) {
+            return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+        }
+        if (!identity) {
+            return { ok: false, message: 'Roblox user not found.' };
+        }
+
+        trackedUsers = loadTrackedUsers();
+        if (trackedUsers.some((u) => Number(u.id) === identity.id)) {
+            return { ok: false, message: `Already tracking ${formatUserDisplayLabel(identity)}.` };
+        }
+
+        const presRes = await fetchUserPresencesBatch([identity.id]);
+        if (presRes.rateLimited) {
+            return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+        }
+        const snap = presRes.map.get(identity.id) || {
+            presenceType: 0,
+            lastLocation: '',
+            placeId: null,
+            universeId: null,
+        };
+
+        const thumbHolder = { thumbId: String(identity.id), thumbType: 'user', thumbUrl: '' };
+        const thumbUrl = await resolveThumbnailUrl(thumbHolder);
+
+        const newUser = {
+            id: identity.id,
+            username: identity.username,
+            displayName: identity.displayName,
+            thumbUrl,
+            lastPresenceType: snap.presenceType,
+            lastLocation: snap.lastLocation,
+            lastPlaceId: snap.placeId,
+            lastUniverseId: snap.universeId,
+            lastCheckedAt: Date.now(),
+        };
+
+        trackedUsers = loadTrackedUsers();
+        if (trackedUsers.some((u) => Number(u.id) === newUser.id)) {
+            return { ok: false, message: `Already tracking ${formatUserDisplayLabel(newUser)}.` };
+        }
+        saveTrackedUsers([newUser, ...trackedUsers]);
+
+        return {
+            ok: true,
+            message: `Tracking ${formatUserDisplayLabel(newUser)} (${formatUserStatusDisplay(newUser).text})`,
+        };
+    }
+
+    let userCheckInProgress = false;
+
+    async function checkTrackedUsersPresence({ force = false } = {}) {
+        if (userCheckInProgress) return { checked: 0, alerts: 0 };
+        if (!isLoggedIn()) return { checked: 0, alerts: 0 };
+
+        trackedUsers = loadTrackedUsers();
+        if (trackedUsers.length === 0) return { checked: 0, alerts: 0 };
+
+        if (!force && !settings.inPageToasts && !settings.osNotifications) {
+            return { checked: 0, alerts: 0 };
+        }
+
+        const now = Date.now();
+        sharedState = loadState();
+
+        if (now < sharedState.userBackoffUntil) {
+            return {
+                checked: 0,
+                alerts: 0,
+                rateLimited: true,
+                waitSec: Math.max(1, Math.ceil((sharedState.userBackoffUntil - now) / 1000)),
+            };
+        }
+
+        const requiredGapMs = force
+            ? MANUAL_USER_CHECK_GAP_MS
+            : settings.userCheckMin * 60 * 1000;
+        const elapsedMs = now - sharedState.lastUserCheckAt;
+
+        if (elapsedMs < requiredGapMs) {
+            return {
+                checked: 0,
+                alerts: 0,
+                throttled: force,
+                waitSec: Math.max(1, Math.ceil((requiredGapMs - elapsedMs) / 1000)),
+            };
+        }
+
+        userCheckInProgress = true;
+        saveState({ lastUserCheckAt: now });
+
+        try {
+            const presRes = await fetchUserPresencesBatch(trackedUsers.map((u) => u.id));
+            if (presRes.rateLimited) {
+                const retryMs = presRes.retryAfterMs || RATE_LIMIT_BACKOFF_MS;
+                saveState({ userBackoffUntil: Date.now() + retryMs });
+                return { checked: 0, alerts: 0, rateLimited: true, waitSec: Math.ceil(retryMs / 1000) };
+            }
+
+            const freshList = loadTrackedUsers();
+            const alerts = [];
+            let changed = false;
+
+            const updatedList = freshList.map((user) => {
+                const snap = presRes.map.get(Number(user.id));
+                if (!snap) return user;
+
+                const alert = buildUserStatusAlert(
+                    user,
+                    {
+                        presenceType: user.lastPresenceType,
+                        lastLocation: user.lastLocation || '',
+                        placeId: user.lastPlaceId || null,
+                        universeId: user.lastUniverseId || null,
+                    },
+                    snap,
+                );
+                if (alert) alerts.push(alert);
+
+                changed = true;
+                return {
+                    ...user,
+                    lastPresenceType: snap.presenceType,
+                    lastLocation: snap.lastLocation,
+                    lastPlaceId: snap.placeId,
+                    lastUniverseId: snap.universeId,
+                    lastCheckedAt: Date.now(),
+                };
+            });
+
+            if (changed) {
+                saveTrackedUsers(updatedList);
+            }
+
+            if (alerts.length > 0 && (settings.inPageToasts || settings.osNotifications)) {
+                await dispatchNotifications(alerts);
+            }
+
+            return { checked: presRes.map.size, alerts: alerts.length };
+        } catch {
+            return { checked: 0, alerts: 0 };
+        } finally {
+            userCheckInProgress = false;
+        }
+    }
+
+    // =========================================================================
     // 6. TOAST STACK & OS NOTIFICATION DISPATCHER
     // =========================================================================
     let stackEl = null;
@@ -1816,6 +2302,7 @@
     let lastLocalCheckAt = 0;
     let pollTimer = null;
     let pricePollTimer = null;
+    let userPollTimer = null;
     let lastHref = window.location.href;
 
     function waitForFullPageLoad() {
@@ -1907,6 +2394,7 @@
     function runAllChecks(opts = {}) {
         checkForNewNotifications(opts);
         checkTrackedItemPrices({ force: false });
+        checkTrackedUsersPresence({ force: false });
     }
 
     function syncPollingTimer() {
@@ -1918,6 +2406,10 @@
             clearInterval(pricePollTimer);
             pricePollTimer = null;
         }
+        if (userPollTimer) {
+            clearInterval(userPollTimer);
+            userPollTimer = null;
+        }
         if (settings.backgroundPolling) {
             pollTimer = setInterval(() => {
                 checkForNewNotifications({ fromPoll: true });
@@ -1926,6 +2418,10 @@
             pricePollTimer = setInterval(() => {
                 checkTrackedItemPrices({ force: false });
             }, settings.priceCheckMin * 60 * 1000);
+
+            userPollTimer = setInterval(() => {
+                checkTrackedUsersPresence({ force: false });
+            }, settings.userCheckMin * 60 * 1000);
         }
     }
 
@@ -1967,14 +2463,26 @@
             const reqKey = row.dataset.rnpRequires;
             row.classList.toggle('rnp-dimmed', !settings[reqKey]);
         });
+        document.querySelectorAll('.rnp-settings-panel').forEach((panel) => {
+            const tab = settings.activeTrackerTab === 'users' ? 'users' : 'items';
+            panel.querySelectorAll('.rnp-tab-btn[data-rnp-tab]').forEach((btn) => {
+                const isAct = btn.dataset.rnpTab === tab;
+                btn.classList.toggle('rnp-tab-active', isAct);
+                btn.setAttribute('aria-selected', String(isAct));
+            });
+            panel.querySelector('.rnp-pane-items')?.classList.toggle('rnp-hidden', tab !== 'items');
+            panel.querySelector('.rnp-pane-users')?.classList.toggle('rnp-hidden', tab !== 'users');
+            const checkSpan = panel.querySelector('.rnp-check-now-btn span');
+            if (checkSpan && !panel.querySelector('.rnp-check-now-btn')?.disabled) {
+                checkSpan.textContent = tab === 'users' ? 'Check Users' : 'Check Prices';
+            }
+        });
     }
 
     function renderTrackedListInto(listEl, countEl) {
         if (!listEl) return;
         if (countEl) {
-            countEl.textContent = trackedItems.length > 0
-                ? `Tracked Items (${trackedItems.length})`
-                : 'Tracked Items';
+            countEl.textContent = trackedItems.length > 0 ? `(${trackedItems.length})` : '';
         }
 
         listEl.textContent = '';
@@ -2054,11 +2562,95 @@
         }
     }
 
+    function renderTrackedUsersInto(listEl, countEl) {
+        if (!listEl) return;
+        if (countEl) {
+            countEl.textContent = trackedUsers.length > 0 ? `(${trackedUsers.length})` : '';
+        }
+
+        listEl.textContent = '';
+        if (trackedUsers.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'rnp-tracked-empty';
+            empty.textContent = 'No users tracked yet. Paste a User ID, @username, or profile URL above.';
+            listEl.appendChild(empty);
+            return;
+        }
+
+        for (const user of trackedUsers) {
+            const row = document.createElement('div');
+            row.className = 'rnp-tracked-row';
+
+            const thumb = document.createElement('div');
+            thumb.className = 'rnp-tracked-thumb rnp-thumb-circle';
+            if (user.thumbUrl) {
+                const img = document.createElement('img');
+                img.src = user.thumbUrl;
+                img.alt = '';
+                img.addEventListener('error', () => { thumb.innerHTML = ICONS.user; });
+                thumb.appendChild(img);
+            } else {
+                thumb.innerHTML = ICONS.user;
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'rnp-tracked-meta';
+
+            const nameLink = document.createElement('a');
+            nameLink.className = 'rnp-tracked-name';
+            nameLink.href = getUserProfileUrl(user.id);
+            nameLink.target = '_blank';
+            nameLink.rel = 'noopener noreferrer';
+            nameLink.textContent = formatUserDisplayLabel(user);
+            nameLink.title = nameLink.textContent;
+
+            const sub = document.createElement('div');
+            sub.className = 'rnp-tracked-sub';
+            sub.style.flexWrap = 'nowrap';
+
+            const st = formatUserStatusDisplay(user);
+            const dot = document.createElement('span');
+            dot.className = `rnp-status-dot ${st.dotCls}`.trim();
+            sub.appendChild(dot);
+
+            const stEl = document.createElement('span');
+            stEl.className = `rnp-status-text ${st.textCls}`;
+            stEl.textContent = st.text;
+            stEl.title = st.text;
+            sub.appendChild(stEl);
+
+            meta.appendChild(nameLink);
+            meta.appendChild(sub);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'rnp-remove-btn';
+            removeBtn.title = 'Stop tracking';
+            removeBtn.setAttribute('aria-label', `Stop tracking ${formatUserDisplayLabel(user)}`);
+            removeBtn.innerHTML = ICONS.close;
+            removeBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const fresh = loadTrackedUsers().filter((u) => Number(u.id) !== Number(user.id));
+                saveTrackedUsers(fresh);
+            });
+
+            row.appendChild(thumb);
+            row.appendChild(meta);
+            row.appendChild(removeBtn);
+            listEl.appendChild(row);
+        }
+    }
+
     function renderAllTrackedLists() {
         document.querySelectorAll('.rnp-settings-panel').forEach((panel) => {
             renderTrackedListInto(
-                panel.querySelector('.rnp-tracked-list'),
-                panel.querySelector('.rnp-tracked-title'),
+                panel.querySelector('.rnp-tracked-items-list'),
+                panel.querySelector('.rnp-items-count'),
+            );
+            renderTrackedUsersInto(
+                panel.querySelector('.rnp-tracked-users-list'),
+                panel.querySelector('.rnp-users-count'),
             );
         });
     }
@@ -2219,92 +2811,133 @@
             }
         }
 
-        // Tracked Items Price Watcher section
+        // Tracked Items & Users Switcher Section
         const divider = document.createElement('div');
         divider.className = 'rnp-section-divider';
         panel.appendChild(divider);
 
+        const activeTab = settings.activeTrackerTab === 'users' ? 'users' : 'items';
+
         const trackedHeader = document.createElement('div');
         trackedHeader.className = 'rnp-tracked-header';
 
-        const trackedTitle = document.createElement('span');
-        trackedTitle.className = 'rnp-settings-title rnp-tracked-title';
-        trackedTitle.textContent = 'Tracked Items';
-        trackedHeader.appendChild(trackedTitle);
+        const tabBar = document.createElement('div');
+        tabBar.className = 'rnp-tab-bar';
+        tabBar.setAttribute('role', 'tablist');
+
+        const itemsTabBtn = document.createElement('button');
+        itemsTabBtn.type = 'button';
+        itemsTabBtn.className = `rnp-tab-btn ${activeTab === 'items' ? 'rnp-tab-active' : ''}`;
+        itemsTabBtn.dataset.rnpTab = 'items';
+        itemsTabBtn.setAttribute('role', 'tab');
+        itemsTabBtn.setAttribute('aria-selected', String(activeTab === 'items'));
+        itemsTabBtn.innerHTML = '<span>Items</span><span class="rnp-tab-count rnp-items-count"></span>';
+
+        const usersTabBtn = document.createElement('button');
+        usersTabBtn.type = 'button';
+        usersTabBtn.className = `rnp-tab-btn ${activeTab === 'users' ? 'rnp-tab-active' : ''}`;
+        usersTabBtn.dataset.rnpTab = 'users';
+        usersTabBtn.setAttribute('role', 'tab');
+        usersTabBtn.setAttribute('aria-selected', String(activeTab === 'users'));
+        usersTabBtn.innerHTML = '<span>Users</span><span class="rnp-tab-count rnp-users-count"></span>';
+
+        tabBar.appendChild(itemsTabBtn);
+        tabBar.appendChild(usersTabBtn);
+        trackedHeader.appendChild(tabBar);
 
         const checkNowBtn = document.createElement('button');
         checkNowBtn.type = 'button';
-        checkNowBtn.className = 'rnp-btn';
+        checkNowBtn.className = 'rnp-btn rnp-check-now-btn';
         checkNowBtn.style.height = '24px';
         checkNowBtn.style.padding = '0 8px';
         checkNowBtn.style.fontSize = '11px';
-        checkNowBtn.innerHTML = `${ICONS.refresh}<span>Check Prices</span>`;
+        checkNowBtn.innerHTML = `${ICONS.refresh}<span>${activeTab === 'users' ? 'Check Users' : 'Check Prices'}</span>`;
         trackedHeader.appendChild(checkNowBtn);
         panel.appendChild(trackedHeader);
 
-        const form = document.createElement('div');
-        form.className = 'rnp-tracked-form';
+        const switchTab = (nextTab) => {
+            if (settings.activeTrackerTab === nextTab) return;
+            saveSettings({ activeTrackerTab: nextTab });
+        };
+        itemsTabBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            switchTab('items');
+        });
+        usersTabBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            switchTab('users');
+        });
 
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'rnp-input';
-        input.placeholder = 'Item ID or catalog/bundle URL...';
-        input.autocomplete = 'off';
-        input.spellcheck = false;
-
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.className = 'rnp-btn rnp-btn-primary';
-        addBtn.textContent = 'Add';
-
-        form.appendChild(input);
-        form.appendChild(addBtn);
-        panel.appendChild(form);
-
-        const formStatus = document.createElement('div');
-        formStatus.className = 'rnp-form-status';
-        formStatus.style.display = 'none';
-        panel.appendChild(formStatus);
-
-        let statusTimer = null;
-        function showFormStatus(msg, isError = false) {
-            formStatus.textContent = msg;
-            formStatus.className = `rnp-form-status ${isError ? 'rnp-status-err' : 'rnp-status-ok'}`;
-            formStatus.style.display = 'block';
-            if (statusTimer) clearTimeout(statusTimer);
-            statusTimer = setTimeout(() => {
-                formStatus.style.display = 'none';
-            }, 3500);
+        function createStatusBanner(parent) {
+            const el = document.createElement('div');
+            el.className = 'rnp-form-status';
+            el.style.display = 'none';
+            parent.appendChild(el);
+            let timer = null;
+            return (msg, isError = false) => {
+                el.textContent = msg;
+                el.className = `rnp-form-status ${isError ? 'rnp-status-err' : 'rnp-status-ok'}`;
+                el.style.display = 'block';
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+            };
         }
 
-        async function handleAdd() {
-            const val = input.value.trim();
+        // --- Pane 1: Tracked Items ---
+        const itemsPane = document.createElement('div');
+        itemsPane.className = `rnp-tab-pane rnp-pane-items ${activeTab === 'items' ? '' : 'rnp-hidden'}`.trim();
+
+        const itemForm = document.createElement('div');
+        itemForm.className = 'rnp-tracked-form';
+
+        const itemInput = document.createElement('input');
+        itemInput.type = 'text';
+        itemInput.className = 'rnp-input';
+        itemInput.placeholder = 'Item ID or catalog/bundle URL...';
+        itemInput.autocomplete = 'off';
+        itemInput.spellcheck = false;
+
+        const itemAddBtn = document.createElement('button');
+        itemAddBtn.type = 'button';
+        itemAddBtn.className = 'rnp-btn rnp-btn-primary';
+        itemAddBtn.textContent = 'Add';
+
+        itemForm.appendChild(itemInput);
+        itemForm.appendChild(itemAddBtn);
+        itemsPane.appendChild(itemForm);
+
+        const showItemStatus = createStatusBanner(itemsPane);
+
+        async function handleAddItem() {
+            const val = itemInput.value.trim();
             if (!val) return;
-            addBtn.disabled = true;
-            input.disabled = true;
-            addBtn.textContent = '...';
+            itemAddBtn.disabled = true;
+            itemInput.disabled = true;
+            itemAddBtn.textContent = '...';
             try {
                 const res = await addTrackedItemFromInput(val);
                 if (res.ok) {
-                    input.value = '';
-                    showFormStatus(res.message, false);
+                    itemInput.value = '';
+                    showItemStatus(res.message, false);
                 } else {
-                    showFormStatus(res.message, true);
+                    showItemStatus(res.message, true);
                 }
             } finally {
-                addBtn.disabled = false;
-                input.disabled = false;
-                addBtn.textContent = 'Add';
-                input.focus();
+                itemAddBtn.disabled = false;
+                itemInput.disabled = false;
+                itemAddBtn.textContent = 'Add';
+                itemInput.focus();
             }
         }
 
-        addBtn.addEventListener('click', (e) => {
+        itemAddBtn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            handleAdd();
+            handleAddItem();
         });
-        input.addEventListener('keydown', (e) => {
+        itemInput.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 e.stopPropagation();
                 setPanelOpen(toggleBtn, panel, false);
@@ -2313,46 +2946,16 @@
             e.stopPropagation();
             if (e.key === 'Enter') {
                 e.preventDefault();
-                handleAdd();
+                handleAddItem();
             }
         });
 
-        checkNowBtn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (loadTrackedItems().length === 0) {
-                showFormStatus('Add an item ID first.', true);
-                return;
-            }
-            checkNowBtn.disabled = true;
-            const span = checkNowBtn.querySelector('span');
-            span.textContent = 'Checking...';
-            try {
-                const res = await checkTrackedItemPrices({ force: true });
-                if (res.rateLimited) {
-                    showFormStatus(`Rate limited by Roblox — try again in ${res.waitSec || 60}s.`, true);
-                } else if (res.throttled) {
-                    showFormStatus(`Please wait ${res.waitSec}s before checking prices again.`, true);
-                } else {
-                    showFormStatus(
-                        res.alerts > 0
-                            ? `Checked ${res.checked} item(s) — ${res.alerts} change(s) found.`
-                            : `Checked ${res.checked} item(s) — no price changes.`,
-                        false,
-                    );
-                }
-            } finally {
-                checkNowBtn.disabled = false;
-                span.textContent = 'Check Prices';
-            }
-        });
+        const trackedItemsList = document.createElement('div');
+        trackedItemsList.className = 'rnp-tracked-list rnp-tracked-items-list';
+        itemsPane.appendChild(trackedItemsList);
+        renderTrackedListInto(trackedItemsList, itemsTabBtn.querySelector('.rnp-items-count'));
 
-        const trackedList = document.createElement('div');
-        trackedList.className = 'rnp-tracked-list';
-        panel.appendChild(trackedList);
-        renderTrackedListInto(trackedList, trackedTitle);
-
-        panel.appendChild(createIntervalRow({
+        itemsPane.appendChild(createIntervalRow({
             key: 'priceCheckMin',
             ariaLabel: 'Tracked item price check interval in minutes',
             unit: 'min',
@@ -2363,7 +2966,140 @@
             requires: null,
             extraClass: 'rnp-interval-tracked',
         }));
-        panel.appendChild(createToggleRow(PRICE_DROPS_SETTING));
+        itemsPane.appendChild(createToggleRow(PRICE_DROPS_SETTING));
+        panel.appendChild(itemsPane);
+
+        // --- Pane 2: Tracked Users ---
+        const usersPane = document.createElement('div');
+        usersPane.className = `rnp-tab-pane rnp-pane-users ${activeTab === 'users' ? '' : 'rnp-hidden'}`.trim();
+
+        const userForm = document.createElement('div');
+        userForm.className = 'rnp-tracked-form';
+
+        const userInput = document.createElement('input');
+        userInput.type = 'text';
+        userInput.className = 'rnp-input';
+        userInput.placeholder = 'User ID, @username, or profile URL...';
+        userInput.autocomplete = 'off';
+        userInput.spellcheck = false;
+
+        const userAddBtn = document.createElement('button');
+        userAddBtn.type = 'button';
+        userAddBtn.className = 'rnp-btn rnp-btn-primary';
+        userAddBtn.textContent = 'Add';
+
+        userForm.appendChild(userInput);
+        userForm.appendChild(userAddBtn);
+        usersPane.appendChild(userForm);
+
+        const showUserStatus = createStatusBanner(usersPane);
+
+        async function handleAddUser() {
+            const val = userInput.value.trim();
+            if (!val) return;
+            userAddBtn.disabled = true;
+            userInput.disabled = true;
+            userAddBtn.textContent = '...';
+            try {
+                const res = await addTrackedUserFromInput(val);
+                if (res.ok) {
+                    userInput.value = '';
+                    showUserStatus(res.message, false);
+                } else {
+                    showUserStatus(res.message, true);
+                }
+            } finally {
+                userAddBtn.disabled = false;
+                userInput.disabled = false;
+                userAddBtn.textContent = 'Add';
+                userInput.focus();
+            }
+        }
+
+        userAddBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleAddUser();
+        });
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                setPanelOpen(toggleBtn, panel, false);
+                return;
+            }
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddUser();
+            }
+        });
+
+        const trackedUsersList = document.createElement('div');
+        trackedUsersList.className = 'rnp-tracked-list rnp-tracked-users-list';
+        usersPane.appendChild(trackedUsersList);
+        renderTrackedUsersInto(trackedUsersList, usersTabBtn.querySelector('.rnp-users-count'));
+
+        usersPane.appendChild(createIntervalRow({
+            key: 'userCheckMin',
+            ariaLabel: 'Tracked user status check interval in minutes',
+            unit: 'min',
+            shortUnit: 'm',
+            min: MIN_USER_CHECK_MIN,
+            max: MAX_USER_CHECK_MIN,
+            fallback: DEFAULT_USER_CHECK_MIN,
+            requires: null,
+            extraClass: 'rnp-interval-tracked',
+        }));
+        usersPane.appendChild(createToggleRow(USER_INGAME_SETTING));
+        panel.appendChild(usersPane);
+
+        checkNowBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const checkingUsers = settings.activeTrackerTab === 'users';
+            const showStatus = checkingUsers ? showUserStatus : showItemStatus;
+
+            if (checkingUsers && loadTrackedUsers().length === 0) {
+                showStatus('Add a user ID or username first.', true);
+                return;
+            }
+            if (!checkingUsers && loadTrackedItems().length === 0) {
+                showStatus('Add an item ID first.', true);
+                return;
+            }
+
+            checkNowBtn.disabled = true;
+            const span = checkNowBtn.querySelector('span');
+            span.textContent = 'Checking...';
+            try {
+                const res = checkingUsers
+                    ? await checkTrackedUsersPresence({ force: true })
+                    : await checkTrackedItemPrices({ force: true });
+
+                if (res.rateLimited) {
+                    showStatus(`Rate limited by Roblox — try again in ${res.waitSec || 60}s.`, true);
+                } else if (res.throttled) {
+                    showStatus(`Please wait ${res.waitSec}s before checking again.`, true);
+                } else if (checkingUsers) {
+                    showStatus(
+                        res.alerts > 0
+                            ? `Checked ${res.checked} user(s) — ${res.alerts} status change(s) found.`
+                            : `Checked ${res.checked} user(s) — no status changes.`,
+                        false,
+                    );
+                } else {
+                    showStatus(
+                        res.alerts > 0
+                            ? `Checked ${res.checked} item(s) — ${res.alerts} change(s) found.`
+                            : `Checked ${res.checked} item(s) — no price changes.`,
+                        false,
+                    );
+                }
+            } finally {
+                checkNowBtn.disabled = false;
+                span.textContent = settings.activeTrackerTab === 'users' ? 'Check Users' : 'Check Prices';
+            }
+        });
 
         // Footer
         const footer = document.createElement('div');
@@ -2492,5 +3228,6 @@
     waitForFullPageLoad().then(() => {
         checkForNewNotifications({ force: true });
         checkTrackedItemPrices({ force: false });
+        checkTrackedUsersPresence({ force: false });
     });
 })();
