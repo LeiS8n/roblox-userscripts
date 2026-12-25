@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.21
+// @version      1.0.22
 // @description  /catalog viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with split merged JSON export, optional IndexedDB fetched-data caching, sidecar cache export/import, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.21';
+    const SCRIPT_VERSION = '1.0.22';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -35,7 +35,9 @@
     const BOOKMARKS_STORAGE_KEY = 'ruc_archive_viewer_bookmarks_v1';
     const IDB_NAME = 'ruc_fetched_cache_db_v1';
     const IDB_STORE = 'entries';
-    const IDB_VERSION = 1;
+    const IDB_LIB_META_STORE = 'library_meta';
+    const IDB_LIB_DATA_STORE = 'library_payloads';
+    const IDB_VERSION = 2;
 
     const PACE_PROFILES = {
         cautious: {
@@ -118,7 +120,11 @@
         open: false,
         items: [],                 // normalized & indexed archive entries (RAM-only)
         byKey: new Map(),          // key -> item
-        loadedFiles: [],           // { name, count }
+        loadedFiles: [],           // { name, count, libraryId }
+        loadedFetchedFiles: [],    // { name, count, libraryId }
+        libraryFiles: [],          // metadata rows from IndexedDB library_meta
+        librarySelectedIds: new Set(),
+        loadedLibraryIds: new Set(),
         thumbCache: new Map(),     // key -> { url, state }
         detailsCache: new Map(),   // key -> trimmed detailsObj
         assetCache: new Map(),     // key -> assetInspectionObj
@@ -137,6 +143,7 @@
         fetchTarget: 'rendered',   // rendered | selected | all
         pace: PACE_PROFILES[savedPrefs.pace] ? savedPrefs.pace : 'safe',
         saveLocal: Boolean(savedPrefs.saveLocal),
+        saveImportedToLibrary: Boolean(savedPrefs.saveImportedToLibrary),
         fetchOpts: {
             ...DEFAULT_FETCH_OPTS,
             ...(savedPrefs.fetchOpts && typeof savedPrefs.fetchOpts === 'object' ? savedPrefs.fetchOpts : {}),
@@ -147,6 +154,10 @@
         bookmarksOpen: false,
         bookmarkPickMode: null,      // null | { kind: 'new', name } | { kind: 'overwrite', id }
         confirmBookmarkDeleteId: null,
+        libraryOpen: false,
+        confirmDeleteLibId: null,
+        libraryMetaLoaded: false,
+        hasAutoLoadedSession: false,
         exportParts: 1,
         busyText: '',
         busyTone: 'normal',
@@ -177,6 +188,7 @@
             localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
                 pace: state.pace,
                 saveLocal: state.saveLocal,
+                saveImportedToLibrary: state.saveImportedToLibrary,
                 fetchOpts: state.fetchOpts,
             }));
         } catch {}
@@ -1119,6 +1131,178 @@
             65% { opacity: 0.9; }
             100% { opacity: 0; }
         }
+
+        /* Saved Browser Library (Empty-State Panel & Toolbar Dropdown) */
+        .ruc-lib-count {
+            font-size: 11px;
+            opacity: 0.85;
+            font-variant-numeric: tabular-nums;
+        }
+        .ruc-lib-count:empty {
+            display: none;
+        }
+        .ruc-empty-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 2px;
+        }
+        .ruc-lib-panel {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 10px;
+            background: #18191c;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f2f3f5;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        body.light-theme .ruc-lib-panel {
+            background: #ffffff;
+            border-color: rgba(0, 0, 0, 0.14);
+            color: #111214;
+        }
+        .ruc-lib-dropdown {
+            width: min(520px, calc(100vw - 32px));
+        }
+        .ruc-lib-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ruc-lib-head-title {
+            font-weight: 700;
+            font-size: 13px;
+        }
+        .ruc-lib-head-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ruc-lib-sec-title {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #9ca3af;
+            margin-bottom: 4px;
+        }
+        body.light-theme .ruc-lib-sec-title { color: #64748b; }
+        .ruc-lib-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .ruc-lib-row {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        body.light-theme .ruc-lib-row {
+            background: #f8fafc;
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+        .ruc-lib-row.is-loaded {
+            border-color: rgba(74, 222, 128, 0.35);
+        }
+        .ruc-lib-row-main {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .ruc-lib-cb {
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+            accent-color: #335fff;
+            flex-shrink: 0;
+        }
+        .ruc-lib-cb:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+        .ruc-lib-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1;
+        }
+        .ruc-lib-name-line {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+        .ruc-lib-name {
+            font-weight: 600;
+            font-size: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .ruc-lib-meta {
+            font-size: 11px;
+            color: #9ca3af;
+            font-variant-numeric: tabular-nums;
+        }
+        body.light-theme .ruc-lib-meta { color: #64748b; }
+        .ruc-lib-status {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #9ca3af;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .ruc-lib-status.is-loaded {
+            color: #4ade80;
+            border-color: rgba(74, 222, 128, 0.5);
+            background: rgba(74, 222, 128, 0.15);
+        }
+        body.light-theme .ruc-lib-status:not(.is-loaded) {
+            color: #64748b;
+            border-color: rgba(0, 0, 0, 0.15);
+            background: #e2e8f0;
+        }
+        body.light-theme .ruc-lib-status.is-loaded {
+            color: #15803d;
+            border-color: rgba(21, 128, 61, 0.45);
+            background: #dcfce7;
+        }
+        .ruc-lib-row-btns {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+        .ruc-lib-row-btns .ruc-btn {
+            height: 25px;
+            font-size: 11px;
+            padding: 0 8px;
+        }
+        .ruc-lib-auto-btn.is-on {
+            background-color: rgba(35, 165, 90, 0.2);
+            border-color: rgba(74, 222, 128, 0.55);
+            color: #4ade80;
+        }
+        body.light-theme .ruc-lib-auto-btn.is-on {
+            background-color: #dcfce7;
+            border-color: #22c55e;
+            color: #15803d;
+        }
     `);
 
     // =========================================================================
@@ -1136,6 +1320,12 @@
                 const db = req.result;
                 if (!db.objectStoreNames.contains(IDB_STORE)) {
                     db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+                }
+                if (!db.objectStoreNames.contains(IDB_LIB_META_STORE)) {
+                    db.createObjectStore(IDB_LIB_META_STORE, { keyPath: 'id' });
+                }
+                if (!db.objectStoreNames.contains(IDB_LIB_DATA_STORE)) {
+                    db.createObjectStore(IDB_LIB_DATA_STORE, { keyPath: 'id' });
                 }
             };
             req.onsuccess = () => resolve(req.result);
@@ -1238,6 +1428,106 @@
             ...state.assetCache.keys(),
         ]);
         return keys.size;
+    }
+
+    function makeLibraryId(kind, fileName) {
+        return `${kind}:${String(fileName || 'untitled').trim()}`;
+    }
+
+    function formatBytes(bytes) {
+        const n = Number(bytes) || 0;
+        if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+        if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
+        return `${n} B`;
+    }
+
+    async function idbLoadLibraryMeta(force = false) {
+        if (state.libraryMetaLoaded && !force) return state.libraryFiles;
+        try {
+            const db = await openCacheDb();
+            const rows = await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_LIB_META_STORE, 'readonly');
+                const req = tx.objectStore(IDB_LIB_META_STORE).getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+            rows.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+            state.libraryFiles = rows;
+            state.libraryMetaLoaded = true;
+            syncLibraryButton();
+            return rows;
+        } catch {
+            return state.libraryFiles;
+        }
+    }
+
+    async function idbSaveLibraryFile({ kind, name, count, sizeBytes, data }) {
+        const id = makeLibraryId(kind, name);
+        const prev = state.libraryFiles.find((f) => f.id === id);
+        const meta = {
+            id,
+            kind,
+            name,
+            count,
+            sizeBytes: Number(sizeBytes) || 0,
+            savedAt: Date.now(),
+            autoLoad: prev ? Boolean(prev.autoLoad) : false,
+        };
+        const db = await openCacheDb();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction([IDB_LIB_META_STORE, IDB_LIB_DATA_STORE], 'readwrite');
+            tx.objectStore(IDB_LIB_META_STORE).put(meta);
+            tx.objectStore(IDB_LIB_DATA_STORE).put({ id, data });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+        });
+        const idx = state.libraryFiles.findIndex((f) => f.id === id);
+        if (idx !== -1) state.libraryFiles.splice(idx, 1);
+        state.libraryFiles.unshift(meta);
+        state.libraryMetaLoaded = true;
+        syncLibraryButton();
+        return meta;
+    }
+
+    async function idbGetLibraryPayload(id) {
+        const db = await openCacheDb();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_LIB_DATA_STORE, 'readonly');
+            const req = tx.objectStore(IDB_LIB_DATA_STORE).get(id);
+            req.onsuccess = () => resolve(req.result ? req.result.data : null);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function idbSetLibraryAutoLoad(id, autoLoad) {
+        const meta = state.libraryFiles.find((f) => f.id === id);
+        if (!meta) return;
+        meta.autoLoad = Boolean(autoLoad);
+        try {
+            const db = await openCacheDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(IDB_LIB_META_STORE, 'readwrite');
+                tx.objectStore(IDB_LIB_META_STORE).put(meta);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        } catch {}
+        syncLibraryButton();
+    }
+
+    async function idbDeleteLibraryFile(id) {
+        const db = await openCacheDb();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction([IDB_LIB_META_STORE, IDB_LIB_DATA_STORE], 'readwrite');
+            tx.objectStore(IDB_LIB_META_STORE).delete(id);
+            tx.objectStore(IDB_LIB_DATA_STORE).delete(id);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+        state.libraryFiles = state.libraryFiles.filter((f) => f.id !== id);
+        state.librarySelectedIds.delete(id);
+        state.loadedLibraryIds.delete(id);
+        syncLibraryButton();
     }
 
     // =========================================================================
@@ -2133,7 +2423,7 @@
     // =========================================================================
     // 5. UNIVERSAL IMPORT (ARCHIVE JSON + FETCHED CACHE SIDECAR), INDEXING & FILTERING
     // =========================================================================
-    function ingestArchiveItems(fileName, rawItems) {
+    function ingestArchiveItems(fileName, rawItems, libraryId = null) {
         let added = 0;
         for (const raw of rawItems) {
             const id = String(raw.id || '').trim();
@@ -2183,12 +2473,19 @@
             state.items.push(entry);
             added++;
         }
-        state.loadedFiles.push({ name: fileName, count: added });
+        const existingIdx = state.loadedFiles.findIndex((f) => f.name === fileName);
+        if (existingIdx !== -1) {
+            state.loadedFiles[existingIdx].count += added;
+            if (libraryId) state.loadedFiles[existingIdx].libraryId = libraryId;
+        } else {
+            state.loadedFiles.push({ name: fileName, count: added, libraryId });
+        }
+        if (libraryId) state.loadedLibraryIds.add(libraryId);
         return added;
     }
 
-    async function ingestFetchedCacheObject(entriesObj) {
-        const importedKeys = [];
+    function ingestFetchedCacheObject(entriesObj, fileName = '', libraryId = null) {
+        let count = 0;
         for (const [key, rec] of Object.entries(entriesObj)) {
             if (!rec || typeof rec !== 'object') continue;
             let touched = false;
@@ -2211,16 +2508,79 @@
                 state.assetCache.set(key, rec.asset);
                 touched = true;
             }
-            if (touched) importedKeys.push(key);
+            if (touched) count++;
         }
 
-        if (state.saveLocal && importedKeys.length) {
-            const BATCH = 1500;
-            for (let i = 0; i < importedKeys.length; i += BATCH) {
-                await idbPutKeys(importedKeys.slice(i, i + BATCH));
+        if (fileName) {
+            const existingIdx = state.loadedFetchedFiles.findIndex((f) => f.name === fileName);
+            if (existingIdx !== -1) {
+                state.loadedFetchedFiles[existingIdx].count = count;
+                if (libraryId) state.loadedFetchedFiles[existingIdx].libraryId = libraryId;
+            } else {
+                state.loadedFetchedFiles.push({ name: fileName, count, libraryId });
             }
         }
-        return importedKeys.length;
+        if (libraryId) state.loadedLibraryIds.add(libraryId);
+        return count;
+    }
+
+    let isLoadingLibrary = false;
+
+    async function loadLibraryFileIds(ids, isAuto = false) {
+        if (isLoadingLibrary) return;
+        const metas = ids
+            .map((id) => state.libraryFiles.find((f) => f.id === id))
+            .filter((m) => m && !state.loadedLibraryIds.has(m.id));
+        if (!metas.length) return;
+
+        // Always load tile archives before fetched caches so details hydrate cleanly
+        metas.sort((a, b) => (a.kind === 'archive' ? 0 : 1) - (b.kind === 'archive' ? 0 : 1));
+
+        isLoadingLibrary = true;
+        let loadedArchives = 0;
+        let loadedCaches = 0;
+        let cacheEntries = 0;
+
+        try {
+            if (state.saveLocal && !idbHydrated) {
+                await idbLoadAll();
+            }
+
+            for (let i = 0; i < metas.length; i++) {
+                const m = metas[i];
+                const prefix = isAuto ? 'Auto-loading' : 'Loading';
+                setBusy(`${prefix} "${m.name}" (${i + 1}/${metas.length}) from browser Library…`, 'normal');
+                await sleep(20);
+
+                const data = await idbGetLibraryPayload(m.id);
+                if (!data) continue;
+
+                if (m.kind === 'fetched') {
+                    cacheEntries += ingestFetchedCacheObject(data, m.name, m.id);
+                    loadedCaches++;
+                } else if (Array.isArray(data)) {
+                    ingestArchiveItems(m.name, data, m.id);
+                    loadedArchives++;
+                }
+                state.librarySelectedIds.delete(m.id);
+            }
+
+            const notes = [];
+            if (loadedArchives > 0) {
+                notes.push(`${state.items.length.toLocaleString()} items (${state.loadedFiles.length} archive${state.loadedFiles.length === 1 ? '' : 's'})`);
+            }
+            if (loadedCaches > 0) {
+                notes.push(`${cacheEntries.toLocaleString()} fetched cache entries (${loadedCaches} sidecar${loadedCaches === 1 ? '' : 's'})${state.items.length === 0 ? ' — load a tile archive to display items' : ''}`);
+            }
+
+            setBusy(`${isAuto ? 'Auto-loaded' : 'Loaded'} from Library: ${notes.join(' · ')}.`, 'ok');
+            renderArchiveView();
+            syncSlotButtons();
+        } catch (err) {
+            setBusy(`Failed to load from browser Library: ${err.message}`, 'error');
+        } finally {
+            isLoadingLibrary = false;
+        }
     }
 
     async function handleFiles(fileList) {
@@ -2228,33 +2588,85 @@
         if (!files.length) return;
 
         state.open = true;
+        state.hasAutoLoadedSession = true;
         document.body.classList.add('ruc-archive-open');
         syncSlotButtons();
         setBusy(`Importing ${files.length} JSON file(s)…`, 'normal');
+        await sleep(20);
 
         let archiveFileCount = 0;
         let cacheFileCount = 0;
         let cacheEntriesImported = 0;
+        let savedToLibraryCount = 0;
+        let librarySaveErr = '';
 
         try {
+            await idbLoadLibraryMeta();
             if (state.saveLocal && !idbHydrated) {
                 await idbLoadAll();
             }
 
             for (const f of files) {
+                setBusy(`Reading "${f.name}"…`, 'normal');
+                await sleep(15);
                 const txt = await f.text();
                 const parsed = JSON.parse(txt);
 
                 if (parsed && !Array.isArray(parsed) && parsed.format === 'ruc-fetched-cache' && parsed.entries && typeof parsed.entries === 'object') {
-                    cacheEntriesImported += await ingestFetchedCacheObject(parsed.entries);
+                    const libId = makeLibraryId('fetched', f.name);
+                    let savedId = state.libraryFiles.some((m) => m.id === libId) ? libId : null;
+                    const count = ingestFetchedCacheObject(parsed.entries, f.name, savedId);
+                    cacheEntriesImported += count;
                     cacheFileCount++;
+
+                    if (state.saveImportedToLibrary) {
+                        setBusy(`Saving "${f.name}" to browser Library…`, 'normal');
+                        await sleep(15);
+                        try {
+                            const meta = await idbSaveLibraryFile({
+                                kind: 'fetched',
+                                name: f.name,
+                                count,
+                                sizeBytes: f.size,
+                                data: parsed.entries,
+                            });
+                            state.loadedLibraryIds.add(meta.id);
+                            const entry = state.loadedFetchedFiles.find((x) => x.name === f.name);
+                            if (entry) entry.libraryId = meta.id;
+                            savedToLibraryCount++;
+                        } catch (saveErr) {
+                            librarySaveErr = saveErr?.message || 'Storage quota exceeded';
+                        }
+                    }
                 } else {
                     const rawItems = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
                     if (!rawItems) {
                         throw new Error(`Unrecognized JSON format in "${f.name}"`);
                     }
-                    ingestArchiveItems(f.name, rawItems);
+                    const libId = makeLibraryId('archive', f.name);
+                    let savedId = state.libraryFiles.some((m) => m.id === libId) ? libId : null;
+                    ingestArchiveItems(f.name, rawItems, savedId);
                     archiveFileCount++;
+
+                    if (state.saveImportedToLibrary) {
+                        setBusy(`Saving "${f.name}" to browser Library…`, 'normal');
+                        await sleep(15);
+                        try {
+                            const meta = await idbSaveLibraryFile({
+                                kind: 'archive',
+                                name: f.name,
+                                count: rawItems.length,
+                                sizeBytes: f.size,
+                                data: rawItems,
+                            });
+                            state.loadedLibraryIds.add(meta.id);
+                            const entry = state.loadedFiles.find((x) => x.name === f.name);
+                            if (entry) entry.libraryId = meta.id;
+                            savedToLibraryCount++;
+                        } catch (saveErr) {
+                            librarySaveErr = saveErr?.message || 'Storage quota exceeded';
+                        }
+                    }
                 }
             }
 
@@ -2263,10 +2675,16 @@
                 notes.push(`Loaded ${state.items.length.toLocaleString()} unique items across ${state.loadedFiles.length} archive file(s) in RAM`);
             }
             if (cacheFileCount > 0) {
-                notes.push(`imported ${cacheEntriesImported.toLocaleString()} fetched cache entries (${cacheFileCount} sidecar file${cacheFileCount === 1 ? '' : 's'})${state.items.length === 0 ? ' — drop an archive JSON to view them' : ''}`);
+                notes.push(`loaded ${cacheEntriesImported.toLocaleString()} fetched cache entries (${cacheFileCount} sidecar${cacheFileCount === 1 ? '' : 's'})${state.items.length === 0 ? ' — load a tile archive to view them' : ''}`);
+            }
+            if (savedToLibraryCount > 0) {
+                notes.push(`saved ${savedToLibraryCount} file${savedToLibraryCount === 1 ? '' : 's'} to browser Library`);
+            }
+            if (librarySaveErr) {
+                notes.push(`could not save to Library (${librarySaveErr})`);
             }
 
-            setBusy(`${notes.join(' · ')}.`, 'ok');
+            setBusy(`${notes.join(' · ')}.`, librarySaveErr ? 'warn' : 'ok');
             renderArchiveView();
             syncSlotButtons();
         } catch (err) {
@@ -2441,11 +2859,20 @@
 
         const shell = document.getElementById(SHELL_ID);
         if (state.open) {
+            await idbLoadLibraryMeta();
             if (state.saveLocal && !idbHydrated) {
                 await idbLoadAll();
             }
             renderArchiveView();
             syncStickyOffset();
+
+            if (!state.hasAutoLoadedSession && state.items.length === 0 && state.loadedFetchedFiles.length === 0) {
+                state.hasAutoLoadedSession = true;
+                const autoIds = state.libraryFiles.filter((f) => f.autoLoad).map((f) => f.id);
+                if (autoIds.length > 0) {
+                    await loadLibraryFileIds(autoIds, true);
+                }
+            }
         } else {
             if (state.bookmarkPickMode) setBookmarkPickMode(null);
             if (shell) shell.classList.add('ruc-hidden');
@@ -3135,10 +3562,10 @@
             </div>
             <div class="ruc-group">
                 <label class="ruc-switch-row">
-                    <span>Save fetched data in browser (IndexedDB)</span>
+                    <span>Save live fetches in browser (IndexedDB)</span>
                     <input type="checkbox" class="ruc-switch ruc-save-local-toggle">
                 </label>
-                <div class="ruc-note">Stores lightweight thumbnail URLs, trimmed catalog snapshots, and .rbxm summaries on roblox.com separately from <b>Unload RAM</b>. Thumbnail URLs can expire if moderated, and saved details are point-in-time snapshots until cleared.</div>
+                <div class="ruc-note">Persists thumbnails, catalog details, and .rbxm inspections fetched with the <b>Fetch</b> button across reloads. Imported sidecar files are managed separately in <b>Library</b>.</div>
                 <div class="ruc-note ruc-cache-stats" style="font-variant-numeric:tabular-nums;"></div>
                 <div class="ruc-cache-actions">
                     <button type="button" class="ruc-btn ruc-export-fetched-btn" title="Export fetched thumbnails, details, and .rbxm summaries as a separate sidecar JSON">Export Fetched</button>
@@ -3340,10 +3767,13 @@
         if (mode) {
             state.bookmarksOpen = false;
             state.dropdownOpen = false;
+            state.libraryOpen = false;
             state.confirmClearCache = false;
             state.confirmBookmarkDeleteId = null;
+            state.confirmDeleteLibId = null;
             document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
-            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)`)?.remove();
         }
         syncBookmarkPickUI();
     }
@@ -3656,6 +4086,224 @@
         return dd;
     }
 
+    function syncLibraryButton() {
+        const btn = document.querySelector(`#${BAR_ID} .ruc-lib-menu-btn`);
+        if (!btn) return;
+        const countEl = btn.querySelector('.ruc-lib-count');
+        if (countEl) {
+            countEl.textContent = state.libraryFiles.length > 0 ? `(${state.libraryFiles.length})` : '';
+        }
+        const dot = btn.querySelector('.ruc-dot-green');
+        if (dot) {
+            dot.classList.toggle('ruc-hidden', !state.libraryFiles.some((f) => f.autoLoad));
+        }
+    }
+
+    function renderLibraryPanel(container, { inDropdown = false } = {}) {
+        if (!container) return;
+
+        const archives = state.libraryFiles.filter((f) => f.kind === 'archive');
+        const fetched = state.libraryFiles.filter((f) => f.kind === 'fetched');
+        const ramOnlyArchives = state.loadedFiles.filter((f) => !f.libraryId || !state.libraryFiles.some((m) => m.id === f.libraryId));
+        const ramOnlyFetched = state.loadedFetchedFiles.filter((f) => !f.libraryId || !state.libraryFiles.some((m) => m.id === f.libraryId));
+
+        const unloadedIds = state.libraryFiles
+            .filter((f) => !state.loadedLibraryIds.has(f.id))
+            .map((f) => f.id);
+        for (const id of Array.from(state.librarySelectedIds)) {
+            if (!unloadedIds.includes(id)) state.librarySelectedIds.delete(id);
+        }
+        const selectedCount = state.librarySelectedIds.size;
+
+        const renderSavedRow = (f) => {
+            const loaded = state.loadedLibraryIds.has(f.id);
+            const checked = !loaded && state.librarySelectedIds.has(f.id);
+            const confirmingDel = state.confirmDeleteLibId === f.id;
+            const metaText = `${Number(f.count || 0).toLocaleString()} items${f.sizeBytes ? ` · ${formatBytes(f.sizeBytes)}` : ''}`;
+
+            return `
+                <div class="ruc-lib-row ${loaded ? 'is-loaded' : ''}">
+                    <div class="ruc-lib-row-main">
+                        <input type="checkbox" class="ruc-lib-cb" data-id="${escapeHtml(f.id)}" ${checked ? 'checked' : ''} ${loaded ? 'disabled' : ''} title="${loaded ? 'Already loaded in RAM' : 'Select to load'}">
+                        <div class="ruc-lib-info">
+                            <div class="ruc-lib-name-line">
+                                <span class="ruc-lib-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+                                <span class="ruc-lib-status ${loaded ? 'is-loaded' : ''}">${loaded ? 'Loaded' : 'Not loaded'}</span>
+                            </div>
+                            <span class="ruc-lib-meta">${escapeHtml(metaText)}</span>
+                        </div>
+                        <div class="ruc-lib-row-btns">
+                            <button type="button" class="ruc-btn ruc-lib-auto-btn ${f.autoLoad ? 'is-on' : ''}" data-id="${escapeHtml(f.id)}" title="Automatically load this file when opening UGC Archive on page reload">Auto${f.autoLoad ? ': On' : ''}</button>
+                            <button type="button" class="ruc-btn ${loaded ? '' : 'ruc-btn-primary'} ruc-lib-load-one" data-id="${escapeHtml(f.id)}" ${loaded ? 'disabled' : ''}>${loaded ? 'Loaded' : 'Load'}</button>
+                            <button type="button" class="ruc-btn ruc-btn-danger ruc-lib-del-btn" data-id="${escapeHtml(f.id)}" title="Remove from browser IndexedDB storage">Del</button>
+                        </div>
+                    </div>
+                    ${confirmingDel ? `
+                        <div class="ruc-confirm-box">
+                            <span>Delete "${escapeHtml(f.name)}" from browser storage?</span>
+                            <button type="button" class="ruc-btn ruc-lib-del-cancel">Cancel</button>
+                            <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-lib-del-confirm" data-id="${escapeHtml(f.id)}">Delete</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        };
+
+        const renderRamOnlyRow = (f) => `
+            <div class="ruc-lib-row is-loaded">
+                <div class="ruc-lib-row-main">
+                    <div class="ruc-lib-info">
+                        <div class="ruc-lib-name-line">
+                            <span class="ruc-lib-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+                            <span class="ruc-lib-status is-loaded">RAM only</span>
+                        </div>
+                        <span class="ruc-lib-meta">${Number(f.count || 0).toLocaleString()} items · not saved to browser Library</span>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const renderSection = (title, savedList, ramList) => {
+            if (!savedList.length && !ramList.length) return '';
+            return `
+                <div>
+                    <div class="ruc-lib-sec-title">${title}</div>
+                    <div class="ruc-lib-list">
+                        ${savedList.map(renderSavedRow).join('')}
+                        ${ramList.map(renderRamOnlyRow).join('')}
+                    </div>
+                </div>
+            `;
+        };
+
+        const saveToggleHtml = inDropdown ? `
+            <div class="ruc-group">
+                <label class="ruc-switch-row">
+                    <span>Save imported files to browser Library</span>
+                    <input type="checkbox" class="ruc-switch ruc-save-lib-toggle" ${state.saveImportedToLibrary ? 'checked' : ''}>
+                </label>
+                <div class="ruc-note">When enabled, imported archive and fetched-cache JSONs are stored in IndexedDB so you can load or auto-load them without re-dragging on reload.</div>
+            </div>
+        ` : '';
+
+        const hasAnyRows = archives.length || fetched.length || ramOnlyArchives.length || ramOnlyFetched.length;
+
+        container.innerHTML = `
+            ${saveToggleHtml}
+            <div class="ruc-lib-head">
+                <span class="ruc-lib-head-title">Saved Browser Library${state.libraryFiles.length ? ` (${state.libraryFiles.length})` : ''}</span>
+                <div class="ruc-lib-head-actions">
+                    ${unloadedIds.length > 1 ? `<button type="button" class="ruc-btn ruc-lib-sel-all" style="height:26px;font-size:11.5px;">${selectedCount === unloadedIds.length ? 'Select None' : 'Select All'}</button>` : ''}
+                    ${unloadedIds.length > 0 ? `<button type="button" class="ruc-btn ruc-btn-primary ruc-lib-load-sel" style="height:26px;font-size:11.5px;" ${selectedCount === 0 ? 'disabled' : ''}>Load Selected${selectedCount > 0 ? ` (${selectedCount})` : ''}</button>` : ''}
+                </div>
+            </div>
+            ${hasAnyRows ? `
+                ${renderSection('Tile Archives', archives, ramOnlyArchives)}
+                ${renderSection('Fetched Caches', fetched, ramOnlyFetched)}
+            ` : `
+                <div class="ruc-bm-empty">No files saved in browser Library yet. Enable <b>Save imported files to browser Library</b> and import or drop your JSON files.</div>
+            `}
+        `;
+
+        const refreshThis = () => {
+            renderLibraryPanel(container, { inDropdown });
+            // Keep inline empty-state panel and dropdown in sync if both exist
+            const other = inDropdown
+                ? document.querySelector(`#${SHELL_ID} .ruc-lib-panel`)
+                : document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`);
+            if (other && other !== container) {
+                renderLibraryPanel(other, { inDropdown: !inDropdown });
+            }
+            const emptyToggle = document.querySelector(`#${SHELL_ID} .ruc-empty-drop .ruc-save-lib-toggle`);
+            if (emptyToggle) emptyToggle.checked = state.saveImportedToLibrary;
+        };
+
+        container.querySelector('.ruc-save-lib-toggle')?.addEventListener('change', (e) => {
+            state.saveImportedToLibrary = Boolean(e.target.checked);
+            savePrefs();
+            refreshThis();
+        });
+
+        container.querySelectorAll('.ruc-lib-cb').forEach((cb) => {
+            cb.addEventListener('change', () => {
+                if (cb.checked) state.librarySelectedIds.add(cb.dataset.id);
+                else state.librarySelectedIds.delete(cb.dataset.id);
+                refreshThis();
+            });
+        });
+
+        container.querySelector('.ruc-lib-sel-all')?.addEventListener('click', () => {
+            if (state.librarySelectedIds.size === unloadedIds.length) {
+                state.librarySelectedIds.clear();
+            } else {
+                unloadedIds.forEach((id) => state.librarySelectedIds.add(id));
+            }
+            refreshThis();
+        });
+
+        container.querySelector('.ruc-lib-load-sel')?.addEventListener('click', () => {
+            const ids = Array.from(state.librarySelectedIds);
+            if (!ids.length) return;
+            if (inDropdown) {
+                state.libraryOpen = false;
+                document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
+            }
+            loadLibraryFileIds(ids, false);
+        });
+
+        container.querySelectorAll('.ruc-lib-load-one').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                if (!id) return;
+                if (inDropdown) {
+                    state.libraryOpen = false;
+                    document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
+                }
+                loadLibraryFileIds([id], false);
+            });
+        });
+
+        container.querySelectorAll('.ruc-lib-auto-btn').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const f = state.libraryFiles.find((x) => x.id === btn.dataset.id);
+                if (!f) return;
+                await idbSetLibraryAutoLoad(f.id, !f.autoLoad);
+                refreshThis();
+            });
+        });
+
+        container.querySelectorAll('.ruc-lib-del-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.confirmDeleteLibId = btn.dataset.id;
+                refreshThis();
+            });
+        });
+
+        container.querySelector('.ruc-lib-del-cancel')?.addEventListener('click', () => {
+            state.confirmDeleteLibId = null;
+            refreshThis();
+        });
+
+        container.querySelector('.ruc-lib-del-confirm')?.addEventListener('click', async (e) => {
+            const id = e.currentTarget.dataset.id;
+            const target = state.libraryFiles.find((x) => x.id === id);
+            state.confirmDeleteLibId = null;
+            if (id) {
+                await idbDeleteLibraryFile(id);
+                if (target) setBusy(`Removed "${target.name}" from browser Library.`, 'ok');
+            }
+            refreshThis();
+        });
+    }
+
+    function buildLibraryDropdown() {
+        const dd = document.createElement('div');
+        dd.className = 'ruc-dropdown ruc-lib-dropdown';
+        dd.addEventListener('click', (e) => e.stopPropagation());
+        renderLibraryPanel(dd, { inDropdown: true });
+        return dd;
+    }
+
     let isExportingMerged = false;
 
     async function exportMergedArchiveJSON() {
@@ -3818,19 +4466,29 @@
     function unloadArchive() {
         activeJumpToken += 1;
         state.bookmarkPickMode = null;
+        state.hasAutoLoadedSession = true;
         if (fetchJob.running) {
             stopFetchJob();
         }
+        const hadSidecar = state.loadedFetchedFiles.length > 0;
         state.items = [];
         state.byKey.clear();
         state.loadedFiles = [];
+        state.loadedFetchedFiles = [];
+        state.loadedLibraryIds.clear();
         state.selectedKeys.clear();
         state.types.clear();
         state.renderedCount = 0;
-        const kept = getTotalCachedKeyCount();
-        state.busyText = kept > 0
-            ? `Archive tiles unloaded from RAM (${kept.toLocaleString()} fetched cache entries kept). Import or drop JSON files below.`
-            : 'Archive tiles unloaded from RAM. Import or drop JSON files below.';
+        if (hadSidecar) {
+            state.thumbCache.clear();
+            state.detailsCache.clear();
+            state.assetCache.clear();
+            idbHydrated = false;
+        }
+        const savedLibCount = state.libraryFiles.length;
+        state.busyText = savedLibCount > 0
+            ? `Unloaded from RAM. Choose from ${savedLibCount} saved file(s) below or drop JSON files.`
+            : 'Unloaded from RAM. Import or drop JSON files below.';
         state.busyTone = 'normal';
         if (sentinelObserver) {
             sentinelObserver.disconnect();
@@ -3848,7 +4506,12 @@
         bar.id = BAR_ID;
         bar.innerHTML = `
             <div class="ruc-row">
-                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs (RAM)</button>
+                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs</button>
+                <div class="ruc-menu-wrap ruc-lib-wrap">
+                    <button type="button" class="ruc-btn ruc-lib-menu-btn" title="Manage saved archive &amp; fetched-cache files in browser IndexedDB (load, auto-load, delete)">
+                        <span class="ruc-dot-green ruc-hidden"></span><span>Library</span><span class="ruc-lib-count"></span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
+                    </button>
+                </div>
                 <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
                 <div class="ruc-menu-wrap ruc-fetch-wrap">
@@ -3938,6 +4601,7 @@
         bar.querySelector('.ruc-price-mode').value = state.priceMode;
         bar.querySelector('.ruc-fetch-target').value = state.fetchTarget;
 
+        syncLibraryButton();
         syncBookmarksButton();
         if (state.dropdownOpen) {
             bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
@@ -3945,6 +4609,27 @@
         if (state.bookmarksOpen) {
             bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
         }
+        if (state.libraryOpen) {
+            bar.querySelector('.ruc-lib-wrap')?.appendChild(buildLibraryDropdown());
+        }
+
+        const closeOtherDropdowns = (keep) => {
+            if (keep !== 'fetch') {
+                state.dropdownOpen = false;
+                state.confirmClearCache = false;
+                bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)')?.remove();
+            }
+            if (keep !== 'bm') {
+                state.bookmarksOpen = false;
+                state.confirmBookmarkDeleteId = null;
+                bar.querySelector('.ruc-bm-dropdown')?.remove();
+            }
+            if (keep !== 'lib') {
+                state.libraryOpen = false;
+                state.confirmDeleteLibId = null;
+                bar.querySelector('.ruc-lib-dropdown')?.remove();
+            }
+        };
 
         const wireDropTarget = (el) => {
             el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('ruc-drop'); });
@@ -3958,16 +4643,27 @@
         wireDropTarget(bar);
 
         bar.querySelector('.ruc-import-btn').addEventListener('click', () => ensureFileInput().click());
+        bar.querySelector('.ruc-lib-menu-btn').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (state.bookmarkPickMode) setBookmarkPickMode(null);
+            closeOtherDropdowns('lib');
+
+            state.libraryOpen = !state.libraryOpen;
+            state.confirmDeleteLibId = null;
+            bar.querySelector('.ruc-lib-dropdown')?.remove();
+            if (state.libraryOpen) {
+                await idbLoadLibraryMeta();
+                bar.querySelector('.ruc-lib-wrap')?.appendChild(buildLibraryDropdown());
+            }
+        });
         bar.querySelector('.ruc-fetch-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             if (state.bookmarkPickMode) setBookmarkPickMode(null);
-            state.bookmarksOpen = false;
-            state.confirmBookmarkDeleteId = null;
-            bar.querySelector('.ruc-bm-dropdown')?.remove();
+            closeOtherDropdowns('fetch');
 
             state.dropdownOpen = !state.dropdownOpen;
             state.confirmClearCache = false;
-            bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown)')?.remove();
+            bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)')?.remove();
             if (state.dropdownOpen) bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
         });
         bar.querySelector('.ruc-bm-menu-btn').addEventListener('click', (e) => {
@@ -3976,9 +4672,7 @@
                 setBookmarkPickMode(null);
                 return;
             }
-            state.dropdownOpen = false;
-            state.confirmClearCache = false;
-            bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown)')?.remove();
+            closeOtherDropdowns('bm');
 
             state.bookmarksOpen = !state.bookmarksOpen;
             state.confirmBookmarkDeleteId = null;
@@ -4017,11 +4711,30 @@
             emptyBox.className = 'ruc-empty-drop';
             emptyBox.innerHTML = `
                 <div>Drop one or more exported Rolimon's UGC <b>.json</b> archives (or fetched-cache sidecar <b>.json</b> files) here.</div>
-                <button type="button" class="ruc-btn ruc-btn-primary">Choose JSON Files</button>
+                <div class="ruc-empty-actions">
+                    <button type="button" class="ruc-btn ruc-btn-primary ruc-empty-choose">Choose JSON Files</button>
+                    <label class="ruc-switch-row" style="font-size:11.5px;font-weight:500;">
+                        <span>Save imported files to browser Library</span>
+                        <input type="checkbox" class="ruc-switch ruc-save-lib-toggle" ${state.saveImportedToLibrary ? 'checked' : ''}>
+                    </label>
+                </div>
             `;
-            emptyBox.querySelector('button').addEventListener('click', () => ensureFileInput().click());
+            emptyBox.querySelector('.ruc-empty-choose').addEventListener('click', () => ensureFileInput().click());
+            emptyBox.querySelector('.ruc-save-lib-toggle').addEventListener('change', (e) => {
+                state.saveImportedToLibrary = Boolean(e.target.checked);
+                savePrefs();
+                const ddToggle = document.querySelector(`#${BAR_ID} .ruc-lib-dropdown .ruc-save-lib-toggle`);
+                if (ddToggle) ddToggle.checked = state.saveImportedToLibrary;
+            });
             wireDropTarget(emptyBox);
             shell.appendChild(emptyBox);
+
+            if (state.libraryFiles.length > 0 || state.loadedFetchedFiles.length > 0) {
+                const libPanel = document.createElement('div');
+                libPanel.className = 'ruc-lib-panel';
+                renderLibraryPanel(libPanel, { inDropdown: false });
+                shell.appendChild(libPanel);
+            }
             return;
         }
 
@@ -4088,15 +4801,20 @@
     // 8. GLOBAL LISTENERS, IDB PRELOAD & SLOT OBSERVER
     // =========================================================================
     document.addEventListener('click', (e) => {
-        if (state.dropdownOpen && !e.target.closest?.('.ruc-dropdown:not(.ruc-bm-dropdown), .ruc-fetch-menu-btn')) {
+        if (state.dropdownOpen && !e.target.closest?.('.ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown), .ruc-fetch-menu-btn')) {
             state.dropdownOpen = false;
             state.confirmClearCache = false;
-            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)`)?.remove();
         }
         if (state.bookmarksOpen && !e.target.closest?.('.ruc-bm-dropdown, .ruc-bm-menu-btn')) {
             state.bookmarksOpen = false;
             state.confirmBookmarkDeleteId = null;
             document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+        }
+        if (state.libraryOpen && !e.target.closest?.('.ruc-lib-dropdown, .ruc-lib-menu-btn')) {
+            state.libraryOpen = false;
+            state.confirmDeleteLibId = null;
+            document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
         }
     });
 
@@ -4112,10 +4830,15 @@
             state.confirmBookmarkDeleteId = null;
             document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
         }
+        if (state.libraryOpen) {
+            state.libraryOpen = false;
+            state.confirmDeleteLibId = null;
+            document.querySelector(`#${BAR_ID} .ruc-lib-dropdown`)?.remove();
+        }
         if (state.dropdownOpen) {
             state.dropdownOpen = false;
             state.confirmClearCache = false;
-            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown)`)?.remove();
+            document.querySelector(`#${BAR_ID} .ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)`)?.remove();
         }
     });
 
@@ -4133,6 +4856,7 @@
     slotObserver.observe(document.body, { childList: true, subtree: true });
     ensureSlotButtonsMounted();
 
+    idbLoadLibraryMeta();
     if (state.saveLocal) {
         idbLoadAll().then(() => {
             if (state.open) {
