@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.7.2
+// @version      1.7.3
 // @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
 // @author       LeiSatan
 // @license      MIT
@@ -171,6 +171,7 @@
                             const directLink = document.createElement('a');
                             directLink.href = `https://www.roblox.com/catalog/${assetId}`;
                             directLink.target = '_blank';
+                            directLink.rel = 'noopener noreferrer';
                             directLink.className = 'rblx-direct-link';
                             directLink.dataset.rblxStatus = status;
                             directLink.dataset.rblxId = assetId;
