@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.11
+// @version      1.4.12
 // @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.11';
+    const SCRIPT_VERSION = '1.4.12';
     const BAR_ID = 'rruc-toolbar';
     const TARGET_GUILD_ID = '415246288779608064';
     const TARGET_GUILD_PATH = `/channels/${TARGET_GUILD_ID}`;
@@ -102,7 +102,7 @@
                 keywords: '',
                 startDate,
                 endDate,
-                stepDays: 3,
+                stepDays: y >= 2025 ? 2 : 3,
                 builtin: true,
             });
         }
@@ -136,7 +136,7 @@
             keywords: '',
             startDate: '2025-10-24',
             endDate: '2026-02-28',
-            stepDays: 3,
+            stepDays: 2,
             builtin: true,
         },
         {
@@ -145,7 +145,7 @@
             keywords: '',
             startDate: '2025-10-31',
             endDate: '2026-01-15',
-            stepDays: 3,
+            stepDays: 2,
             builtin: true,
         },
     ];
@@ -219,6 +219,7 @@
     let dataMenuOpen = false;
     let autoRunToken = 0;
     let autoStatusText = '';
+    let bypassedCapQuery = '';
     let autoStatusTone = 'normal';
     let storageSaveFailed = false;
     let cacheSaveTimer = null;
@@ -903,6 +904,42 @@
         return matches ? matches.length : 0;
     }
 
+    function makeBatchObject(index, keywords, startMs, endMs, isSubSplit = false) {
+        const startLabel = formatIsoDateUtc(startMs);
+        const endLabel = formatIsoDateUtc(endMs);
+        const afterDate = formatIsoDateUtc(startMs - DAY_MS);
+        const beforeDate = formatIsoDateUtc(endMs + DAY_MS);
+        const query = buildQueryString(keywords, afterDate, beforeDate);
+        const spanDays = Math.max(1, Math.round((endMs - startMs) / DAY_MS) + 1);
+        return {
+            index,
+            channel: TARGET_CHANNEL_NAME,
+            keywords,
+            startMs,
+            endMs,
+            spanDays,
+            isSubSplit,
+            startLabel,
+            endLabel,
+            afterDate,
+            beforeDate,
+            query,
+            normalizedQuery: normalizeSearchQuery(query),
+            expectedFilterCount: countQueryOperators(query),
+        };
+    }
+
+    function subdivideBatch(batch) {
+        if (!batch || batch.spanDays <= 1) return null;
+        const newerDays = Math.floor(batch.spanDays / 2);
+        const newerStartMs = batch.endMs - (newerDays - 1) * DAY_MS;
+        const olderEndMs = newerStartMs - DAY_MS;
+        return [
+            makeBatchObject(batch.index, batch.keywords, newerStartMs, batch.endMs, true),
+            makeBatchObject(batch.index, batch.keywords, batch.startMs, olderEndMs, true),
+        ];
+    }
+
     function buildBatches() {
         const startMs = parseIsoDateUtc(session.startDate);
         const endMs = parseIsoDateUtc(session.endDate);
@@ -915,23 +952,7 @@
         let curEnd = endMs;
         while (curEnd >= startMs) {
             const curStart = Math.max(startMs, curEnd - (step - 1) * DAY_MS);
-            const startLabel = formatIsoDateUtc(curStart);
-            const endLabel = formatIsoDateUtc(curEnd);
-            const afterDate = formatIsoDateUtc(curStart - DAY_MS);
-            const beforeDate = formatIsoDateUtc(curEnd + DAY_MS);
-            const query = buildQueryString(kw, afterDate, beforeDate);
-            batches.push({
-                index: batches.length,
-                channel: TARGET_CHANNEL_NAME,
-                keywords: kw,
-                startLabel,
-                endLabel,
-                afterDate,
-                beforeDate,
-                query,
-                normalizedQuery: normalizeSearchQuery(query),
-                expectedFilterCount: countQueryOperators(query),
-            });
+            batches.push(makeBatchObject(batches.length, kw, curStart, curEnd, false));
             curEnd = curStart - DAY_MS;
         }
         return batches;
@@ -1113,6 +1134,14 @@
         if (totalRes && totalRes > 0) return Math.min(400, Math.ceil(totalRes / 25));
         const curPg = getCurrentSearchPageNum(section);
         return curPg || null;
+    }
+
+    function isSearchAtCap(section) {
+        if (!section) return false;
+        const totalRes = getTotalSearchResultsCount(section);
+        if (totalRes !== null) return totalRes >= DISCORD_MAX_RESULTS;
+        const totalPgs = getTotalPagesEstimate(section);
+        return Boolean(totalPgs && totalPgs >= 400);
     }
 
     function getSearchResultItems(section) {
@@ -1991,6 +2020,8 @@
 
         let completedSplits = 0;
         let hitCapCount = 0;
+        let autoSplitCount = 0;
+        let usedInitialResume = false;
 
         try {
             for (let k = 0; k < planned; k++) {
@@ -2001,104 +2032,152 @@
                 const curBatch = batches[idx];
                 if (!curBatch) break;
 
-                runProgress.splitDone = completedSplits;
-                runProgress.batchNum = idx + 1;
-                runProgress.dateSpan = `${curBatch.startLabel} → ${curBatch.endLabel}`;
-                runProgress.query = curBatch.query;
-                runProgress.pageCur = 0;
-                runProgress.pageTotal = 0;
-                runProgress.restingBetweenSplits = false;
-                updateToolbarUI();
+                const subQueue = [curBatch];
 
-                // 1. Clear, insert exact query, submit, and verify filter
-                cachingActive = false;
-                let searchRes = await clearAndSubmitSearch(curBatch, token);
-                if (token !== autoRunToken) return;
-
-                if (!searchRes.ok && (searchRes.reason === 'timeout' || searchRes.reason === 'discord_search_error')) {
-                    const waitMs = searchRes.reason === 'discord_search_error' ? randInt(45000, 60000) : 30000;
-                    const msg = searchRes.reason === 'discord_search_error'
-                        ? 'Discord search error — cooling down'
-                        : 'Search stalled — retrying';
-                    const ok = await sleepWithCountdown(waitMs, msg, 'warn', token);
-                    if (!ok) return;
-                    searchRes = await clearAndSubmitSearch(curBatch, token);
+                while (subQueue.length > 0) {
                     if (token !== autoRunToken) return;
-                }
+                    if (!(await waitWhilePausedOrHidden(token))) return;
 
-                if (!searchRes.ok) {
-                    await copyText(curBatch.query);
-                    if (searchRes.reason === 'captcha') {
-                        stopAutoPaging('Captcha detected — stopped for safety.', 'error');
-                    } else {
-                        stopAutoPaging(`Halted (${searchRes.reason}) — Batch ${idx + 1} filter copied.`, 'error');
-                    }
-                    return;
-                }
+                    const activeBatch = subQueue.shift();
 
-                // 2. Empty-result guard (prevents silently skipping splits on Discord hiccups)
-                if (searchRes.empty && !curBatch.keywords) {
-                    const ok = await sleepWithCountdown(30000, '0 results — backing off before retry', 'warn', token);
-                    if (!ok) return;
-                    searchRes = await clearAndSubmitSearch(curBatch, token);
-                    if (token !== autoRunToken) return;
-                    if (!searchRes.ok || searchRes.empty) {
-                        await copyText(curBatch.query);
-                        stopAutoPaging(`Batch ${idx + 1} still empty after retry — paused (filter copied).`, 'warn');
-                        return;
-                    }
-                }
+                    runProgress.splitDone = completedSplits;
+                    runProgress.batchNum = idx + 1;
+                    runProgress.dateSpan = `${activeBatch.startLabel} → ${activeBatch.endLabel}`;
+                    runProgress.query = activeBatch.query;
+                    runProgress.pageCur = 0;
+                    runProgress.pageTotal = 0;
+                    runProgress.restingBetweenSplits = false;
+                    updateToolbarUI();
 
-                // 3. Auto-jump to saved resume page on the first split if resuming mid-split
-                if (!searchRes.empty) {
-                    const resumePage = k === 0 ? initialResumePage : null;
-                    if (resumePage) {
-                        const curPg = getCurrentSearchPageNum(getSearchSection()) || 1;
-                        if (curPg < resumePage) {
-                            const jumpRes = await jumpToSearchPage(resumePage, token);
-                            if (token !== autoRunToken) return;
-                            if (!jumpRes.ok) {
-                                if (jumpRes.reason === 'captcha') {
-                                    stopAutoPaging('Captcha detected — stopped for safety.', 'error');
-                                } else {
-                                    stopAutoPaging(`Could not jump to Page ${resumePage} (${jumpRes.reason}) — paused.`, 'error');
-                                }
-                                return;
-                            }
-                        }
-                    }
-
-                    // 4. Page through results with continuous filter verification
-                    const pageRes = await runCurrentSearchPages(curBatch, token);
+                    // 1. Clear, insert exact query, submit, and verify filter
                     cachingActive = false;
+                    let searchRes = await clearAndSubmitSearch(activeBatch, token);
                     if (token !== autoRunToken) return;
 
-                    if (!pageRes.ok) {
-                        await copyText(curBatch.query);
-                        if (pageRes.reason === 'captcha') {
+                    if (!searchRes.ok && (searchRes.reason === 'timeout' || searchRes.reason === 'discord_search_error')) {
+                        const waitMs = searchRes.reason === 'discord_search_error' ? randInt(45000, 60000) : 30000;
+                        const msg = searchRes.reason === 'discord_search_error'
+                            ? 'Discord search error — cooling down'
+                            : 'Search stalled — retrying';
+                        const ok = await sleepWithCountdown(waitMs, msg, 'warn', token);
+                        if (!ok) return;
+                        searchRes = await clearAndSubmitSearch(activeBatch, token);
+                        if (token !== autoRunToken) return;
+                    }
+
+                    if (!searchRes.ok) {
+                        await copyText(activeBatch.query);
+                        if (searchRes.reason === 'captcha') {
                             stopAutoPaging('Captcha detected — stopped for safety.', 'error');
                         } else {
-                            stopAutoPaging(`Paused safely (${pageRes.reason}) — filter copied.`, 'error');
+                            stopAutoPaging(`Halted (${searchRes.reason}) — Batch ${idx + 1} filter copied.`, 'error');
                         }
                         return;
                     }
-                    if (pageRes.hitCap) hitCapCount++;
+
+                    // 2. Empty-result guard (prevents silently skipping splits on Discord hiccups)
+                    if (searchRes.empty && !activeBatch.keywords) {
+                        const ok = await sleepWithCountdown(30000, '0 results — backing off before retry', 'warn', token);
+                        if (!ok) return;
+                        searchRes = await clearAndSubmitSearch(activeBatch, token);
+                        if (token !== autoRunToken) return;
+                        if (!searchRes.ok || searchRes.empty) {
+                            await copyText(activeBatch.query);
+                            stopAutoPaging(`Batch ${idx + 1} still empty after retry — paused (filter copied).`, 'warn');
+                            return;
+                        }
+                    }
+
+                    // 3. Page-1 10k-cap safeguard: auto-subdivide multi-day splits or pause 1-day splits before wasting pages
+                    if (!searchRes.empty) {
+                        const liveSec = getSearchSection();
+                        if (isSearchAtCap(liveSec)) {
+                            const resCount = getTotalSearchResultsCount(liveSec);
+                            const capLabel = resCount !== null ? `${resCount.toLocaleString()} results` : '400 pages';
+                            const halves = subdivideBatch(activeBatch);
+                            if (halves) {
+                                autoSplitCount++;
+                                subQueue.unshift(halves[0], halves[1]);
+                                const ok = await sleepWithCountdown(
+                                    randInt(4000, 7000),
+                                    `Hit 10k cap (${capLabel}) — auto-splitting ${activeBatch.startLabel} → ${activeBatch.endLabel}`,
+                                    'warn',
+                                    token,
+                                );
+                                if (!ok) return;
+                                continue;
+                            }
+                            if (bypassedCapQuery !== activeBatch.query) {
+                                bypassedCapQuery = activeBatch.query;
+                                await copyText(activeBatch.query);
+                                stopAutoPaging(
+                                    `1-day split hit 10k cap (${capLabel}) — paused on Page 1. Add a keyword, or click Run again to cache top 10k.`,
+                                    'warn',
+                                );
+                                return;
+                            }
+                            bypassedCapQuery = '';
+                        }
+
+                        // 4. Auto-jump to saved resume page on the first unsplit batch if resuming mid-split
+                        const resumePage = (k === 0 && !usedInitialResume && !activeBatch.isSubSplit) ? initialResumePage : null;
+                        usedInitialResume = true;
+                        if (resumePage) {
+                            const curPg = getCurrentSearchPageNum(getSearchSection()) || 1;
+                            if (curPg < resumePage) {
+                                const jumpRes = await jumpToSearchPage(resumePage, token);
+                                if (token !== autoRunToken) return;
+                                if (!jumpRes.ok) {
+                                    if (jumpRes.reason === 'captcha') {
+                                        stopAutoPaging('Captcha detected — stopped for safety.', 'error');
+                                    } else {
+                                        stopAutoPaging(`Could not jump to Page ${resumePage} (${jumpRes.reason}) — paused.`, 'error');
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+
+                        // 5. Page through results with continuous filter verification
+                        const pageRes = await runCurrentSearchPages(activeBatch, token);
+                        cachingActive = false;
+                        if (token !== autoRunToken) return;
+
+                        if (!pageRes.ok) {
+                            await copyText(activeBatch.query);
+                            if (pageRes.reason === 'captcha') {
+                                stopAutoPaging('Captcha detected — stopped for safety.', 'error');
+                            } else {
+                                stopAutoPaging(`Paused safely (${pageRes.reason}) — filter copied.`, 'error');
+                            }
+                            return;
+                        }
+                        if (pageRes.hitCap) hitCapCount++;
+                    }
+
+                    // 6. Auto-export & clear cache after each split / sub-split (default ON)
+                    const cachedCount = Object.keys(cacheMap).length;
+                    if (settings.autoExportEach && cachedCount > 0) {
+                        exportCacheJSON(activeBatch);
+                        cacheMap = {};
+                        storageSaveFailed = false;
+                        flushCacheNow();
+                    }
+
+                    if (subQueue.length > 0) {
+                        runProgress.restingBetweenSplits = true;
+                        updateToolbarUI();
+                        const profile = PACE_PROFILES[settings.pace] || PACE_PROFILES.cautious;
+                        const restMs = randInt(profile.splitRestMin, profile.splitRestMax);
+                        const ok = await sleepWithCountdown(restMs, 'Resting before next auto-split', 'warn', token);
+                        if (!ok) return;
+                    }
                 }
 
-                // 5. Auto-export & clear cache after split (default ON)
+                // Advance batch index & clear lastPage only after the full batch (including any auto-splits) completes
                 completedSplits++;
                 runProgress.splitDone = completedSplits;
                 if (runProgress.pageTotal > 0) runProgress.pageCur = runProgress.pageTotal;
-
-                const cachedCount = Object.keys(cacheMap).length;
-                if (settings.autoExportEach && cachedCount > 0) {
-                    exportCacheJSON(curBatch);
-                    cacheMap = {};
-                    storageSaveFailed = false;
-                    flushCacheNow();
-                }
-
-                // Advance batch index & clear lastPage
                 session.lastPage = null;
                 if (idx + 1 < batches.length) {
                     session.batchIndex = idx + 1;
@@ -2117,8 +2196,11 @@
                 }
             }
 
-            const capNote = hitCapCount > 0 ? ` (${hitCapCount} hit 10k cap)` : '';
-            stopAutoPaging(`Done ${completedSplits}/${planned} split${planned === 1 ? '' : 's'}${capNote}.`, hitCapCount > 0 ? 'warn' : 'ok');
+            const notes = [];
+            if (autoSplitCount > 0) notes.push(`${autoSplitCount} auto-split`);
+            if (hitCapCount > 0) notes.push(`${hitCapCount} hit 10k cap`);
+            const noteStr = notes.length ? ` (${notes.join(', ')})` : '';
+            stopAutoPaging(`Done ${completedSplits}/${planned} split${planned === 1 ? '' : 's'}${noteStr}.`, hitCapCount > 0 ? 'warn' : 'ok');
         } catch (err) {
             stopAutoPaging(`Unexpected error: ${err?.message || err}`, 'error');
         }
@@ -2221,6 +2303,7 @@
     }
 
     function applyPresetById(id) {
+        bypassedCapQuery = '';
         session.activePresetId = id || '';
         const preset = getAllPresets().find((p) => p.id === id);
         if (preset) {
@@ -2793,6 +2876,7 @@
         });
 
         const onQueryConfigChange = () => {
+            bypassedCapQuery = '';
             session.lastPage = null;
             syncActivePresetProgress();
             updateToolbarUI();
@@ -2843,6 +2927,7 @@
 
         bar.querySelector('.rruc-batch-prev').addEventListener('click', () => {
             if (autoPaging) return;
+            bypassedCapQuery = '';
             session.batchIndex = Math.max(0, (session.batchIndex || 0) - 1);
             session.lastPage = null;
             syncActivePresetProgress();
@@ -2850,6 +2935,7 @@
         });
         bar.querySelector('.rruc-batch-next').addEventListener('click', () => {
             if (autoPaging) return;
+            bypassedCapQuery = '';
             const info = getPlannedRunInfo();
             session.batchIndex = Math.min(Math.max(0, info.batches.length - 1), (session.batchIndex || 0) + 1);
             session.lastPage = null;
