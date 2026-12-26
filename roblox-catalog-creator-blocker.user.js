@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.4
+// @version      2.1.5
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -2881,17 +2881,35 @@
         }
     }
 
-    function isTargetInHiddenGrid(target) {
+    function isTargetInHiddenGrid(target, cache = null) {
         const listParent = target?.parentElement;
-        return Boolean(listParent && listParent.getClientRects().length === 0);
+        if (!listParent || listParent.nodeType !== 1) return false;
+        if (cache && cache.has(listParent)) return cache.get(listParent);
+
+        let cur = listParent;
+        let hidden = false;
+        while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
+            if (cur.getClientRects().length > 0) {
+                hidden = false;
+                break;
+            }
+            if (getComputedStyle(cur).display === 'none') {
+                hidden = true;
+                break;
+            }
+            cur = cur.parentElement;
+        }
+        if (cache) cache.set(listParent, hidden);
+        return hidden;
     }
 
     function syncHiddenCount(forceButtonUpdate = false) {
+        const visCache = new Map();
         let nextCount = 0;
         for (const target of hiddenTargets) {
             if (!target.isConnected) {
                 hiddenTargets.delete(target);
-            } else if (!isTargetInHiddenGrid(target)) {
+            } else if (!isTargetInHiddenGrid(target, visCache)) {
                 nextCount++;
             }
         }
