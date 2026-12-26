@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.5
+// @version      1.4.6
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -92,6 +92,8 @@
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
         extLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
         refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+        upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+        download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     };
 
     function clampInt(val, min, max, fallback) {
@@ -788,20 +790,70 @@
             height: 13px !important;
         }
 
-        .rnp-settings-footer {
+        .rnp-footer-status {
+            margin-top: 8px !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            line-height: 1.35 !important;
+            word-break: break-word !important;
+            color: var(--rnp-muted) !important;
+        }
+        .rnp-footer-status.rnp-st-ok { color: #34d399 !important; }
+        .rnp-footer-status.rnp-st-warn { color: #f59e0b !important; }
+        .rnp-footer-status.rnp-st-err { color: #f87171 !important; }
+        body.light-theme .rnp-footer-status.rnp-st-ok { color: #047857 !important; }
+        body.light-theme .rnp-footer-status.rnp-st-err { color: #dc2626 !important; }
+        .rnp-import-confirm {
+            margin-top: 8px !important;
+            padding: 8px 9px !important;
+            border-radius: 7px !important;
+            background: rgba(51, 95, 255, 0.14) !important;
+            border: 1px solid rgba(51, 95, 255, 0.45) !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 7px !important;
+            font-size: 11.5px !important;
+            line-height: 1.35 !important;
+            color: var(--rnp-text) !important;
+        }
+        .rnp-import-confirm-actions {
             display: flex !important;
             align-items: center !important;
+            gap: 6px !important;
+        }
+        .rnp-import-confirm-actions .rnp-btn {
+            flex: 1 !important;
+            height: 25px !important;
+            font-size: 11.5px !important;
+            padding: 0 8px !important;
+        }
+        .rnp-btn.rnp-btn-danger {
+            background: var(--rnp-danger) !important;
+            border-color: var(--rnp-danger) !important;
+            color: #ffffff !important;
+        }
+        .rnp-btn.rnp-btn-danger:hover:not(:disabled) {
+            filter: brightness(1.08) !important;
+        }
+        .rnp-settings-footer {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
             justify-content: flex-end !important;
-            gap: 8px !important;
+            gap: 6px !important;
             margin-top: 10px !important;
             padding-top: 10px !important;
             border-top: 1px solid var(--rnp-border) !important;
         }
-        .rnp-test-hint {
+        .rnp-footer-io {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
             margin-right: auto !important;
-            font-size: 11px !important;
-            color: #f59e0b !important;
-            font-weight: 600 !important;
+        }
+        .rnp-footer-io .rnp-btn {
+            padding: 0 9px !important;
+            font-size: 11.5px !important;
         }
 
         /* Discord-Style Bottom-Right Slide-In Toasts */
@@ -2053,6 +2105,149 @@
     }
 
     // =========================================================================
+    // 5C. BACKUP EXPORT & IMPORT (ITEMS + USERS)
+    // =========================================================================
+    function formatTrackedCounts(itemsCount, usersCount) {
+        const parts = [];
+        if (itemsCount > 0) parts.push(`${itemsCount} item${itemsCount === 1 ? '' : 's'}`);
+        if (usersCount > 0) parts.push(`${usersCount} user${usersCount === 1 ? '' : 's'}`);
+        return parts.join(' & ') || '0 entries';
+    }
+
+    function sanitizeImportedItem(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const id = Number(raw.id);
+        if (!Number.isFinite(id) || id <= 0) return null;
+        const itemType = String(raw.itemType || '').toLowerCase() === 'bundle' ? 'Bundle' : 'Asset';
+        const priceNum = raw.lastPrice === null || raw.lastPrice === undefined || raw.lastPrice === ''
+            ? null
+            : Number(raw.lastPrice);
+        return {
+            id,
+            itemType,
+            name: String(raw.name || `${itemType} #${id}`),
+            kindTag: String(raw.kindTag || ''),
+            source: String(raw.source || ''),
+            lastPrice: Number.isFinite(priceNum) ? priceNum : null,
+            lastStatus: String(raw.lastStatus || ''),
+            thumbUrl: typeof raw.thumbUrl === 'string' ? raw.thumbUrl : '',
+            lastCheckedAt: Number.isFinite(Number(raw.lastCheckedAt)) ? Number(raw.lastCheckedAt) : 0,
+        };
+    }
+
+    function sanitizeImportedUser(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const id = Number(raw.id);
+        if (!Number.isFinite(id) || id <= 0) return null;
+        const placeId = Number(raw.lastPlaceId);
+        const universeId = Number(raw.lastUniverseId);
+        return {
+            id,
+            username: String(raw.username || ''),
+            displayName: String(raw.displayName || raw.username || ''),
+            thumbUrl: typeof raw.thumbUrl === 'string' ? raw.thumbUrl : '',
+            lastPresenceType: normalizePresenceType(raw.lastPresenceType),
+            lastLocation: String(raw.lastLocation || ''),
+            lastPlaceId: Number.isFinite(placeId) && placeId > 0 ? placeId : null,
+            lastUniverseId: Number.isFinite(universeId) && universeId > 0 ? universeId : null,
+            lastCheckedAt: Number.isFinite(Number(raw.lastCheckedAt)) ? Number(raw.lastCheckedAt) : 0,
+        };
+    }
+
+    function parseTrackedBackupPayload(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        const hasItems = Array.isArray(raw.trackedItems);
+        const hasUsers = Array.isArray(raw.trackedUsers);
+        if (!hasItems && !hasUsers) return null;
+
+        const items = [];
+        const seenItems = new Set();
+        if (hasItems) {
+            for (const entry of raw.trackedItems) {
+                const clean = sanitizeImportedItem(entry);
+                if (!clean) continue;
+                const key = `${clean.itemType}_${clean.id}`;
+                if (seenItems.has(key)) continue;
+                seenItems.add(key);
+                items.push(clean);
+            }
+        }
+
+        const users = [];
+        const seenUsers = new Set();
+        if (hasUsers) {
+            for (const entry of raw.trackedUsers) {
+                const clean = sanitizeImportedUser(entry);
+                if (!clean || seenUsers.has(clean.id)) continue;
+                seenUsers.add(clean.id);
+                users.push(clean);
+            }
+        }
+
+        return { items, users, hasItems, hasUsers };
+    }
+
+    function exportTrackedBackup() {
+        const items = loadTrackedItems();
+        const users = loadTrackedUsers();
+        if (items.length === 0 && users.length === 0) {
+            return { ok: false, message: 'Nothing to export yet — add an item or user first.' };
+        }
+
+        const payload = {
+            format: 'roblox-notification-popups-backup',
+            version: '1.4.6',
+            exportedAt: new Date().toISOString(),
+            trackedItems: items,
+            trackedUsers: users,
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `roblox-notif-popups-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        return {
+            ok: true,
+            message: `Exported ${formatTrackedCounts(items.length, users.length)}.`,
+        };
+    }
+
+    function applyTrackedBackup(parsed, mode = 'merge') {
+        const curItems = loadTrackedItems();
+        const curUsers = loadTrackedUsers();
+
+        if (mode === 'replace') {
+            const nextItems = parsed.hasItems ? parsed.items : [];
+            const nextUsers = parsed.hasUsers ? parsed.users : [];
+            saveTrackedItems(nextItems);
+            saveTrackedUsers(nextUsers);
+            return `Replaced with ${formatTrackedCounts(nextItems.length, nextUsers.length)}.`;
+        }
+
+        const existingItemKeys = new Set(curItems.map((x) => `${x.itemType}_${Number(x.id)}`));
+        const newItems = parsed.items.filter((x) => !existingItemKeys.has(`${x.itemType}_${x.id}`));
+        const existingUserIds = new Set(curUsers.map((u) => Number(u.id)));
+        const newUsers = parsed.users.filter((u) => !existingUserIds.has(u.id));
+
+        if (newItems.length > 0) saveTrackedItems([...curItems, ...newItems]);
+        if (newUsers.length > 0) saveTrackedUsers([...curUsers, ...newUsers]);
+
+        const skipped = (parsed.items.length - newItems.length) + (parsed.users.length - newUsers.length);
+        if (newItems.length === 0 && newUsers.length === 0) {
+            return 'Everything in that backup is already tracked.';
+        }
+        return skipped > 0
+            ? `Merged ${formatTrackedCounts(newItems.length, newUsers.length)} (${skipped} already tracked).`
+            : `Merged ${formatTrackedCounts(newItems.length, newUsers.length)}.`;
+    }
+
+    // =========================================================================
     // 6. TOAST STACK & OS NOTIFICATION DISPATCHER
     // =========================================================================
     let stackEl = null;
@@ -2673,6 +2868,7 @@
     }
 
     function renderAllTrackedLists() {
+        const hasAnyTracked = trackedItems.length > 0 || trackedUsers.length > 0;
         document.querySelectorAll('.rnp-settings-panel').forEach((panel) => {
             renderTrackedListInto(
                 panel.querySelector('.rnp-tracked-items-list'),
@@ -2682,6 +2878,8 @@
                 panel.querySelector('.rnp-tracked-users-list'),
                 panel.querySelector('.rnp-users-count'),
             );
+            const expBtn = panel.querySelector('.rnp-export-btn');
+            if (expBtn) expBtn.disabled = !hasAnyTracked;
         });
     }
 
@@ -3131,16 +3329,152 @@
             }
         });
 
+        // Backup Import Confirmation & Footer Status
+        const importConfirmBox = document.createElement('div');
+        importConfirmBox.className = 'rnp-import-confirm';
+        importConfirmBox.style.display = 'none';
+        panel.appendChild(importConfirmBox);
+
+        const footerStatus = document.createElement('div');
+        footerStatus.className = 'rnp-footer-status';
+        footerStatus.style.display = 'none';
+        panel.appendChild(footerStatus);
+
+        let footerStatusTimer = null;
+        function showFooterStatus(msg, tone = 'ok') {
+            footerStatus.textContent = msg;
+            footerStatus.className = `rnp-footer-status rnp-st-${tone}`;
+            footerStatus.style.display = 'block';
+            if (footerStatusTimer) clearTimeout(footerStatusTimer);
+            footerStatusTimer = setTimeout(() => {
+                footerStatus.style.display = 'none';
+            }, 3800);
+        }
+
+        function hideImportConfirm() {
+            importConfirmBox.style.display = 'none';
+            importConfirmBox.textContent = '';
+        }
+
+        function showImportConfirm(parsed) {
+            importConfirmBox.textContent = '';
+
+            const msg = document.createElement('div');
+            msg.textContent = `Ready to import ${formatTrackedCounts(parsed.items.length, parsed.users.length)}. Merge with your current lists or replace them?`;
+
+            const acts = document.createElement('div');
+            acts.className = 'rnp-import-confirm-actions';
+
+            const mergeBtn = document.createElement('button');
+            mergeBtn.type = 'button';
+            mergeBtn.className = 'rnp-btn rnp-btn-primary';
+            mergeBtn.textContent = 'Merge';
+            mergeBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hideImportConfirm();
+                showFooterStatus(applyTrackedBackup(parsed, 'merge'), 'ok');
+            });
+
+            const replaceBtn = document.createElement('button');
+            replaceBtn.type = 'button';
+            replaceBtn.className = 'rnp-btn rnp-btn-danger';
+            replaceBtn.textContent = 'Replace';
+            replaceBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hideImportConfirm();
+                showFooterStatus(applyTrackedBackup(parsed, 'replace'), 'ok');
+            });
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'rnp-btn';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hideImportConfirm();
+            });
+
+            acts.appendChild(mergeBtn);
+            acts.appendChild(replaceBtn);
+            acts.appendChild(cancelBtn);
+            importConfirmBox.appendChild(msg);
+            importConfirmBox.appendChild(acts);
+            importConfirmBox.style.display = 'flex';
+        }
+
+        const importFileInput = document.createElement('input');
+        importFileInput.type = 'file';
+        importFileInput.accept = '.json,application/json,text/plain';
+        importFileInput.style.display = 'none';
+        importFileInput.addEventListener('change', async () => {
+            const file = importFileInput.files?.[0];
+            importFileInput.value = '';
+            if (!file) return;
+            try {
+                const raw = JSON.parse(await file.text());
+                const parsed = parseTrackedBackupPayload(raw);
+                if (!parsed) {
+                    showFooterStatus('Not a valid Notification Popups backup JSON.', 'err');
+                    return;
+                }
+                if (parsed.items.length === 0 && parsed.users.length === 0) {
+                    showFooterStatus('That backup file has no tracked items or users.', 'warn');
+                    return;
+                }
+                const hasExisting = loadTrackedItems().length > 0 || loadTrackedUsers().length > 0;
+                if (!hasExisting) {
+                    hideImportConfirm();
+                    showFooterStatus(applyTrackedBackup(parsed, 'replace'), 'ok');
+                } else {
+                    showImportConfirm(parsed);
+                }
+            } catch {
+                showFooterStatus('Invalid JSON file.', 'err');
+            }
+        });
+        panel.appendChild(importFileInput);
+
         // Footer
         const footer = document.createElement('div');
         footer.className = 'rnp-settings-footer';
 
-        const hint = document.createElement('span');
-        hint.className = 'rnp-test-hint';
-        hint.style.display = 'none';
-        footer.appendChild(hint);
+        const ioWrap = document.createElement('div');
+        ioWrap.className = 'rnp-footer-io';
 
-        let hintTimer = null;
+        const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'rnp-btn rnp-export-btn';
+        exportBtn.title = 'Export tracked items & users to JSON';
+        exportBtn.disabled = trackedItems.length === 0 && trackedUsers.length === 0;
+        exportBtn.innerHTML = `${ICONS.download}<span>Export</span>`;
+        exportBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            hideImportConfirm();
+            const res = exportTrackedBackup();
+            showFooterStatus(res.message, res.ok ? 'ok' : 'warn');
+        });
+
+        const importBtn = document.createElement('button');
+        importBtn.type = 'button';
+        importBtn.className = 'rnp-btn rnp-import-btn';
+        importBtn.title = 'Import tracked items & users from a JSON backup';
+        importBtn.innerHTML = `${ICONS.upload}<span>Import</span>`;
+        importBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            hideImportConfirm();
+            importFileInput.value = '';
+            importFileInput.click();
+        });
+
+        ioWrap.appendChild(exportBtn);
+        ioWrap.appendChild(importBtn);
+        footer.appendChild(ioWrap);
+
         const testBtn = document.createElement('button');
         testBtn.type = 'button';
         testBtn.className = 'rnp-btn rnp-btn-primary';
@@ -3150,16 +3484,11 @@
             e.stopPropagation();
 
             if (!settings.inPageToasts && !settings.osNotifications) {
-                hint.textContent = 'Enable In-Page or OS popups first';
-                hint.style.display = 'inline';
-                if (hintTimer) clearTimeout(hintTimer);
-                hintTimer = setTimeout(() => {
-                    hint.style.display = 'none';
-                }, 2500);
+                showFooterStatus('Enable In-Page or OS popups first', 'warn');
                 return;
             }
 
-            hint.style.display = 'none';
+            footerStatus.style.display = 'none';
             dispatchNotifications([{
                 id: `test_${Date.now()}`,
                 eventTs: Date.now(),
