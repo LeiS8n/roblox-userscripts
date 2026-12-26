@@ -159,7 +159,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="2111" height="2835" alt="ResizedImage_2026-12-25_16-24-24_2237" src="https://github.com/user-attachments/assets/b5766d42-132d-4b50-9a1d-cba57e6a51a5" />
+<img width="2113" height="2840" alt="ResizedImage_2026-12-25_16-39-00_8325" src="https://github.com/user-attachments/assets/c4673337-8cb6-4d3b-ba96-61da92dc862d" />
 
 </details>
 
