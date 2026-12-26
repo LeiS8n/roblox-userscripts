@@ -146,7 +146,7 @@ All scripts work independently (no external extensions required), support locali
 ---
 
 ### 9. Roblox Notification Popups
-<img width="408" height="631" alt="Screenshot 2026-12-13 224517" src="https://github.com/user-attachments/assets/73cec40a-6114-4031-a382-46df4919d33a" />
+<img width="409" height="623" alt="Screenshot 2026-12-25 162711" src="https://github.com/user-attachments/assets/a794cbb0-4908-4418-8085-f372ad02b9bc" />
 
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
 * **In-Page Sliding Toasts:** Displays bottom-right Discord-style popups with thumbnails, titles, descriptions, direct action links, and smooth slide-in/slide-out animations.
@@ -159,7 +159,7 @@ All scripts work independently (no external extensions required), support locali
 <details>
 <summary>More screenshots</summary>
 
-<img width="781" height="612" alt="ResizedImage_2026-12-13_22-46-29_1912 (1)" src="https://github.com/user-attachments/assets/76a75d1f-cd20-40a3-8d11-d4794e38a09c" />
+<img width="2111" height="2835" alt="ResizedImage_2026-12-25_16-24-24_2237" src="https://github.com/user-attachments/assets/b5766d42-132d-4b50-9a1d-cba57e6a51a5" />
 
 </details>
 
