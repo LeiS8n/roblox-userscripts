@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.4
+// @version      1.4.5
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -214,7 +214,28 @@
         el.removeAttribute('data-count');
     }
 
-    function isHiddenTile(card) {
+    function isDisplayNoneTree(el, cache = null) {
+        if (!el || el.nodeType !== 1) return false;
+        if (cache && cache.has(el)) return cache.get(el);
+
+        let cur = el;
+        let hidden = false;
+        while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
+            if (cur.getClientRects().length > 0) {
+                hidden = false;
+                break;
+            }
+            if (getComputedStyle(cur).display === 'none') {
+                hidden = true;
+                break;
+            }
+            cur = cur.parentElement;
+        }
+        if (cache) cache.set(el, hidden);
+        return hidden;
+    }
+
+    function isHiddenTile(card, cache = null) {
         const wrap = card.closest?.('.catalog-item-container') || card;
         const li = wrap.parentElement?.tagName === 'LI' ? wrap.parentElement : null;
         if (
@@ -225,14 +246,14 @@
             return true;
         }
         const listParent = (li || wrap).parentElement;
-        return Boolean(listParent && listParent.getClientRects().length === 0);
+        return Boolean(listParent && isDisplayNoneTree(listParent, cache));
     }
 
     function getVisibleRootsSignature() {
         const roots = document.querySelectorAll(RESULTS_ROOT_SELECTOR);
         const visible = [];
         roots.forEach((root, idx) => {
-            if (root.getClientRects().length > 0) {
+            if (!isDisplayNoneTree(root)) {
                 visible.push(root.id || `${root.tagName}_${idx}`);
             }
         });
@@ -248,7 +269,7 @@
         const roots = document.querySelectorAll(RESULTS_ROOT_SELECTOR);
         if (roots.length > 0) {
             roots.forEach((root) => {
-                if (root.getClientRects().length === 0) return;
+                if (isDisplayNoneTree(root)) return;
                 root.querySelectorAll(CARD_SELECTOR).forEach((card) => pendingCards.add(card));
             });
         } else {
@@ -320,8 +341,8 @@
             || card.querySelector('.item-card-caption a[href*="/users/"], .item-card-caption a[href*="/groups/"], .item-card-caption a[href*="/communities/"]');
     }
 
-    function registerCard(card, dirtyCreators) {
-        if (isDisabledRoute || !card || !card.isConnected || isHiddenTile(card)) return;
+    function registerCard(card, dirtyCreators, visCache) {
+        if (isDisabledRoute || !card || !card.isConnected || isHiddenTile(card, visCache)) return;
 
         const creatorEl = findCreatorElement(card);
         if (!creatorEl || countedElements.has(creatorEl)) return;
@@ -341,7 +362,7 @@
 
         // Prune detached or hidden nodes so counts reflect visible cards only
         const existing = (creatorRegistry.get(cleanName) || []).filter(
-            (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl),
+            (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl, visCache),
         );
         existing.push({ creatorEl, tileEl, wrapEl });
         creatorRegistry.set(cleanName, existing);
@@ -356,16 +377,17 @@
             return;
         }
 
+        const visCache = new Map();
         const dirtyCreators = new Set();
         for (const card of pendingCards) {
-            registerCard(card, dirtyCreators);
+            registerCard(card, dirtyCreators, visCache);
         }
         pendingCards.clear();
 
         if (needsPrune) {
             needsPrune = false;
             for (const [cleanName, list] of creatorRegistry.entries()) {
-                if (list.some((entry) => !entry.creatorEl.isConnected || isHiddenTile(entry.tileEl))) {
+                if (list.some((entry) => !entry.creatorEl.isConnected || isHiddenTile(entry.tileEl, visCache))) {
                     dirtyCreators.add(cleanName);
                 }
             }
@@ -373,7 +395,7 @@
 
         for (const cleanName of dirtyCreators) {
             const existing = (creatorRegistry.get(cleanName) || []).filter(
-                (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl),
+                (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl, visCache),
             );
             if (existing.length === 0) {
                 creatorRegistry.delete(cleanName);
