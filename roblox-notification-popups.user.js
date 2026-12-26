@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.6
+// @version      1.4.7
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -809,12 +809,15 @@
             border-radius: 7px !important;
             background: rgba(51, 95, 255, 0.14) !important;
             border: 1px solid rgba(51, 95, 255, 0.45) !important;
-            display: flex !important;
+            display: none !important;
             flex-direction: column !important;
             gap: 7px !important;
             font-size: 11.5px !important;
             line-height: 1.35 !important;
             color: var(--rnp-text) !important;
+        }
+        .rnp-import-confirm.rnp-open {
+            display: flex !important;
         }
         .rnp-import-confirm-actions {
             display: flex !important;
@@ -3332,7 +3335,6 @@
         // Backup Import Confirmation & Footer Status
         const importConfirmBox = document.createElement('div');
         importConfirmBox.className = 'rnp-import-confirm';
-        importConfirmBox.style.display = 'none';
         panel.appendChild(importConfirmBox);
 
         const footerStatus = document.createElement('div');
@@ -3352,7 +3354,7 @@
         }
 
         function hideImportConfirm() {
-            importConfirmBox.style.display = 'none';
+            importConfirmBox.classList.remove('rnp-open');
             importConfirmBox.textContent = '';
         }
 
@@ -3402,7 +3404,7 @@
             acts.appendChild(cancelBtn);
             importConfirmBox.appendChild(msg);
             importConfirmBox.appendChild(acts);
-            importConfirmBox.style.display = 'flex';
+            importConfirmBox.classList.add('rnp-open');
         }
 
         const importFileInput = document.createElement('input');
