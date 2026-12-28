@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.25
+// @version      1.0.26
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.25';
+    const SCRIPT_VERSION = '1.0.26';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -91,7 +91,7 @@
         showTransparency: true,
         showMaterials: true,
         showEffects: true,
-        checkTextureAlpha: true,
+        checkTextureAlpha: false,
     };
 
     function loadPrefs() {
@@ -962,7 +962,7 @@
             color: #e5e7eb;
             border: 1px solid rgba(255, 255, 255, 0.14);
         }
-        body.light-theme .ruc-pill:not(.ruc-pill-hit):not(.ruc-pill-warn) {
+        body.light-theme .ruc-pill:not(.ruc-pill-hit):not(.ruc-pill-warn):not(.ruc-pill-texalpha) {
             background: #f1f5f9;
             color: #334155;
             border-color: rgba(0, 0, 0, 0.14);
@@ -977,6 +977,16 @@
             background: rgba(251, 191, 36, 0.16);
             border-color: rgba(251, 191, 36, 0.45);
             color: #fbbf24;
+        }
+        .ruc-pill-texalpha {
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.42);
+            color: #7dd3fc;
+        }
+        body.light-theme .ruc-pill-texalpha {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+            color: #0369a1;
         }
         .ruc-desc {
             font-size: 10.5px;
@@ -1804,6 +1814,7 @@
         0: 'Overlay',
         1: 'Transparency',
         2: 'TintMask',
+        3: 'Opaque',
     };
 
     const EFFECT_CLASSES = [
@@ -1832,9 +1843,9 @@
         for (const m of text.matchAll(/<float\s+name="Transparency">([^<]+)<\/float>/g)) {
             const v = parseFloat(m[1]);
             if (Number.isFinite(v) && v > maxTransparency) maxTransparency = v;
-            if (Number.isFinite(v) && v > 0.01) {
+            if (Number.isFinite(v) && v >= 0.001) {
                 transparent = true;
-                reasons.push(`Transparency=${v.toFixed(2)}`);
+                reasons.push(`Transparency=${v < 0.01 ? v.toFixed(3) : v.toFixed(2)}`);
             }
         }
         for (const m of text.matchAll(/<token\s+name="AlphaMode">(\d+)<\/token>/g)) {
@@ -1939,9 +1950,9 @@
                     for (let i = 0; i < count; i++) {
                         const val = decodeRbxmFloat32(rawVals[i]);
                         if (Number.isFinite(val) && val > maxTransparency) maxTransparency = val;
-                        if (Number.isFinite(val) && val > 0.01) {
+                        if (Number.isFinite(val) && val >= 0.001) {
                             transparent = true;
-                            reasons.push(`Transparency=${val.toFixed(2)}`);
+                            reasons.push(`Transparency=${val < 0.01 ? val.toFixed(3) : val.toFixed(2)}`);
                             break;
                         }
                     }
@@ -1989,6 +2000,28 @@
         };
     }
 
+    function hasModelTransparency(assetInfo) {
+        if (!assetInfo) return false;
+        if (typeof assetInfo.maxTransparency === 'number' && assetInfo.maxTransparency >= 0.001) return true;
+        const reasons = Array.isArray(assetInfo.reasons) ? assetInfo.reasons : [];
+        if (reasons.some((r) => /^(Transparency=|SurfaceAppearance:Transparency|Material:(?:Glass|ForceField))/i.test(r))) {
+            return true;
+        }
+        if (assetInfo.transparent && reasons.length === 0 && !assetInfo.textureHasAlpha) return true;
+        return false;
+    }
+
+    function getAssetTransparencyKind(assetInfo) {
+        if (!assetInfo) return 'uninspected';
+        if (assetInfo.format === 'zstd_error' || assetInfo.format === 'error') return 'error';
+        if (hasModelTransparency(assetInfo)) return 'transparent';
+        const reasons = Array.isArray(assetInfo.reasons) ? assetInfo.reasons : [];
+        if (assetInfo.textureHasAlpha || reasons.some((r) => /^TextureAlpha/i.test(r))) {
+            return 'texture-alpha';
+        }
+        return 'opaque';
+    }
+
     async function checkTextureAlpha(assetId, token) {
         const locRes = await gmRequestWithBackoff({
             url: `https://assetdelivery.roblox.com/v2/assetId/${assetId}`,
@@ -2008,10 +2041,18 @@
             ctx.imageSmoothingEnabled = false;
             ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
             const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let visiblePixels = 0;
+            let semiPixels = 0;
             for (let i = 3; i < data.length; i += 4) {
-                if (data[i] > 0 && data[i] < 255) return true;
+                const a = data[i];
+                if (a >= 10) {
+                    visiblePixels++;
+                    if (a <= 245) semiPixels++;
+                }
             }
-            return false;
+            const semiPct = visiblePixels > 0 ? Math.round((semiPixels / visiblePixels) * 100) : 0;
+            const hasAlpha = semiPixels >= 32 && (semiPixels / Math.max(1, visiblePixels)) >= 0.01;
+            return { hasAlpha, semiPct };
         } finally {
             bitmap.close?.();
         }
@@ -2419,12 +2460,15 @@
 
                         if (state.fetchOpts.checkTextureAlpha && summary.textureAssetId && !summary.textureAlphaChecked) {
                             try {
-                                const hasAlpha = await checkTextureAlpha(summary.textureAssetId, token);
+                                const texRes = await checkTextureAlpha(summary.textureAssetId, token);
                                 summary.textureAlphaChecked = true;
-                                summary.textureHasAlpha = hasAlpha;
-                                if (hasAlpha && !summary.reasons.includes('TextureAlpha<255')) {
-                                    summary.transparent = true;
-                                    summary.reasons.push('TextureAlpha<255');
+                                summary.textureHasAlpha = Boolean(texRes?.hasAlpha);
+                                summary.textureSemiPct = texRes?.semiPct ?? 0;
+                                if (texRes?.hasAlpha) {
+                                    const tag = `TextureAlpha:${texRes.semiPct}%`;
+                                    if (!summary.reasons.some((r) => /^TextureAlpha/i.test(r))) {
+                                        summary.reasons.push(tag);
+                                    }
                                 }
                             } catch (texErr) {
                                 if (texErr.message === 'STOPPED') throw texErr;
@@ -2802,9 +2846,11 @@
             if (endMs && (!it.ts || it.ts > endMs)) return false;
 
             const assetInfo = state.assetCache.get(it.key);
-            if (state.transparencyFilter === 'transparent' && !assetInfo?.transparent) return false;
-            if (state.transparencyFilter === 'opaque' && (!assetInfo || assetInfo.transparent)) return false;
-            if (state.transparencyFilter === 'inspected' && !assetInfo) return false;
+            const tKind = getAssetTransparencyKind(assetInfo);
+            if (state.transparencyFilter === 'transparent' && tKind !== 'transparent') return false;
+            if (state.transparencyFilter === 'texture-alpha' && tKind !== 'texture-alpha') return false;
+            if (state.transparencyFilter === 'opaque' && tKind !== 'opaque') return false;
+            if (state.transparencyFilter === 'inspected' && tKind === 'uninspected') return false;
             return true;
         });
 
@@ -3187,23 +3233,25 @@
         const assetInfo = state.assetCache.get(it.key);
         if (assetInfo && state.fetchOpts.showTransparency) {
             const pill = document.createElement('span');
-            const isErr = assetInfo.format === 'zstd_error' || assetInfo.format === 'error';
-            const uncheckedTexture = !assetInfo.transparent && !isErr && Boolean(assetInfo.textureAssetId) && !assetInfo.textureAlphaChecked;
-            pill.className = `ruc-pill ${assetInfo.transparent ? 'ruc-pill-hit' : ''}`;
-            if (assetInfo.transparent) {
+            const tKind = getAssetTransparencyKind(assetInfo);
+            if (tKind === 'transparent') {
+                pill.className = 'ruc-pill ruc-pill-hit';
                 pill.textContent = 'Transparent';
                 pill.title = `Detected via: ${(assetInfo.reasons || []).join(' · ') || 'Model transparency'}`;
-            } else if (isErr) {
+            } else if (tKind === 'texture-alpha') {
+                pill.className = 'ruc-pill ruc-pill-texalpha';
+                pill.textContent = 'Tex Alpha';
+                pill.title = `Texture PNG has semi-transparent pixels (${(assetInfo.reasons || []).join(' · ') || 'TextureAlpha'}), but the model itself is opaque (Transparency = 0, no SurfaceAppearance:Transparency) — usually unused UV padding or an ineffective upload.`;
+            } else if (tKind === 'error') {
+                pill.className = 'ruc-pill';
                 pill.textContent = 'Inspect Err';
                 pill.title = (assetInfo.reasons || []).join(' · ') || 'Failed to inspect model';
-            } else if (uncheckedTexture) {
-                pill.textContent = 'Model Opaque';
-                pill.title = 'Model properties are opaque, but texture PNG alpha was not checked yet — enable "Check texture transparency (PNG alpha)" and fetch again to verify.';
             } else {
+                pill.className = 'ruc-pill';
                 pill.textContent = 'Opaque';
                 pill.title = assetInfo.textureAlphaChecked
-                    ? 'Verified opaque (model properties & texture PNG alpha checked)'
-                    : 'Opaque (no translucent model properties or texture found)';
+                    ? 'Opaque (model properties & texture PNG alpha checked)'
+                    : 'Opaque (model properties checked; texture PNG alpha not scanned)';
             }
             badges.appendChild(pill);
         }
@@ -3670,7 +3718,7 @@
                 </div>
                 <div class="ruc-extra-api">
                     <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Check texture transparency (PNG alpha) <span class="ruc-cost">(+2 calls/item)</span></label>
-                    <div class="ruc-note" style="margin-top:3px;padding-left:20px;">Recommended — most translucent UGC uses semi-transparent PNG textures while keeping model Transparency at 0.</div>
+                    <div class="ruc-note" style="margin-top:3px;padding-left:20px;">Optional — scans the texture PNG for ≥1% semi-transparent pixels. Items with an opaque model are tagged <b>Tex Alpha</b> separately from <b>Transparent</b> so unused UV padding won't mix with true transparent items.</div>
                 </div>
                 <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
             </div>
@@ -4750,6 +4798,7 @@
                 <select class="ruc-select ruc-trans">
                     <option value="all">Transparency: Any</option>
                     <option value="transparent">Transparent only</option>
+                    <option value="texture-alpha">Texture Alpha only</option>
                     <option value="opaque">Opaque only</option>
                     <option value="inspected">Inspected only</option>
                 </select>
