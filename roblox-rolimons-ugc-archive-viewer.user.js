@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.26
+// @version      1.0.27
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.26';
+    const SCRIPT_VERSION = '1.0.27';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -91,7 +91,7 @@
         showTransparency: true,
         showMaterials: true,
         showEffects: true,
-        checkTextureAlpha: false,
+        checkTextureAlpha: true,
     };
 
     function loadPrefs() {
@@ -2000,6 +2000,19 @@
         };
     }
 
+    function getCachedTextureSemiPct(assetInfo) {
+        if (!assetInfo) return null;
+        if (typeof assetInfo.textureSemiPct === 'number' && Number.isFinite(assetInfo.textureSemiPct)) {
+            return assetInfo.textureSemiPct;
+        }
+        const reasons = Array.isArray(assetInfo.reasons) ? assetInfo.reasons : [];
+        for (const r of reasons) {
+            const m = String(r).match(/^Texture(?:Edge)?Alpha:(\d+)%/i);
+            if (m) return Number(m[1]);
+        }
+        return null;
+    }
+
     function hasModelTransparency(assetInfo) {
         if (!assetInfo) return false;
         if (typeof assetInfo.maxTransparency === 'number' && assetInfo.maxTransparency >= 0.001) return true;
@@ -2015,8 +2028,22 @@
         if (!assetInfo) return 'uninspected';
         if (assetInfo.format === 'zstd_error' || assetInfo.format === 'error') return 'error';
         if (hasModelTransparency(assetInfo)) return 'transparent';
+
+        if (typeof assetInfo.textureTranslucent === 'boolean') {
+            if (assetInfo.textureTranslucent) return 'transparent';
+            return assetInfo.textureHasAlpha ? 'texture-alpha' : 'opaque';
+        }
+
+        // Back-compat for v1.0.26 cached entries that saved textureSemiPct without interior check
+        const cachedPct = getCachedTextureSemiPct(assetInfo);
+        if (cachedPct !== null) {
+            if (cachedPct >= 10) return 'transparent';
+            if (cachedPct >= 1) return 'texture-alpha';
+            return 'opaque';
+        }
+
         const reasons = Array.isArray(assetInfo.reasons) ? assetInfo.reasons : [];
-        if (assetInfo.textureHasAlpha || reasons.some((r) => /^TextureAlpha/i.test(r))) {
+        if (assetInfo.textureHasAlpha || reasons.some((r) => /^Texture(?:Edge)?Alpha/i.test(r))) {
             return 'texture-alpha';
         }
         return 'opaque';
@@ -2034,25 +2061,57 @@
         const imgRes = await gmRequestWithBackoff({ url: cdnUrl, responseType: 'blob' }, 'texture CDN', token);
         const bitmap = await createImageBitmap(imgRes.response);
         try {
+            const w = Math.min(bitmap.width, 128);
+            const h = Math.min(bitmap.height, 128);
             const canvas = document.createElement('canvas');
-            canvas.width = Math.min(bitmap.width, 128);
-            canvas.height = Math.min(bitmap.height, 128);
+            canvas.width = w;
+            canvas.height = h;
             const ctx = canvas.getContext('2d');
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-            const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            ctx.drawImage(bitmap, 0, 0, w, h);
+            const data = ctx.getImageData(0, 0, w, h).data;
+
+            const isSemi = (aIdx) => {
+                const a = data[aIdx];
+                return a >= 10 && a <= 245;
+            };
+
             let visiblePixels = 0;
             let semiPixels = 0;
-            for (let i = 3; i < data.length; i += 4) {
-                const a = data[i];
-                if (a >= 10) {
-                    visiblePixels++;
-                    if (a <= 245) semiPixels++;
+            let interiorSemiPixels = 0;
+
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const aIdx = (y * w + x) * 4 + 3;
+                    const a = data[aIdx];
+                    if (a >= 10) {
+                        visiblePixels++;
+                        if (a <= 245) {
+                            semiPixels++;
+                            const leftOk = x === 0 || isSemi(aIdx - 4);
+                            const rightOk = x === w - 1 || isSemi(aIdx + 4);
+                            const upOk = y === 0 || isSemi(aIdx - w * 4);
+                            const downOk = y === h - 1 || isSemi(aIdx + w * 4);
+                            if (leftOk && rightOk && upOk && downOk) {
+                                interiorSemiPixels++;
+                            }
+                        }
+                    }
                 }
             }
-            const semiPct = visiblePixels > 0 ? Math.round((semiPixels / visiblePixels) * 100) : 0;
-            const hasAlpha = semiPixels >= 32 && (semiPixels / Math.max(1, visiblePixels)) >= 0.01;
-            return { hasAlpha, semiPct };
+
+            const denom = Math.max(1, visiblePixels);
+            const semiPct = visiblePixels > 0 ? Math.round((semiPixels / denom) * 100) : 0;
+            const interiorPct = visiblePixels > 0 ? Math.round((interiorSemiPixels / denom) * 100) : 0;
+            const isTranslucent = interiorSemiPixels >= 24 && (interiorSemiPixels / denom) >= 0.02;
+            const hasEdgeAlpha = !isTranslucent && semiPixels >= 32 && (semiPixels / denom) >= 0.01;
+
+            return {
+                hasAlpha: isTranslucent || hasEdgeAlpha,
+                isTranslucent,
+                semiPct,
+                interiorPct,
+            };
         } finally {
             bitmap.close?.();
         }
@@ -2463,10 +2522,18 @@
                                 const texRes = await checkTextureAlpha(summary.textureAssetId, token);
                                 summary.textureAlphaChecked = true;
                                 summary.textureHasAlpha = Boolean(texRes?.hasAlpha);
+                                summary.textureTranslucent = Boolean(texRes?.isTranslucent);
                                 summary.textureSemiPct = texRes?.semiPct ?? 0;
-                                if (texRes?.hasAlpha) {
-                                    const tag = `TextureAlpha:${texRes.semiPct}%`;
-                                    if (!summary.reasons.some((r) => /^TextureAlpha/i.test(r))) {
+                                summary.textureInteriorPct = texRes?.interiorPct ?? 0;
+                                if (texRes?.isTranslucent) {
+                                    summary.transparent = true;
+                                    const tag = `TextureAlpha:${texRes.interiorPct}%`;
+                                    if (!summary.reasons.some((r) => /^Texture(?:Edge)?Alpha/i.test(r))) {
+                                        summary.reasons.push(tag);
+                                    }
+                                } else if (texRes?.hasAlpha) {
+                                    const tag = `TextureEdgeAlpha:${texRes.semiPct}%`;
+                                    if (!summary.reasons.some((r) => /^Texture(?:Edge)?Alpha/i.test(r))) {
                                         summary.reasons.push(tag);
                                     }
                                 }
@@ -3238,10 +3305,10 @@
                 pill.className = 'ruc-pill ruc-pill-hit';
                 pill.textContent = 'Transparent';
                 pill.title = `Detected via: ${(assetInfo.reasons || []).join(' · ') || 'Model transparency'}`;
-            } else if (tKind === 'texture-alpha') {
+            } } else if (tKind === 'texture-alpha') {
                 pill.className = 'ruc-pill ruc-pill-texalpha';
-                pill.textContent = 'Tex Alpha';
-                pill.title = `Texture PNG has semi-transparent pixels (${(assetInfo.reasons || []).join(' · ') || 'TextureAlpha'}), but the model itself is opaque (Transparency = 0, no SurfaceAppearance:Transparency) — usually unused UV padding or an ineffective upload.`;
+                pill.textContent = 'Edge Alpha';
+                pill.title = `Minor/edge PNG alpha only (${(assetInfo.reasons || []).join(' · ') || 'TextureEdgeAlpha'}) — usually anti-aliased UV borders rather than a translucent item.`;
             } else if (tKind === 'error') {
                 pill.className = 'ruc-pill';
                 pill.textContent = 'Inspect Err';
@@ -3718,7 +3785,7 @@
                 </div>
                 <div class="ruc-extra-api">
                     <label class="ruc-check"><input type="checkbox" data-opt="checkTextureAlpha"> Check texture transparency (PNG alpha) <span class="ruc-cost">(+2 calls/item)</span></label>
-                    <div class="ruc-note" style="margin-top:3px;padding-left:20px;">Optional — scans the texture PNG for ≥1% semi-transparent pixels. Items with an opaque model are tagged <b>Tex Alpha</b> separately from <b>Transparent</b> so unused UV padding won't mix with true transparent items.</div>
+                    <div class="ruc-note" style="margin-top:3px;padding-left:20px;">Recommended — real transparent UGC often uses PNG texture alpha with model Transparency = 0. Contiguous translucent areas (≥2% interior pixels) are tagged <b>Transparent</b>, while thin UV edge bleed is separated as <b>Edge Alpha</b>.</div>
                 </div>
                 <div class="ruc-note ruc-asset-warn ruc-hidden"></div>
             </div>
@@ -4798,7 +4865,7 @@
                 <select class="ruc-select ruc-trans">
                     <option value="all">Transparency: Any</option>
                     <option value="transparent">Transparent only</option>
-                    <option value="texture-alpha">Texture Alpha only</option>
+                    <option value="texture-alpha">Edge Alpha only</option>
                     <option value="opaque">Opaque only</option>
                     <option value="inspected">Inspected only</option>
                 </select>
