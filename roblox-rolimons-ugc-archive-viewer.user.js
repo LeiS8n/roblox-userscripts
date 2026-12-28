@@ -3305,7 +3305,7 @@
                 pill.className = 'ruc-pill ruc-pill-hit';
                 pill.textContent = 'Transparent';
                 pill.title = `Detected via: ${(assetInfo.reasons || []).join(' · ') || 'Model transparency'}`;
-            } } else if (tKind === 'texture-alpha') {
+            } else if (tKind === 'texture-alpha') {
                 pill.className = 'ruc-pill ruc-pill-texalpha';
                 pill.textContent = 'Edge Alpha';
                 pill.title = `Minor/edge PNG alpha only (${(assetInfo.reasons || []).join(' · ') || 'TextureEdgeAlpha'}) — usually anti-aliased UV borders rather than a translucent item.`;
