@@ -1881,8 +1881,8 @@
                         <div class="rcb-creator-meta">
                             <span class="rcb-creator-id">${
                                 isBlockedTab
-                                    ? 'Hides catalog titles containing this text (Allowed rules override)'
-                                    : 'Allows catalog titles containing this text (overrides blocked rules)'
+                                    ? 'Hides catalog titles containing this whole word or phrase (Allowed rules override)'
+                                    : 'Allows catalog titles containing this whole word or phrase (overrides blocked rules)'
                             }</span>
                         </div>
                     </div>
