@@ -27,7 +27,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 | 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Copy item IDs or formatted Discord notifier templates in one click. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Show a user's public inventory right on their profile page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
 | 7 | 📦 [**Roblox Item Archive Viewer**](#7-roblox-item-archive-viewer) | Browse, search, and filter Rolimon's UGC archives or your own items and favorites on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js) |
-| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Small extras: inventory acquired dates and estimated last active. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Small extras: inventory acquired dates, estimated last active, and group store links. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Popups for notifications, item price changes, and user status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
 | 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord, plus owned and favorites exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
 | 11 | ⚡ [**Roblox Performance Optimizer**](#11-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
@@ -167,6 +167,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * Small quality-of-life extras bundled into one lightweight script.
 * **Inventory Acquired Dates:** Click **Load Acquired Dates** on any public inventory (where **Get More** used to be), then hover over an item or badge to see when it was acquired. It only looks up the page you're on, and requests nothing until you click. Older items take more requests, because Roblox lists the newest first.
 * **Estimated Last Active:** Adds a last-active estimate to a profile's **About** dialog, based on live status, latest badge, and latest item. Hover to see the source.
+* **Group Store Links:** On the Catalog, clicking a group's name on a tile opens its store instead of its main page. Users' names work as usual, and nothing changes while you're filtering by a creator.
 
 <ul>
 <details>

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.1.0
-// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates (loaded with a button) and Estimated Last Active in profile About dialogs.
+// @version      1.2.0
+// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates (loaded with a button), Estimated Last Active in profile About dialogs, and group names on the Catalog that open the group's store.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
@@ -1060,11 +1060,116 @@
     })();
 
     // =========================================================================
+    // 2C. FEATURE MODULE: GROUP NAMES ON THE CATALOG OPEN THE GROUP'S STORE
+    // =========================================================================
+    const CatalogGroupStoreLinksFeature = (() => {
+        // The Archive Viewer's own tiles (.ruc-) are left alone
+        const LINK_SELECTOR = ['.item-card-container', '.item-card']
+            .flatMap((card) => [`${card} a[href*="/groups/"]:not([class*="ruc-"])`, `${card} a[href*="/communities/"]:not([class*="ruc-"])`])
+            .join(', ');
+
+        let active = false;
+        let observer = null;
+        // link -> { from, to }, to put Roblox's link back once a creator filter is set
+        const changedLinks = new Map();
+
+        // The main Catalog page, with no creator or group picked in Roblox's own filter
+        function isUnfilteredCatalog() {
+            if (!/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:catalog|marketplace)\/?$/i.test(window.location.pathname)) return false;
+            for (const [key, value] of new URLSearchParams(window.location.search)) {
+                if (/^creator(?:name|targetid)$/i.test(key) && value.trim() !== '') return false;
+            }
+            return true;
+        }
+
+        // /groups/123/Name -> /communities/123/Name#!/store, or null when it isn't a group's main page
+        function getStoreUrl(href) {
+            let url;
+            try {
+                url = new URL(href, window.location.origin);
+            } catch {
+                return null;
+            }
+            if (!/(?:^|\.)roblox\.com$/i.test(url.hostname)) return null;
+            const match = url.pathname.match(/^(\/[a-z]{2}(?:-[a-z]{2,4})?)?\/(?:groups|communities)\/(\d+)(\/[^/]*)?\/?$/i);
+            return match ? `${url.origin}${match[1] || ''}/communities/${match[2]}${match[3] || ''}#!/store` : null;
+        }
+
+        function changeLink(link) {
+            const from = link.getAttribute('href');
+            const to = getStoreUrl(from);
+            if (!to || to === from) return;
+            changedLinks.set(link, { from, to });
+            link.setAttribute('href', to);
+        }
+
+        function changeLinksIn(node) {
+            if (node.nodeType !== 1) return;
+            if (node.matches(LINK_SELECTOR)) changeLink(node);
+            node.querySelectorAll(LINK_SELECTOR).forEach(changeLink);
+        }
+
+        function restoreLinks() {
+            for (const [link, { from, to }] of changedLinks) {
+                if (link.getAttribute('href') === to) link.setAttribute('href', from);
+            }
+            changedLinks.clear();
+        }
+
+        function update() {
+            if (!active) return;
+            if (isUnfilteredCatalog()) changeLinksIn(document.body);
+            else restoreLinks();
+        }
+
+        function enable() {
+            if (active) return;
+            active = true;
+            observer = new MutationObserver((mutations) => {
+                if (!isUnfilteredCatalog()) return;
+                let removed = false;
+                for (const m of mutations) {
+                    if (m.type === 'attributes') {
+                        if (m.target.matches(LINK_SELECTOR)) changeLink(m.target);
+                        continue;
+                    }
+                    removed = removed || m.removedNodes.length > 0;
+                    m.addedNodes.forEach(changeLinksIn);
+                }
+                if (removed && changedLinks.size > 500) {
+                    for (const link of changedLinks.keys()) if (!link.isConnected) changedLinks.delete(link);
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+            window.addEventListener('popstate', update);
+            update();
+        }
+
+        function disable() {
+            if (!active) return;
+            active = false;
+            observer?.disconnect();
+            observer = null;
+            window.removeEventListener('popstate', update);
+            restoreLinks();
+        }
+
+        return {
+            key: 'catalogGroupStoreLinks',
+            label: 'Group Names on the Catalog Open the Store',
+            enable,
+            disable,
+            onNavigate: update,
+        };
+    })();
+
+    // =========================================================================
     // 3. FEATURE REGISTRY & SPA HOOKS
     // =========================================================================
     const FEATURES = [
         InventoryAcquiredDatesFeature,
         ProfileLastActiveFeature,
+        CatalogGroupStoreLinksFeature,
         // Future public misc features go here
     ];
 
