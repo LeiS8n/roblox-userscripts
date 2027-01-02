@@ -206,7 +206,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
 * Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
-* **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files. Roblox's own search and cart are hidden while it's open. Click **UGC Archive** again to go back.
+* **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files. Roblox's own search and cart are hidden while it's open. Click **UGC Archive** in the toolbar to go back.
 * **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Turn on **Whole words** (the icon inside the search box) so "sign" finds "Stop Sign" but not "Signs" or "Designer".
 * **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
 * **Library:** Optionally save imported files in your browser, and set any of them to load automatically.

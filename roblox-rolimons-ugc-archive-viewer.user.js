@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.37
+// @version      1.0.38
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.37';
+    const SCRIPT_VERSION = '1.0.38';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -306,8 +306,15 @@
         body.ruc-archive-open .results-container > ul.organic-items-wrapper:not(#${GRID_ID}) {
             display: none !important;
         }
-        /* Roblox's own search, cart and title don't work with the archive, so only the UGC Archive button stays.
-           Hidden with visibility so the button keeps its place. */
+        /* Roblox's own search, cart and title don't work with the archive. The archive toolbar has its own
+           UGC Archive button, so the whole top bar goes away while that toolbar is on the page. */
+        body.ruc-archive-open.ruc-toolbar-ready .catalog-header {
+            display: none !important;
+        }
+        body.ruc-archive-open.ruc-toolbar-ready #${SHELL_ID} {
+            margin-top: 8px;
+        }
+        /* Until the toolbar is there (or if Roblox redraws the page), keep just the UGC Archive button */
         body.ruc-archive-open .catalog-header .search-bars * {
             visibility: hidden !important;
         }
@@ -535,6 +542,17 @@
         .ruc-btn-danger-solid { background-color: #da373c; border-color: #da373c; color: #fff; }
         .ruc-btn-danger-solid:hover:not(:disabled) { background-color: #b91c1c; border-color: #b91c1c; }
         .ruc-caret { flex-shrink: 0; opacity: 0.9; }
+        .ruc-row-end {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+        }
+        .ruc-close-btn svg {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+        }
 
         .ruc-fetch-join {
             display: inline-flex;
@@ -3134,12 +3152,7 @@
     // =========================================================================
     // 6. CATALOG TOOLBAR SLOT BUTTONS & STICKY OFFSET SYNC
     // =========================================================================
-    function createSlotButton(isMobile) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `ruc-catalog-btn ${isMobile ? 'ruc-mobile-btn' : 'ruc-desktop-btn'}`;
-        btn.setAttribute('aria-pressed', String(state.open));
-        btn.innerHTML = `
+    const ARCHIVE_BTN_HTML = `
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 8v13H3V8"></path>
                 <path d="M1 3h22v5H1z"></path>
@@ -3147,7 +3160,14 @@
             </svg>
             <span>UGC Archive</span>
             <span class="ruc-btn-count"></span>
-        `;
+    `;
+
+    function createSlotButton(isMobile) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `ruc-catalog-btn ${isMobile ? 'ruc-mobile-btn' : 'ruc-desktop-btn'}`;
+        btn.setAttribute('aria-pressed', String(state.open));
+        btn.innerHTML = ARCHIVE_BTN_HTML;
         btn.addEventListener('click', () => {
             setArchiveOpen(!state.open);
         });
@@ -3156,7 +3176,8 @@
 
     function syncSlotButtons() {
         const countText = state.items.length > 0 ? `(${state.items.length.toLocaleString()})` : '';
-        document.querySelectorAll('.ruc-catalog-btn').forEach((btn) => {
+        document.body.classList.toggle('ruc-toolbar-ready', state.open && Boolean(document.getElementById(BAR_ID)));
+        document.querySelectorAll('.ruc-catalog-btn, .ruc-close-btn').forEach((btn) => {
             btn.classList.toggle('is-active', state.open);
             btn.setAttribute('aria-pressed', String(state.open));
             btn.title = state.open ? 'Close the archive and go back to the Marketplace' : "Open Rolimon's UGC JSON Archive Viewer";
@@ -5323,7 +5344,10 @@
                 <button type="button" class="ruc-btn ruc-btn-warn ruc-fetch-pause-btn ruc-hidden"><span class="ruc-dot-pulse"></span><span>Pause</span></button>
                 <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-fetch-stop-btn ruc-hidden">Stop</button>
                 <button type="button" class="ruc-btn ruc-clear-sel-btn ruc-hidden" title="Uncheck all selected tiles">Clear Selected</button>
-                <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
+                <span class="ruc-row-end">
+                    <button type="button" class="ruc-btn ruc-btn-primary ruc-close-btn">${ARCHIVE_BTN_HTML}</button>
+                    <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
+                </span>
             </div>
             <div class="ruc-row">
                 <div class="ruc-field">
@@ -5384,6 +5408,7 @@
         dock.id = 'ruc-bar-dock';
         dock.appendChild(bar);
         shell.appendChild(dock);
+        syncSlotButtons();
         syncStickyOffset();
 
         bar.querySelector('.ruc-scope').value = state.scope;
@@ -5502,6 +5527,7 @@
             syncFetchControlsUI();
             refreshDropdownSummaryIfOpen();
         });
+        bar.querySelector('.ruc-close-btn').addEventListener('click', () => setArchiveOpen(false));
         bar.querySelector('.ruc-unload-btn').addEventListener('click', unloadArchive);
 
         if (state.items.length === 0) {
