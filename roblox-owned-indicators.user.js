@@ -1200,7 +1200,7 @@
             'accessories/waist': 'Waist Accessory', 'hair-accessories': 'Hair Accessory', 'dynamic-heads': 'Dynamic Head',
             'tops/t-shirts': 'T-Shirt Accessory', 'tops/shirts': 'Shirt Accessory', 'tops/sweaters': 'Sweater Accessory', 'tops/jackets': 'Jacket Accessory',
             'bottoms/pants': 'Pants Accessory', 'bottoms/shorts': 'Shorts Accessory', 'bottoms/skirts': 'Dress / Skirt Accessory',
-            'makeup/eyelash-accessory': 'Eyelash Accessory', 'makeup/eyebrow-accessory': 'Eyebrow Accessory',
+            'body/hair': 'Hair Accessory', 'makeup/eyelash-accessory': 'Eyelash Accessory', 'makeup/eyebrow-accessory': 'Eyebrow Accessory',
         };
 
         // The category highlighted in Roblox's own menu
@@ -1268,22 +1268,33 @@
         const readTiles = new WeakMap(); // tile -> what it held when it was last saved
         let avatarReadTimer = null;
 
+        // Outfits, body settings, and moods don't have item pages, so there is nothing to save in these
+        const NO_ITEM_PAGES = new Set([
+            'avatars > purchased', 'avatars > creations', 'body > head > heads', 'body > head > mood animations',
+            'body > body > scale', 'body > body > skin tone',
+        ]);
+        const ITEM_LINK_SELECTOR = 'a[href*="/catalog/"], a[href*="/bundles/"]';
+
         function getAvatarTab() {
             const pane = document.querySelector('.tab-content .tab-pane.active');
-            // "Accessories > Head" above the tiles. Other extensions add buttons to the same line.
-            const [main = '', sub = ''] = Array.from(document.querySelectorAll('.tab-content .breadcrumb-container > li'))
+            // "Accessories > Head" or "Body > Head > Heads" above the tiles. Other extensions add buttons to the same line.
+            const levels = Array.from(document.querySelectorAll('.tab-content .breadcrumb-container > li'))
                 .filter(li => !li.querySelector('button'))
                 .map(li => li.textContent.trim())
                 .filter(Boolean);
+            const main = levels[0] || '';
+            const sub = levels.length > 1 ? levels[levels.length - 1] : '';
+            const name = levels.join(' > ');
             // Covers everything in the Recent menu: Recently Added, Recently Worn, Accessories, Clothing, Expired...
             const isRecent = pane?.id === 'recent' || /^recent\b/i.test(main)
                 || Boolean(document.querySelector('#horizontal-tabs > .active [id*="recent" i]'));
+            const hasItemPages = !NO_ITEM_PAGES.has(name.toLowerCase()) && pane?.id !== 'bodyColors' && pane?.id !== 'scale';
             const path = (group) => `${group}/${sub}`.toLowerCase().replace(/\s+/g, '-');
             const type = CATEGORY_TYPES[path(main)]
                 || (/^clothing$/i.test(main) && (CATEGORY_TYPES[path('tops')] || CATEGORY_TYPES[path('bottoms')]))
                 || (/^all\b/i.test(sub) ? '' : sub || main)
                 || 'Unknown';
-            return { pane: isRecent ? null : pane, isRecent, name: [main, sub].filter(Boolean).join(' > '), type };
+            return { pane: isRecent || !hasItemPages ? null : pane, isRecent, name, type };
         }
 
         const avatarCards = () => getAvatarTab().pane?.querySelectorAll('.item-card-container') || [];
@@ -1308,7 +1319,7 @@
             const rented = [];
             for (const card of avatarCards()) {
                 const info = extractItemInfo(card);
-                if (!info || card.closest('.recommendations-container')) continue;
+                if (!info || !card.querySelector(ITEM_LINK_SELECTOR) || card.closest('.recommendations-container')) continue;
                 const key = `${info.itemType}_${info.itemId}`;
                 const isRented = Boolean(card.querySelector('.expiration-time-badge'));
                 const state = `${key}|${isRented}`;
@@ -1373,7 +1384,11 @@
             if (isAvatarPage()) {
                 const tab = getAvatarTab();
                 if (tab.isRecent) return { short: "Recent isn't saved", reason: "Recent isn't saved, because it mixes every category together. Open another category first." };
-                return !tab.pane || tab.pane.id === 'bodyColors' || tab.pane.id === 'scale' ? nothingHere(tab.name) : null;
+                // The same goes for any other category where no tile opens an item page
+                const cards = avatarCards();
+                if (tab.pane && (cards.length === 0 || tab.pane.querySelector(`.item-card-container :is(${ITEM_LINK_SELECTOR})`))) return null;
+                const label = tab.name ? `"${tab.name}"` : 'This category';
+                return { short: `${label} can't be saved`, reason: `${label} can't be saved, because nothing in it has its own item page. Open another category first.` };
             }
             const { path, name } = getCategory();
             return /^(badges|game-passes|places|private-servers)(\/|$)/.test(path) ? nothingHere(name) : null;
