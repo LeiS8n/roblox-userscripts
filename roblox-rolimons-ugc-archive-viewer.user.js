@@ -2974,24 +2974,19 @@
         return Boolean(ch) && WORD_CHAR_RE.test(ch) && !UNSPACED_SCRIPT_RE.test(ch);
     }
 
-    // Whole-word match with an optional plural "s": "sign" matches "Sign" and "Signs" but not "Designer"
+    // Whole-word match: "sign" matches "Stop Sign" but not "Signs" or "Designer"
     function textHasWholeWord(lowerText, lowerQuery) {
         let idx = lowerText.indexOf(lowerQuery);
         if (idx === -1) return false;
         const qChars = Array.from(lowerQuery);
-        const lastChar = qChars[qChars.length - 1];
         const checkStart = isSpacedWordChar(qChars[0]);
-        const checkEnd = isSpacedWordChar(lastChar);
-        const allowPlural = checkEnd && /\p{L}/u.test(lastChar);
+        const checkEnd = isSpacedWordChar(qChars[qChars.length - 1]);
 
         while (idx !== -1) {
             const end = idx + lowerQuery.length;
             const before = checkStart ? Array.from(lowerText.slice(Math.max(0, idx - 2), idx)).pop() : '';
-            if (!isSpacedWordChar(before)) {
-                const after = checkEnd ? Array.from(lowerText.slice(end, end + 2))[0] : '';
-                if (!isSpacedWordChar(after)) return true;
-                if (allowPlural && after === 's' && !isSpacedWordChar(Array.from(lowerText.slice(end + 1, end + 3))[0])) return true;
-            }
+            const after = checkEnd ? Array.from(lowerText.slice(end, end + 2))[0] : '';
+            if (!isSpacedWordChar(before) && !isSpacedWordChar(after)) return true;
             idx = lowerText.indexOf(lowerQuery, idx + 1);
         }
         return false;
@@ -5247,7 +5242,7 @@
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Sign and Signs, not Designer. Set the next menu to Creator to search part of a username." value="${escapeHtml(state.search)}">
+                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Stop Sign, not Signs or Designer. Set the next menu to Creator to search part of a username." value="${escapeHtml(state.search)}">
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
