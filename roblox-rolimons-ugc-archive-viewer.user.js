@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.35
+// @version      1.0.36
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.35';
+    const SCRIPT_VERSION = '1.0.36';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -5259,13 +5259,13 @@
             </div>
             <div class="ruc-row">
                 <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
+                <label class="ruc-check" title="On: &quot;sign&quot; finds Stop Sign, but not Signs or Designer.&#10;Off: it finds all three."><input type="checkbox" class="ruc-whole-words"> Whole words</label>
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
                     <option value="creator">Creator</option>
                     <option value="id">Exact ID</option>
                 </select>
-                <label class="ruc-check" title="On: &quot;sign&quot; finds Stop Sign, but not Signs or Designer.&#10;Off: it finds all three."><input type="checkbox" class="ruc-whole-words"> Whole words</label>
                 <select class="ruc-select ruc-trans">
                     <option value="all">Transparency: Any</option>
                     <option value="transparent">Transparent only</option>
