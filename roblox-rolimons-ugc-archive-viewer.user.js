@@ -3006,8 +3006,7 @@
                 } else if (state.scope === 'name') {
                     if (!textHasWholeWord(it.name.toLowerCase(), q)) return false;
                 } else if (state.scope === 'creator') {
-                    // Usernames rarely have spaces, so part of one is enough here
-                    if (!it.creatorName.toLowerCase().includes(q)) return false;
+                    if (!textHasWholeWord(it.creatorName.toLowerCase(), q)) return false;
                 } else if (!textHasWholeWord(it._search, q)) {
                     return false;
                 }
@@ -5242,7 +5241,7 @@
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Stop Sign, not Signs or Designer. Set the next menu to Creator to search part of a username." value="${escapeHtml(state.search)}">
+                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Stop Sign, not Signs or Designer." value="${escapeHtml(state.search)}">
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
