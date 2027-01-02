@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.5
+// @version      2.1.6
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -1258,11 +1258,37 @@
         return normalizedAllowedKeywords.some((k) => k.lower === lower);
     }
 
+    // Scripts written without spaces between words can't use word edges, so they keep partial matching
+    const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+    const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+    function isSpacedWordChar(ch) {
+        return Boolean(ch) && WORD_CHAR_RE.test(ch) && !UNSPACED_SCRIPT_RE.test(ch);
+    }
+
+    // Whole-word match: "cat" matches "Cat Ears" but not "Location"
+    function titleHasWholeKeyword(lowerTitle, lowerKeyword) {
+        if (!lowerKeyword) return false;
+        const kwChars = Array.from(lowerKeyword);
+        const checkStart = isSpacedWordChar(kwChars[0]);
+        const checkEnd = isSpacedWordChar(kwChars[kwChars.length - 1]);
+
+        let idx = lowerTitle.indexOf(lowerKeyword);
+        while (idx !== -1) {
+            const end = idx + lowerKeyword.length;
+            const before = checkStart ? Array.from(lowerTitle.slice(Math.max(0, idx - 2), idx)).pop() : '';
+            const after = checkEnd ? Array.from(lowerTitle.slice(end, end + 2))[0] : '';
+            if (!isSpacedWordChar(before) && !isSpacedWordChar(after)) return true;
+            idx = lowerTitle.indexOf(lowerKeyword, idx + 1);
+        }
+        return false;
+    }
+
     function findMatchedKeywordInList(title, list) {
         if (list.length === 0 || !title) return null;
         const lowerTitle = title.toLowerCase();
         for (let i = 0; i < list.length; i++) {
-            if (lowerTitle.includes(list[i].lower)) {
+            if (titleHasWholeKeyword(lowerTitle, list[i].lower)) {
                 return list[i].raw;
             }
         }
