@@ -40,8 +40,6 @@ Click **Features** under any script to expand it.
 
 Organize avatar items and outfits into custom lists and groups.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features & screenshots</b></summary>
 
@@ -67,8 +65,6 @@ Organize avatar items and outfits into custom lists and groups.
 ### 2. Roblox Catalog Creator Blocker
 
 Hide catalog items by creator, group, or title keyword.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -97,8 +93,6 @@ Hide catalog items by creator, group, or title keyword.
 
 Color-code creators that appear more than once on a catalog page.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features & screenshots</b></summary>
 
@@ -114,8 +108,6 @@ Color-code creators that appear more than once on a catalog page.
 ### 4. Roblox Catalog Uncapper
 
 Browse past Roblox's 1,000-item catalog limit.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -136,8 +128,6 @@ Browse past Roblox's 1,000-item catalog limit.
 ### 5. Roblox Discord Notifier Helper
 
 Copy item IDs or formatted Discord notifier templates in one click.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -161,8 +151,6 @@ Copy item IDs or formatted Discord notifier templates in one click.
 
 Show a user's public inventory right on their profile page.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features</b></summary>
 
@@ -175,8 +163,6 @@ Show a user's public inventory right on their profile page.
 ### 7. Roblox Misc Features
 
 Small extras: inventory acquired dates and estimated last active.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -200,8 +186,6 @@ Small extras: inventory acquired dates and estimated last active.
 ### 8. Roblox Notification Popups
 
 Popups for notifications, item price changes, and user status.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -229,8 +213,6 @@ Popups for notifications, item price changes, and user status.
 
 Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features & screenshots</b></summary>
 
@@ -256,8 +238,6 @@ Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord.
 
 Smoother deep scrolling in the Catalog and Avatar Editor.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features</b></summary>
 
@@ -271,8 +251,6 @@ Smoother deep scrolling in the Catalog and Avatar Editor.
 ### 11. Roblox Rolimon's UGC Archive Viewer
 
 Browse, search, and filter Rolimon's UGC archives on `/catalog`.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
@@ -300,8 +278,6 @@ Browse, search, and filter Rolimon's UGC archives on `/catalog`.
 
 Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer.
 
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) · [Back to list](#scripts)
-
 <details>
 <summary><b>Features & screenshots</b></summary>
 
@@ -326,8 +302,6 @@ Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer.
 ### 13. Roblox Search by Creator
 
 Open a creator's newest Accessories from any item page.
-
-[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) · [Back to list](#scripts)
 
 <details>
 <summary><b>Features & screenshots</b></summary>
