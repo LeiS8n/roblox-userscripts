@@ -202,9 +202,10 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
-* Remembers the items on your own **Inventory** and **Favorites** pages as you browse them. The categories you open on `/my/avatar` are saved too. It sends no requests of its own, and other people's pages are never saved.
-* **Save a Whole Category:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
-* **If a Category Won't Load:** Roblox sometimes can't open a category of a very large inventory. Save it from `/my/avatar` instead: click **Cached Inventory**, then **Start** to scroll to the end of the category you have open. **Recent** is never saved, because it mixes every category together.
+* Saves the items on your own **Inventory**, **Favorites**, and `/my/avatar` pages. Nothing is saved until you press **Start**, it sends no requests of its own, and other people's pages are never saved.
+* **Start Saving:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be, or below your avatar), then **Start**. A bar at the bottom shows what has been saved, and each page you open is added until you press **Stop**.
+* **Auto:** Turn on **Auto** in the bar to have it press Roblox's **Next** button for you until the last page, or scroll to the end on `/my/avatar`. It does one category at a time and is always off to begin with.
+* **If a Category Won't Load:** Roblox sometimes can't open a category of a very large inventory. Save it from `/my/avatar` instead. **Recent** is never saved, because it mixes every category together.
 * **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer). Only names, IDs, and categories are saved, and the viewer's **Fetch** looks up the thumbnail, creator, exact type, and price.
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.

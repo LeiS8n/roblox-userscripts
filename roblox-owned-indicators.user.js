@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.9.0
-// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. Saves your owned items and favorites page by page from your own Inventory and Favorites, or by scrolling your Avatar page, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
+// @version      1.10.0
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -1097,6 +1097,7 @@
             owned: { label: 'Inventory', page: 'inventory', fileName: 'roblox-inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
             favorites: { label: 'Favorites', page: 'favorites', fileName: 'roblox-favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
         };
+        const CHANGED_CATEGORY = 'Auto is off because you changed category';
         const TICK_MS = 150;
         const PAGE_WAIT_MS = 15000;
         const PAUSE_BETWEEN_PAGES_MS = 900;
@@ -1105,7 +1106,9 @@
         const PAUSE_BETWEEN_SCROLLS_MS = 600;
         // How long to wait for new tiles on each try. After the last one, the tab is treated as finished.
         const NEW_TILES_WAIT_MS = [1200, 3000, 5000, 8000];
-        const run = { active: false, stop: false, kind: null, seen: new Set(), added: 0, pages: 0 };
+        // active: you pressed Start, so the pages you open are saved and the bar is showing. Nothing is saved otherwise.
+        // auto: the switch on the bar is on, so Next is pressed (or the avatar page is scrolled) for you.
+        const run = { active: false, auto: false, autoId: 0, kind: null, seen: new Set(), added: 0, reading: false, label: '', message: '', messageFor: '' };
         let listSaveTimer = null;
         let scanBarEl = null;
         let windowEl = null;
@@ -1259,7 +1262,7 @@
             return document.querySelector('.current-items .section-content-off')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 120) || '';
         }
 
-        // --- Avatar page: tiles are saved as Roblox adds them ---
+        // --- Avatar page: while saving is on, tiles are saved as Roblox adds them ---
         // Recent is never saved, because it mixes every category together. Roblox keeps its tiles in the
         // page, hidden, while you have another tab open, so only the tab you can see is read.
         const readTiles = new WeakMap(); // tile -> what it held when it was last saved
@@ -1286,7 +1289,7 @@
         const avatarCards = () => getAvatarTab().pane?.querySelectorAll('.item-card-container') || [];
 
         function scheduleAvatarRead() {
-            if (avatarReadTimer) return;
+            if (!run.active || avatarReadTimer) return;
             const { name } = getAvatarTab();
             avatarReadTimer = setTimeout(() => {
                 avatarReadTimer = null;
@@ -1294,10 +1297,12 @@
                 // You switched category in between, so give the new tiles a moment to replace the old ones
                 if (getAvatarTab().name !== name) scheduleAvatarRead();
                 else readAvatarTab();
+                refreshScanBar();
             }, AVATAR_SAVE_MS);
         }
 
         function readAvatarTab(readAgain = false) {
+            if (!run.active) return;
             const { type } = getAvatarTab();
             const items = [];
             const rented = [];
@@ -1318,11 +1323,14 @@
                 else items.push({ key, id: info.itemId, itemType: info.itemType, name, rawType: type });
             }
             if (items.length === 0 && rented.length === 0) return;
-            const added = saveItems('owned', items, rented).length;
-            if (run.active) {
-                run.added += added;
-                items.forEach(item => run.seen.add(item.key));
-            }
+            saveAndCount('owned', items, rented);
+        }
+
+        function saveAndCount(kind, items, rented) {
+            run.added += saveItems(kind, items, rented).length;
+            items.forEach(item => run.seen.add(item.key));
+            if (!run.auto && items.length) run.message = '';
+            refreshScanBar();
         }
 
         // Saves the page you are on, once two reads in a row match (Roblox reuses tiles when it changes page)
@@ -1332,24 +1340,87 @@
                 scheduleAvatarRead();
                 return;
             }
-            if (run.active || listSaveTimer) return;
+            if (!run.active || run.auto || listSaveTimer) return;
             let before = '';
             let reads = 0;
             const check = () => {
                 listSaveTimer = null;
-                if (run.active) return;
+                if (!run.active || run.auto) return;
                 const list = readList();
-                if (!list.kind || list.text === lastSavedList) return;
-                if (list.text === before && (!list.loading || reads > 40)) {
+                run.reading = Boolean(list.kind) && list.text !== lastSavedList;
+                if (run.reading && list.text === before && (!list.loading || reads > 40)) {
                     lastSavedList = list.text;
-                    saveItems(list.kind, list.items, list.rented);
-                    return;
+                    run.reading = false;
+                    saveAndCount(list.kind, list.items, list.rented);
                 }
+                refreshScanBar();
+                if (!run.reading) return;
                 before = list.text;
                 reads++;
                 listSaveTimer = setTimeout(check, TICK_MS);
             };
             listSaveTimer = setTimeout(check, TICK_MS);
+        }
+
+        const getOpenCategory = () => (isAvatarPage() ? getAvatarTab().name : getCategory().path);
+
+        // Why the open category can't be saved, or null when it can
+        function getCategoryBlock() {
+            const nothingHere = (name) => ({
+                short: `${name ? `"${name}"` : 'This category'} has nothing to save`,
+                reason: `${name ? `"${name}"` : 'This category'} has no Marketplace items to save. Open another category first.`,
+            });
+            if (isAvatarPage()) {
+                const tab = getAvatarTab();
+                if (tab.isRecent) return { short: "Recent isn't saved", reason: "Recent isn't saved, because it mixes every category together. Open another category first." };
+                return !tab.pane || tab.pane.id === 'bodyColors' || tab.pane.id === 'scale' ? nothingHere(tab.name) : null;
+            }
+            const { path, name } = getCategory();
+            return /^(badges|game-passes|places|private-servers)(\/|$)/.test(path) ? nothingHere(name) : null;
+        }
+
+        // --- Start, Auto & Stop ---
+        function startSaving() {
+            const kind = getOwnPageKind();
+            if (!kind || run.active || getCategoryBlock()) return;
+            Object.assign(run, { active: true, auto: false, kind, added: 0, reading: true, label: '', message: '' });
+            run.seen.clear();
+            lastSavedList = '';
+            closeWindow();
+            showScanBar();
+            if (isAvatarPage()) readAvatarTab(true);
+            else scheduleListSave();
+        }
+
+        function stopSaving() {
+            if (!run.active) return;
+            if (isAvatarPage()) readAvatarTab(); // tiles that arrived a moment ago
+            Object.assign(run, { active: false, auto: false, message: 'Stopped' });
+            showScanBar();
+        }
+
+        function setAuto(on) {
+            if (!run.active || run.auto === on) return;
+            Object.assign(run, { auto: on, autoId: run.autoId + 1, label: '', message: '' });
+            if (on) runAuto(run.autoId);
+            else scheduleListSave();
+            refreshScanBar();
+        }
+
+        async function runAuto(id) {
+            // False as soon as you turn Auto off, press Stop, or leave the page
+            const isLive = () => run.active && run.auto && run.autoId === id;
+            const message = await (isAvatarPage() ? scrollAvatarTab(isLive) : goThroughPages(isLive));
+            if (!isLive()) return;
+            Object.assign(run, { auto: false, message, messageFor: getOpenCategory() });
+            if (message === CHANGED_CATEGORY) {
+                setTimeout(() => {
+                    if (run.message === message) run.message = '';
+                    refreshScanBar();
+                }, 5000);
+            }
+            refreshScanBar();
+            scheduleListSave();
         }
 
         // --- Going through the pages ---
@@ -1359,10 +1430,10 @@
             return btn;
         }
 
-        // Resolves true once check() passes, false when time runs out or the run is stopped.
+        // Resolves true once check() passes, false when time runs out or Auto is turned off.
         // Time is counted in checks, because browsers slow timers down in tabs you aren't looking at.
-        async function waitFor(ms, check) {
-            for (let waited = 0; !run.stop; waited += TICK_MS) {
+        async function waitFor(isLive, ms, check) {
+            for (let waited = 0; isLive(); waited += TICK_MS) {
                 if (check()) return true;
                 if (waited >= ms) return false;
                 await new Promise(done => setTimeout(done, TICK_MS));
@@ -1372,11 +1443,11 @@
 
         // Waits for the open page to finish loading and returns it, or null if it never does.
         // oldText is the previous page, which stays on screen for a moment after pressing Next.
-        async function waitForLoadedList(oldText = null) {
+        async function waitForLoadedList(isLive, oldText = null) {
             let before = '';
             let steady = 0;
             let list = null;
-            const ready = await waitFor(PAGE_WAIT_MS, () => {
+            const ready = await waitFor(isLive, PAGE_WAIT_MS, () => {
                 list = readList();
                 steady = list.text === before ? steady + 1 : 0;
                 before = list.text;
@@ -1387,52 +1458,34 @@
             return ready && list.cards > 0 ? list : null;
         }
 
-        async function startRun() {
-            const kind = getOwnPageKind();
-            if (!kind || run.active) return;
-            if (isAvatarPage()) {
-                scrollAvatarTab();
-                return;
-            }
+        // Resolves with what to show on the bar once there is nothing left to do
+        async function goThroughPages(isLive) {
+            const { kind } = run;
             const category = getCategory().path;
-            Object.assign(run, { active: true, stop: false, kind, added: 0, pages: 0 });
-            run.seen.clear();
-            closeWindow();
-            showScanBar('Reading this page');
+            const changedCategory = () => getOwnPageKind() !== kind || getCategory().path !== category;
+            const failed = (otherwise) => (getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : otherwise);
 
-            let result = 'Stopped';
-            let list = await waitForLoadedList();
-            if (!list && !run.stop) result = getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : 'No items found on this page';
-            while (list && !run.stop) {
-                if (!list.items.length && !list.rented.length) {
-                    result = 'No Marketplace items on this page';
-                    break;
-                }
-                run.added += saveItems(kind, list.items, list.rented).length;
-                list.items.forEach(item => run.seen.add(item.key));
-                run.pages++;
+            let list = await waitForLoadedList(isLive);
+            if (!list) return changedCategory() ? CHANGED_CATEGORY : failed('No items found on this page');
+            while (isLive()) {
+                if (changedCategory()) return CHANGED_CATEGORY;
+                if (!list.items.length && !list.rented.length) return 'No Marketplace items on this page';
                 lastSavedList = list.text;
-                updateScanText();
+                saveAndCount(kind, list.items, list.rented);
 
                 // Roblox can grey out Next for a moment while a page loads, so make sure it stays that way
-                if (!await waitFor(1500, () => Boolean(getNextButton()))) {
-                    if (!run.stop) result = 'Done, that was the last page';
-                    break;
-                }
-                await waitFor(PAUSE_BETWEEN_PAGES_MS, () => false);
-                if (run.stop) break;
-                getNextButton()?.click();
-                const nextList = await waitForLoadedList(list.text);
-                if (!nextList && !run.stop) result = getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : 'Roblox stopped loading pages, press Start to continue from here';
-                list = nextList;
-                if (getOwnPageKind() !== kind || getCategory().path !== category) {
-                    result = 'Stopped because you changed category';
-                    break;
-                }
+                const hasNext = await waitFor(isLive, 1500, () => Boolean(getNextButton()));
+                if (hasNext) await waitFor(isLive, PAUSE_BETWEEN_PAGES_MS, () => false);
+                if (!isLive()) break;
+                if (changedCategory()) return CHANGED_CATEGORY;
+                // You may have changed page yourself just now, so read that one instead of skipping past it
+                const movedOn = readList().text !== list.text;
+                if (!hasNext && !movedOn) return 'Done, that was the last page';
+                if (!movedOn) getNextButton()?.click();
+                list = await waitForLoadedList(isLive, movedOn ? null : list.text);
+                if (!list) return changedCategory() ? CHANGED_CATEGORY : failed('Roblox stopped loading pages, turn Auto on to continue from here');
             }
-
-            run.active = false;
-            showScanBar(result);
+            return '';
         }
 
         // --- Scrolling the avatar page ---
@@ -1469,29 +1522,28 @@
         }
 
         // Like waitFor, but time in a background tab doesn't count, since Roblox may not load tiles there.
-        // Resolves false only when the run was stopped.
-        async function waitWhileVisible(ms, check = () => false) {
-            for (let waited = 0; waited < ms && !run.stop;) {
+        // Resolves false only when Auto was turned off.
+        async function waitWhileVisible(isLive, ms, check = () => false) {
+            const { label } = run;
+            for (let waited = 0; waited < ms && isLive();) {
                 if (!document.hidden && check()) return true;
                 await new Promise(done => setTimeout(done, TICK_MS));
+                if (!isLive()) return false;
                 if (!document.hidden) waited += TICK_MS;
-                updateScanText(document.hidden ? 'Paused until you come back to this tab' : run.label);
+                run.label = document.hidden ? 'Paused until you come back to this tab' : label;
+                refreshScanBar();
             }
-            return !run.stop;
+            run.label = label;
+            return isLive();
         }
 
-        async function scrollAvatarTab() {
+        async function scrollAvatarTab(isLive) {
             const tab = getAvatarTab();
-            if (!tab.pane) return;
             const changedTab = () => getAvatarTab().name !== tab.name;
-            Object.assign(run, { active: true, stop: false, kind: 'owned', added: 0, pages: 0, label: 'Scrolling' });
-            run.seen.clear();
-            closeWindow();
-            showScanBar(run.label);
-            readAvatarTab(true);
+            readAvatarTab();
 
             let tries = 0;
-            while (!run.stop && !changedTab() && tries < NEW_TILES_WAIT_MS.length) {
+            while (isLive() && !changedTab() && tries < NEW_TILES_WAIT_MS.length) {
                 const before = tileSignature();
                 const hasNewTiles = () => tileSignature() !== before;
                 run.label = tries > 1 ? 'Looking for more' : 'Scrolling';
@@ -1499,25 +1551,23 @@
                 // Roblox can ignore the bottom being reached while it is still loading, so leave it and come back
                 if (tries > 0) {
                     scrollTiles(1.5);
-                    if (!await waitWhileVisible(450)) break;
+                    if (!await waitWhileVisible(isLive, 450)) break;
                 }
                 scrollTiles();
-                if (!await waitWhileVisible(THUMBNAIL_WAIT_MS, () => hasNewTiles() || visibleThumbnailsLoaded())) break;
-                if (!await waitWhileVisible(NEW_TILES_WAIT_MS[tries], hasNewTiles)) break;
+                if (!await waitWhileVisible(isLive, THUMBNAIL_WAIT_MS, () => hasNewTiles() || visibleThumbnailsLoaded())) break;
+                if (!await waitWhileVisible(isLive, NEW_TILES_WAIT_MS[tries], hasNewTiles)) break;
 
                 if (hasNewTiles()) {
                     tries = 0;
-                    if (!await waitWhileVisible(PAUSE_BETWEEN_SCROLLS_MS)) break;
+                    if (!await waitWhileVisible(isLive, PAUSE_BETWEEN_SCROLLS_MS)) break;
                 } else {
                     tries++;
                 }
             }
 
-            let result = run.stop ? 'Stopped' : 'Done, no more items to load';
-            if (changedTab()) result = 'Stopped because you changed category';
-            else readAvatarTab();
-            run.active = false;
-            showScanBar(result);
+            if (changedTab()) return CHANGED_CATEGORY;
+            if (isLive()) readAvatarTab();
+            return 'Done, no more items to load';
         }
 
         // --- Button, floating bar & window ---
@@ -1539,7 +1589,7 @@
             let btn = document.querySelector('.rwci-owned-btn');
             if (!kind || (btn && btn.dataset.page !== page)) {
                 // Left the page, so whatever was open or running there ends
-                run.stop = true;
+                Object.assign(run, { active: false, auto: false });
                 closeWindow();
                 closeScanBar();
                 btn?.remove();
@@ -1559,11 +1609,9 @@
             btn.className = 'rwci-owned-btn';
             btn.dataset.kind = kind;
             btn.dataset.page = page;
-            btn.title = `Save every item in this category, or export and import what is saved`;
+            btn.title = 'Save the items in your categories, or export and import what is saved';
             btn.innerHTML = `${ICONS[KINDS[kind].icon]}<span>Cached ${KINDS[kind].label}</span><span class="rwci-owned-total"></span>`;
-            btn.addEventListener('click', () => {
-                if (!run.active) openWindow();
-            });
+            btn.addEventListener('click', openWindow);
             if (avatarPanel) {
                 // Under the other buttons below your avatar, when there are any
                 const above = ['.rail-avatar-lists-btn', '.rovalra-advanced-avatar-btn', '.redraw-avatar']
@@ -1592,15 +1640,37 @@
             scanBarEl = null;
         }
 
-        function updateScanText(prefix = '') {
-            const el = scanBarEl?.querySelector('.rwci-scan-text');
-            if (!el) return;
-            const counts = `${run.seen.size.toLocaleString()} checked · ${run.added.toLocaleString()} new`;
-            const text = `${prefix || getPageLabel() || `${run.pages} page${run.pages === 1 ? '' : 's'}`} · ${counts}`;
-            if (el.textContent !== text) el.textContent = text;
+        // What the bar says before the counts
+        function getScanStatus() {
+            if (!run.active) return run.message;
+            if (run.auto) return run.label || getPageLabel() || 'Going through the pages';
+            const block = getCategoryBlock();
+            if (block) return block.short;
+            if (run.message && run.messageFor === getOpenCategory()) return run.message;
+            if (isAvatarPage()) return 'Saving as you scroll';
+            if (run.reading) return 'Reading this page';
+            if (getListCards().length === 0) return getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : 'Nothing to save on this page';
+            return `${getPageLabel() || 'This page'} saved`;
         }
 
-        function showScanBar(text) {
+        function refreshScanBar() {
+            const textEl = scanBarEl?.querySelector('.rwci-scan-text');
+            if (!textEl) return;
+            const text = `${getScanStatus()} · ${run.seen.size.toLocaleString()} checked · ${run.added.toLocaleString()} new`;
+            if (textEl.textContent !== text) textEl.textContent = text;
+
+            const autoBtn = scanBarEl.querySelector('.rwci-auto');
+            if (!autoBtn) return;
+            const block = getCategoryBlock();
+            const label = `Auto: ${run.auto ? 'On' : 'Off'}`;
+            if (autoBtn.textContent !== label) autoBtn.textContent = label;
+            autoBtn.setAttribute('aria-checked', String(run.auto));
+            autoBtn.classList.toggle('rwci-go', run.auto);
+            autoBtn.disabled = Boolean(block) && !run.auto;
+            autoBtn.title = block?.reason || (isAvatarPage() ? 'Scroll to the end of this category for you' : 'Press Next for you until the last page');
+        }
+
+        function showScanBar() {
             if (!getOwnPageKind()) return;
             closeScanBar();
             scanBarEl = document.createElement('div');
@@ -1608,15 +1678,17 @@
             scanBarEl.innerHTML = `<span class="rwci-scan-info">${ICONS[KINDS[run.kind].icon]}<span class="rwci-scan-text"></span></span><span class="rwci-actions"></span>`;
             const actions = scanBarEl.querySelector('.rwci-actions');
             if (run.active) {
-                actions.append(makeButton('Stop', 'rwci-danger', 'Everything found so far stays saved', () => { run.stop = true; }));
+                const autoBtn = makeButton('', 'rwci-auto', '', () => setAuto(!run.auto));
+                autoBtn.setAttribute('role', 'switch');
+                actions.append(autoBtn, makeButton('Stop', 'rwci-danger', 'Stop saving. Everything found so far stays saved', stopSaving));
             } else {
                 actions.append(
-                    makeButton('Open', 'rwci-go', 'Open the Inventory & Favorites window', () => { closeScanBar(); openWindow(); }),
+                    makeButton('Open', 'rwci-go', 'Open the Inventory & Favorites window', openWindow),
                     makeButton('Close', '', 'Close this bar', closeScanBar),
                 );
             }
             document.body.appendChild(scanBarEl);
-            updateScanText(text);
+            refreshScanBar();
         }
 
         function closeWindow() {
@@ -1628,7 +1700,7 @@
             const pageKind = getOwnPageKind();
             if (!pageKind) return;
             closeWindow();
-            closeScanBar();
+            if (!run.active) closeScanBar();
             windowEl = document.createElement('div');
             windowEl.className = 'rwci-backdrop';
             windowEl.innerHTML = `<div class="rwci-window" role="dialog" aria-modal="true" aria-label="Inventory and Favorites"><div class="rwci-window-head">${ICONS.owned}<span>Inventory &amp; Favorites</span></div></div>`;
@@ -1667,36 +1739,37 @@
                     link.textContent = text;
                     actions.append(link);
                 };
-                if (isThisPage && isAvatarPage()) {
-                    const tab = getAvatarTab();
-                    note.textContent = tab.isRecent
-                        ? "Recent isn't saved, because it mixes every category together. Open another category first."
-                        : `Start scrolls to the end of ${tab.name ? `"${tab.name}"` : 'the category you have open'}. Use this page for categories your inventory can't load.`;
-                    const startBtn = makeButton('Start', 'rwci-go', 'Scroll for you and save every item on the way', startRun);
-                    startBtn.disabled = !tab.pane;
-                    actions.append(startBtn);
-                    addPageLink('inventory', 'Go to Inventory');
-                } else if (isThisPage) {
-                    const category = getCategory().name;
-                    note.textContent = `Start goes through every page of ${category ? `"${category}"` : 'the category you have open'}, from the page you are on. Do each category once.`;
-                    actions.append(makeButton('Start', 'rwci-go', 'Press Next for you and save every item on the way', startRun));
-                    if (kind === 'owned' && getRobloxMessage()) {
-                        note.textContent = `Roblox says "${getRobloxMessage()}" If this category won't load, you can save it from your avatar page instead.`;
-                        addPageLink('avatar', 'Go to Avatar Page');
-                    }
-                } else {
+                // A grayed out Start always says why
+                const onAvatar = isThisPage && isAvatarPage();
+                const category = onAvatar ? getAvatarTab().name : getCategory().name;
+                let blocked = '';
+                if (!isThisPage) blocked = `Start only works on your ${kind === 'owned' ? 'Inventory or Avatar page' : 'Favorites page'}, so open that first.`;
+                else if (run.active) blocked = 'Already saving. Use the bar at the bottom of the page to turn Auto on or to stop.';
+                else blocked = getCategoryBlock()?.reason || '';
+
+                const startBtn = makeButton('Start', 'rwci-go', blocked || 'Save the items on the pages you open', startSaving);
+                startBtn.disabled = Boolean(blocked);
+                actions.append(startBtn);
+                note.textContent = blocked || `Start saves ${category ? `"${category}"` : 'the category you have open'} and any other category you open, as you go. To have it ${onAvatar ? 'scroll' : 'press Next'} for you, turn on Auto in the bar that appears.`;
+                if (!isThisPage) {
                     addPageLink(page, `Go to ${label}`);
-                    note.textContent = `Open your ${page} page to save more.`;
+                } else if (onAvatar) {
+                    addPageLink('inventory', 'Go to Inventory');
+                } else if (kind === 'owned' && getRobloxMessage() && !blocked) {
+                    note.textContent = `Roblox says "${getRobloxMessage()}" If this category won't load, you can save it from your avatar page instead.`;
+                    addPageLink('avatar', 'Go to Avatar Page');
                 }
                 // Owned items saved by older versions have no name until they are seen again
                 const withDetails = Object.keys(readSaved(detailsKey)).length;
                 const withoutDetails = savedTotal(kind) - withDetails;
                 if (withoutDetails > 0) note.textContent += ` ${withoutDetails.toLocaleString()} from before have no name yet, so they are left out of exports until you go through their category.`;
+                if (savedTotal(kind) === 0) note.textContent += ' Nothing is saved yet, so there is nothing to export or clear.';
 
                 const exportBtn = makeButton('Export', '', `Save your ${label.toLowerCase()} to a file, which the Archive Viewer can open`, () => {
                     result.textContent = `Exported ${exportItems(kind).toLocaleString()} items.`;
                 });
                 exportBtn.disabled = withDetails === 0;
+                if (exportBtn.disabled) exportBtn.title = 'Nothing to export yet';
                 const clearBtn = makeButton('Clear', '', `Forget everything saved under ${label}`, () => {
                     actions.textContent = '';
                     note.textContent = `Forget all ${savedTotal(kind).toLocaleString()} items saved under ${label}?`;
@@ -1706,6 +1779,7 @@
                     );
                 });
                 clearBtn.disabled = savedTotal(kind) === 0;
+                if (clearBtn.disabled) clearBtn.title = 'Nothing to clear yet';
                 actions.append(exportBtn, makeButton('Import', '', `Add items from an exported ${label} file`, () => pickImportFile(kind, (message) => {
                     showActions();
                     result.textContent = message;
