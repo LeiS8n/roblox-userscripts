@@ -44,7 +44,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize Mode** can hide lists from the **Add to List** menu.
 * **Search:** Find items and lists by typing any part of a name. Turn on **Whole words** (the icon inside the search box) for exact words only.
 * **Quick Access:** A **My Lists** button on `/my/avatar` and a quick-add button on item pages.
-* **Quick Equip:** Click an item to equip or unequip it. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
+* **Quick Equip:** Click an item to equip or unequip it. Clicking an outfit replaces everything you're wearing, while heads, shoes, and animation packs only swap that part. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
 * **Unlisted Highlighting:** Spot the items on `/my/avatar` that aren't in any list yet.
 * **Batch Unfavorite:** Select items on `/my/avatar` or in My Lists and unfavorite them all in one go, with live progress.
 * **Backups:** Import and export JSON, compatible with RoSeal. **Merge** adds the backup's items to your matching lists (including any you've since removed), while **Replace** matches the backup exactly.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.19
+// @version      2.8.20
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -2294,14 +2294,37 @@
         return { worn: !isWorn, assets: nextAssets };
     }
 
+    // Roblox saves these as outfits too, but they only hold one part of an avatar
+    const PARTIAL_OUTFIT_TYPES = new Set(['DynamicHead', 'Shoes', 'Animations', 'Makeup', 'PurchasedMakeup', 'CreatedMakeup']);
+    const HEAD_ASSET_TYPES = [17, 18, 79]; // Head, Face, DynamicHead
+
+    // Everything you have on, with only the matching parts swapped for the ones in this outfit
+    async function mergeIntoCurrentAvatar(outfit, newAssets) {
+        const replacedTypes = new Set((outfit.assets || []).map((a) => a.assetType?.id).filter(Boolean));
+        if (replacedTypes.has(79)) HEAD_ASSET_TYPES.forEach((type) => replacedTypes.add(type));
+        const newIds = new Set(newAssets.map((a) => a.id));
+
+        const avatar = await getCurrentAvatar();
+        if (!Array.isArray(avatar.assets)) throw new Error('Could not read your current avatar');
+        const kept = avatar.assets
+            .filter((a) => !replacedTypes.has(a.assetType?.id) && !newIds.has(Number(a.id)))
+            .map((a) => (a.meta ? { id: Number(a.id), meta: a.meta } : { id: Number(a.id) }));
+        return [...kept, ...newAssets];
+    }
+
     async function wearUserOutfit(outfitId) {
         const detailRes = await rbxFetch(`https://avatar.roblox.com/v3/outfits/${outfitId}/details`);
         if (!detailRes.ok) throw new Error(`Could not load outfit (${detailRes.status})`);
         const outfit = await detailRes.json();
 
-        const assetsPayload = (outfit.assets || []).map((a) =>
+        const isPartial = PARTIAL_OUTFIT_TYPES.has(outfit.outfitType) || PARTIAL_OUTFIT_TYPES.has(outfit.inventoryType);
+        let assetsPayload = (outfit.assets || []).map((a) =>
             a.meta ? { id: Number(a.id), meta: a.meta } : { id: Number(a.id) },
         );
+        if (isPartial) {
+            if (assetsPayload.length === 0) throw new Error('There is nothing in this to wear');
+            assetsPayload = await mergeIntoCurrentAvatar(outfit, assetsPayload);
+        }
 
         const applyPart = async (label, url, body) => {
             try {
@@ -2318,9 +2341,9 @@
 
         const results = await Promise.all([
             applyPart('items', 'https://avatar.roblox.com/v2/avatar/set-wearing-assets', { assets: assetsPayload }),
-            outfit.bodyColor3s && applyPart('body colors', 'https://avatar.roblox.com/v2/avatar/set-body-colors', outfit.bodyColor3s),
-            outfit.scale && applyPart('body scale', 'https://avatar.roblox.com/v1/avatar/set-scales', outfit.scale),
-            outfit.playerAvatarType && applyPart('avatar type', 'https://avatar.roblox.com/v1/avatar/set-player-avatar-type', { playerAvatarType: outfit.playerAvatarType }),
+            !isPartial && outfit.bodyColor3s && applyPart('body colors', 'https://avatar.roblox.com/v2/avatar/set-body-colors', outfit.bodyColor3s),
+            !isPartial && outfit.scale && applyPart('body scale', 'https://avatar.roblox.com/v1/avatar/set-scales', outfit.scale),
+            !isPartial && outfit.playerAvatarType && applyPart('avatar type', 'https://avatar.roblox.com/v1/avatar/set-player-avatar-type', { playerAvatarType: outfit.playerAvatarType }),
         ].filter(Boolean));
 
         const name = outfit.name || `Outfit #${outfitId}`;
@@ -2331,7 +2354,7 @@
         const problems = failed.map((r) => `${r.label} not changed (${r.failed})`);
         const rejectedItems = results.reduce((sum, r) => sum + (r.rejectedItems || 0), 0);
         if (rejectedItems > 0) problems.push(`${rejectedItems} item(s) could not be worn (unowned or deleted)`);
-        return { name, problems };
+        return { name, problems, isPartial };
     }
 
     async function fetchMetadataBatch(items, onProgress, force = false) {
@@ -3905,9 +3928,9 @@
                         await refreshWorn(true);
                         scheduleAvatarRedraw();
                         if (outfit.problems.length > 0) {
-                            showToast(`Outfit "${outfit.name}" only partly applied: ${outfit.problems.join(' • ')}`, 'error');
+                            showToast(`"${outfit.name}" only partly applied: ${outfit.problems.join(' • ')}`, 'error');
                         } else {
-                            showToast(`Applied outfit "${outfit.name}"`, 'success');
+                            showToast(outfit.isPartial ? `Equipped ${outfit.name}` : `Applied outfit "${outfit.name}"`, 'success');
                         }
                     } else {
                         const res = await toggleWearAsset(it.id, latestMeta.assetType);
