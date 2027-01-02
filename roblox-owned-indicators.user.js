@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.10.0
-// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
+// @version      1.11.0
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import and a mark on every tile that is saved. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -217,6 +217,11 @@
             eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',
             eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
             cart: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="#ffffff" stroke="none"/><circle cx="18" cy="20" r="1.5" fill="#ffffff" stroke="none"/><path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/></svg>',
+        };
+
+        const MARK_ICONS = {
+            check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+            heart: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-8-5-9.700-10C1 7.300 3.400 4 6.900 4 9.200 4 11 5.300 12 7c1-1.700 2.800-3 5.100-3 3.500 0 5.900 3.300 4.600 7C20 16 12 21 12 21z"/></svg>',
         };
 
         function getCurrentUserId() {
@@ -567,6 +572,44 @@
                 box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5) !important;
             }
             .custom-item-owned { background: #02b757 !important; }
+
+            /* Saved tiles on your own Inventory, Favorites, and Avatar pages */
+            .rwci-saved-mark {
+                position: absolute !important;
+                top: 6px !important;
+                right: 6px !important;
+                z-index: 25 !important;
+                min-width: 20px !important;
+                height: 20px !important;
+                border-radius: 999px !important;
+                background: #02b757 !important;
+                color: #ffffff !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                line-height: 1 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                box-sizing: border-box !important;
+                pointer-events: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5) !important;
+            }
+            .rwci-saved-mark[data-kind="favorites"] { background: #e0316b !important; }
+            .rwci-saved-mark.rwci-just-added { padding: 0 8px !important; }
+            .rwci-saved-mark svg {
+                width: 12px !important;
+                height: 12px !important;
+                display: block !important;
+            }
+            /* Roblox marks what you're wearing in the top corner of the avatar page */
+            .rwci-saved-mark[data-page="avatar"] {
+                top: auto !important;
+                bottom: 6px !important;
+            }
+            /* Next to the "You own this item" checkmark */
+            .item-card-container:has(> .custom-owned-badge) .rwci-saved-mark {
+                right: 31px !important;
+            }
             .rwci-cart-badge {
                 position: absolute !important;
                 bottom: 6px !important;
@@ -912,16 +955,18 @@
             if (!info) {
                 delete card.dataset.evaluatedKey;
                 setBadgeState(card, 'none');
+                updateSavedMark(card, null);
                 setCartBadge(card, false);
                 hideTarget.classList.remove('rwci-hidden-owned-tile');
                 return;
             }
 
+            updateSavedMark(card, info);
             const cacheKey = `${info.itemType}_${info.itemId}`;
             const isOwned = permanentOwnedCache[cacheKey] === true;
             const onCatalog = isCatalogBrowsePage();
             const isExcludedStrip = card.closest('.recommendations-container, #sponsored-catalog-items, #item-list-container-recommendations') !== null;
-            // Everything here is yours already, so checkmarks would be on every tile
+            // Everything here is yours already, so these tiles show what is saved instead
             const isOwnItemTile = isAvatarPage() || (!isExcludedStrip && getOwnPageKind() === 'owned');
             const isInCart = Boolean(onCatalog && !isExcludedStrip && cartItemKeys.has(cacheKey));
             const shouldHide = Boolean(hideOwnedEnabled && onCatalog && !isExcludedStrip && isOwned);
@@ -1054,7 +1099,7 @@
             let headerNeedsCheck = false;
 
             for (const mutation of mutations) {
-                if (mutation.target?.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge')) continue;
+                if (mutation.target?.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .rwci-saved-mark')) continue;
 
                 if (mutation.type === 'attributes') {
                     const card = mutation.target.closest?.('.item-card-container, .item-card');
@@ -1063,7 +1108,7 @@
                 }
 
                 for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge')) continue;
+                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .rwci-saved-mark')) continue;
                     if (onCatalog && !headerNeedsCheck && (
                         node.matches?.('.catalog-header, .buy-btns-container, .heading-container, a.buy-robux') ||
                         node.querySelector?.('.buy-btns-container, .heading-container, a.buy-robux')
@@ -1102,6 +1147,7 @@
         const PAGE_WAIT_MS = 15000;
         const PAUSE_BETWEEN_PAGES_MS = 900;
         const AVATAR_SAVE_MS = 400;
+        const ADDED_MS = 3000;
         const THUMBNAIL_WAIT_MS = 6000;
         const PAUSE_BETWEEN_SCROLLS_MS = 600;
         // How long to wait for new tiles on each try. After the last one, the tab is treated as finished.
@@ -1163,6 +1209,7 @@
             if (changed) {
                 // Older versions also saved creators and prices
                 for (const key of Object.keys(details)) details[key] = keepBasics(details[key]);
+                savedKeys[kind] = keysWithName(details);
                 GM_setValue(detailsKey, JSON.stringify(details));
                 if (owned) {
                     permanentOwnedCache = owned;
@@ -1180,6 +1227,80 @@
                 }, 700 + Math.random() * 800);
             }
             return newKeys;
+        }
+
+        // --- Marks on saved tiles ---
+        // Shown on your own pages whether saving is on or not, so you can see what is still missing.
+        // Only items with a name count, because the others are left out of exports.
+        const savedKeys = { owned: null, favorites: null };
+        const keysWithName = (details) => new Set(Object.keys(details).filter(key => details[key]?.name));
+
+        function updateSavedMark(card, info = extractItemInfo(card), justAdded = false) {
+            const kind = window.self === window.top ? getOwnPageKind() : null;
+            const old = card.querySelector('.rwci-saved-mark');
+            if (!kind && !old) return;
+            const key = info ? `${info.itemType}_${info.itemId}` : '';
+            if (kind && !savedKeys[kind]) savedKeys[kind] = keysWithName(readSaved(KINDS[kind].detailsKey));
+            if (!kind || !savedKeys[kind].has(key) || card.closest('.recommendations-container')) {
+                old?.remove();
+                return;
+            }
+            if (!justAdded && old?.dataset.key === key && old.dataset.kind === kind) return;
+
+            const mark = old || document.createElement('span');
+            mark.className = justAdded ? 'rwci-saved-mark rwci-just-added' : 'rwci-saved-mark';
+            mark.dataset.key = key;
+            mark.dataset.kind = kind;
+            mark.dataset.page = isAvatarPage() ? 'avatar' : 'list';
+            mark.title = `Saved in Cached ${KINDS[kind].label}`;
+            if (justAdded) mark.textContent = 'Added!';
+            else mark.innerHTML = kind === 'owned' ? MARK_ICONS.check : MARK_ICONS.heart;
+            if (!old) {
+                const host = card.querySelector('.item-card-thumb-container') || card;
+                if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+                host.appendChild(mark);
+            }
+        }
+
+        // New ones say "Added!" for a moment first
+        function markSavedCards(cards, newKeys) {
+            const added = new Set(newKeys);
+            const flashing = [];
+            for (const card of cards) {
+                const info = extractItemInfo(card);
+                const isNew = Boolean(info) && added.has(`${info.itemType}_${info.itemId}`);
+                updateSavedMark(card, info, isNew);
+                if (isNew) flashing.push(card);
+            }
+            if (flashing.length === 0) return;
+            setTimeout(() => {
+                for (const card of flashing) {
+                    const mark = card.querySelector('.rwci-just-added');
+                    if (!mark) continue;
+                    delete mark.dataset.key;
+                    updateSavedMark(card);
+                }
+            }, ADDED_MS);
+        }
+
+        function refreshSavedMarks() {
+            if (getOwnPageKind()) document.querySelectorAll('.item-card-container').forEach(card => updateSavedMark(card));
+        }
+
+        // Saved or cleared in another tab
+        if (typeof GM_addValueChangeListener === 'function') {
+            for (const kind of Object.keys(KINDS)) {
+                let timer = null;
+                GM_addValueChangeListener(KINDS[kind].detailsKey, (_name, _oldVal, _newVal, remote) => {
+                    if (!remote) return;
+                    savedKeys[kind] = null;
+                    clearTimeout(timer);
+                    timer = setTimeout(() => {
+                        refreshSavedMarks();
+                        updateTotals();
+                    }, 300);
+                });
+            }
         }
 
         function savedTotal(kind) {
@@ -1317,6 +1438,7 @@
             const { type } = getAvatarTab();
             const items = [];
             const rented = [];
+            const cards = [];
             for (const card of avatarCards()) {
                 const info = extractItemInfo(card);
                 if (!info || !card.querySelector(ITEM_LINK_SELECTOR) || card.closest('.recommendations-container')) continue;
@@ -1330,15 +1452,18 @@
                 const name = (nameEl?.getAttribute('title') || nameEl?.textContent || '').trim();
                 if (!name) continue;
                 readTiles.set(card, state);
+                cards.push(card);
                 if (isRented) rented.push(key);
                 else items.push({ key, id: info.itemId, itemType: info.itemType, name, rawType: type });
             }
             if (items.length === 0 && rented.length === 0) return;
-            saveAndCount('owned', items, rented);
+            saveAndCount('owned', items, rented, cards);
         }
 
-        function saveAndCount(kind, items, rented) {
-            run.added += saveItems(kind, items, rented).length;
+        function saveAndCount(kind, items, rented, cards = getListCards()) {
+            const newKeys = saveItems(kind, items, rented);
+            run.added += newKeys.length;
+            markSavedCards(cards, newKeys);
             items.forEach(item => run.seen.add(item.key));
             if (!run.auto && items.length) run.message = '';
             refreshScanBar();
@@ -1807,11 +1932,13 @@
         function clearItems(kind) {
             clearCount++;
             GM_setValue(KINDS[kind].detailsKey, '{}');
+            savedKeys[kind] = null;
             if (kind === 'owned') {
                 permanentOwnedCache = {};
                 GM_setValue(CACHE_KEY, '{}');
                 rescanAllCards();
             }
+            refreshSavedMarks();
             updateTotals();
         }
 
@@ -1870,6 +1997,7 @@
                     // What you saved from the page yourself wins over what the file says
                     const existing = readSaved(KINDS[kind].detailsKey);
                     const added = saveItems(kind, items.map(item => (existing[item.key]?.name ? existing[item.key] : item))).length;
+                    refreshSavedMarks();
                     onDone(`Imported ${items.length.toLocaleString()} items, ${added.toLocaleString()} of them new.`);
                 } catch {
                     onDone('That file could not be read, so nothing was added.');
