@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.32
+// @version      1.0.33
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.32';
+    const SCRIPT_VERSION = '1.0.33';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -2966,6 +2966,37 @@
         }
     }
 
+    // Scripts written without spaces between words can't use word edges, so they keep partial matching
+    const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+    const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+    function isSpacedWordChar(ch) {
+        return Boolean(ch) && WORD_CHAR_RE.test(ch) && !UNSPACED_SCRIPT_RE.test(ch);
+    }
+
+    // Whole-word match with an optional plural "s": "sign" matches "Sign" and "Signs" but not "Designer"
+    function textHasWholeWord(lowerText, lowerQuery) {
+        let idx = lowerText.indexOf(lowerQuery);
+        if (idx === -1) return false;
+        const qChars = Array.from(lowerQuery);
+        const lastChar = qChars[qChars.length - 1];
+        const checkStart = isSpacedWordChar(qChars[0]);
+        const checkEnd = isSpacedWordChar(lastChar);
+        const allowPlural = checkEnd && /\p{L}/u.test(lastChar);
+
+        while (idx !== -1) {
+            const end = idx + lowerQuery.length;
+            const before = checkStart ? Array.from(lowerText.slice(Math.max(0, idx - 2), idx)).pop() : '';
+            if (!isSpacedWordChar(before)) {
+                const after = checkEnd ? Array.from(lowerText.slice(end, end + 2))[0] : '';
+                if (!isSpacedWordChar(after)) return true;
+                if (allowPlural && after === 's' && !isSpacedWordChar(Array.from(lowerText.slice(end + 1, end + 3))[0])) return true;
+            }
+            idx = lowerText.indexOf(lowerQuery, idx + 1);
+        }
+        return false;
+    }
+
     function getFilteredSortedItems() {
         const q = state.search.trim().toLowerCase();
         const maxP = state.maxPrice !== '' ? Number(state.maxPrice) : null;
@@ -2978,10 +3009,11 @@
                 if (state.scope === 'id') {
                     if (it.id !== q) return false;
                 } else if (state.scope === 'name') {
-                    if (!it.name.toLowerCase().includes(q)) return false;
+                    if (!textHasWholeWord(it.name.toLowerCase(), q)) return false;
                 } else if (state.scope === 'creator') {
+                    // Usernames rarely have spaces, so part of one is enough here
                     if (!it.creatorName.toLowerCase().includes(q)) return false;
-                } else if (!it._search.includes(q)) {
+                } else if (!textHasWholeWord(it._search, q)) {
                     return false;
                 }
             }
@@ -5215,7 +5247,7 @@
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
+                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Sign and Signs, not Designer. Set the next menu to Creator to search part of a username." value="${escapeHtml(state.search)}">
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
