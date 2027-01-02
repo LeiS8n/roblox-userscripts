@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.30
+// @version      1.0.31
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.30';
+    const SCRIPT_VERSION = '1.0.31';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -528,6 +528,7 @@
             position: absolute;
             top: calc(100% + 6px);
             left: 0;
+            box-sizing: border-box;
             width: min(465px, calc(100vw - 32px));
             max-height: min(78vh, calc(100vh - 160px));
             overflow-y: auto;
@@ -4413,10 +4414,26 @@
         }
     }
 
+    // Slide open menus left when they would run past the right edge of the window
+    function keepDropdownsOnScreen() {
+        const margin = 12;
+        document.querySelectorAll(`#${BAR_ID} .ruc-dropdown`).forEach((dd) => {
+            dd.style.left = '0px';
+            const rect = dd.getBoundingClientRect();
+            const overflow = rect.right - (document.documentElement.clientWidth - margin);
+            if (overflow > 0) dd.style.left = `${-Math.min(overflow, Math.max(0, rect.left - margin))}px`;
+        });
+    }
+
+    function openDropdown(wrapSelector, dd) {
+        document.querySelector(`#${BAR_ID} ${wrapSelector}`)?.appendChild(dd);
+        keepDropdownsOnScreen();
+    }
+
     function refreshBookmarksDropdown() {
         document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
         if (state.bookmarksOpen) {
-            document.querySelector(`#${BAR_ID} .ruc-bm-wrap`)?.appendChild(buildBookmarksDropdown());
+            openDropdown('.ruc-bm-wrap', buildBookmarksDropdown());
         }
     }
 
@@ -5225,13 +5242,13 @@
         syncLibraryButton();
         syncBookmarksButton();
         if (state.dropdownOpen) {
-            bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
+            openDropdown('.ruc-fetch-wrap', buildFetchDropdown());
         }
         if (state.bookmarksOpen) {
-            bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
+            openDropdown('.ruc-bm-wrap', buildBookmarksDropdown());
         }
         if (state.libraryOpen) {
-            bar.querySelector('.ruc-lib-wrap')?.appendChild(buildLibraryDropdown());
+            openDropdown('.ruc-lib-wrap', buildLibraryDropdown());
         }
 
         const closeOtherDropdowns = (keep) => {
@@ -5276,7 +5293,7 @@
             bar.querySelector('.ruc-lib-dropdown')?.remove();
             if (state.libraryOpen) {
                 await idbLoadLibraryMeta();
-                bar.querySelector('.ruc-lib-wrap')?.appendChild(buildLibraryDropdown());
+                openDropdown('.ruc-lib-wrap', buildLibraryDropdown());
             }
         });
         bar.querySelector('.ruc-fetch-menu-btn').addEventListener('click', (e) => {
@@ -5287,7 +5304,7 @@
             state.dropdownOpen = !state.dropdownOpen;
             state.confirmClearCache = false;
             bar.querySelector('.ruc-dropdown:not(.ruc-bm-dropdown):not(.ruc-lib-dropdown)')?.remove();
-            if (state.dropdownOpen) bar.querySelector('.ruc-fetch-wrap')?.appendChild(buildFetchDropdown());
+            if (state.dropdownOpen) openDropdown('.ruc-fetch-wrap', buildFetchDropdown());
         });
         bar.querySelector('.ruc-bm-menu-btn').addEventListener('click', (e) => {
             e.stopPropagation();
@@ -5300,7 +5317,7 @@
             state.bookmarksOpen = !state.bookmarksOpen;
             state.confirmBookmarkDeleteId = null;
             bar.querySelector('.ruc-bm-dropdown')?.remove();
-            if (state.bookmarksOpen) bar.querySelector('.ruc-bm-wrap')?.appendChild(buildBookmarksDropdown());
+            if (state.bookmarksOpen) openDropdown('.ruc-bm-wrap', buildBookmarksDropdown());
         });
 
         bar.querySelector('.ruc-export-merged-btn').addEventListener('click', exportMergedArchiveJSON);
@@ -5468,6 +5485,7 @@
     });
 
     window.addEventListener('resize', () => {
+        keepDropdownsOnScreen();
         syncHeaderLayoutMode();
         syncStickyOffset();
     }, { passive: true });
