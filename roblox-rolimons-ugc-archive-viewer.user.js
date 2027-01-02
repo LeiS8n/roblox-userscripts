@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.34
+// @version      1.0.35
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.34';
+    const SCRIPT_VERSION = '1.0.35';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1145,6 +1145,7 @@
         ul#${GRID_ID}.ruc-bm-pick-mode > li.ruc-card-wrap:hover {
             z-index: 10;
             transform: translateY(-2px);
+            content-visibility: visible; /* keeps the glow from being cut off */
         }
         ul#${GRID_ID}.ruc-bm-pick-mode > li.ruc-card-wrap:hover .ruc-card::after {
             content: '';
@@ -1168,6 +1169,12 @@
                 box-shadow: 0 0 0 2px #60a5fa, 0 0 8px rgba(51, 95, 255, 0.35);
             }
         }
+        /* Off-screen skipping clips anything outside the tile, which would cut off the glow */
+        ul#${GRID_ID} > li.ruc-card-wrap.ruc-bm-flash {
+            position: relative;
+            z-index: 5;
+            content-visibility: visible;
+        }
         .ruc-card-wrap.ruc-bm-flash .ruc-card::after {
             content: '';
             position: absolute;
@@ -1176,12 +1183,12 @@
             pointer-events: none;
             z-index: 25;
             border: 2.5px solid #ffffff;
-            box-shadow: 0 0 0 3px #335fff, 0 0 22px rgba(51, 95, 255, 0.85);
-            animation: rucBmFlash 2.2s ease-out forwards;
+            box-shadow: 0 0 0 4px #335fff, 0 0 26px 6px rgba(51, 95, 255, 0.85);
+            animation: rucBmFlash 3.2s ease-in-out forwards;
         }
         @keyframes rucBmFlash {
-            0% { opacity: 1; }
-            65% { opacity: 0.9; }
+            0%, 40%, 80% { opacity: 1; }
+            20%, 60% { opacity: 0.35; }
             100% { opacity: 0; }
         }
 
@@ -4137,7 +4144,7 @@
         cardEl.classList.remove('ruc-bm-flash');
         void cardEl.offsetWidth;
         cardEl.classList.add('ruc-bm-flash');
-        setTimeout(() => cardEl.classList.remove('ruc-bm-flash'), 2400);
+        setTimeout(() => cardEl.classList.remove('ruc-bm-flash'), 3300);
     }
 
     function syncBookmarkPickUI() {
