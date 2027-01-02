@@ -48,13 +48,10 @@ Click a script to see its features and screenshots.
 * **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
 * **Batch Unfavorite Mode:** Toggle **Unfavorite** from the My Lists header on `/my/avatar` to turn both `/my/avatar` tiles and My Lists cards into select-only mode (persisting across pages) and sequentially unfavorite selected items from a floating bottom bar with live progress and per-tile status feedback.
 * **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups).
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="2655" height="2350" alt="ResizedImage_2026-12-13_01-17-40_7735" src="https://github.com/user-attachments/assets/7bcf24de-96cf-46ba-a743-c2e5375fcad6" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="2655" height="2350" alt="ResizedImage_2026-12-13_01-17-40_7735" src="https://github.com/user-attachments/assets/7bcf24de-96cf-46ba-a743-c2e5375fcad6" />
+  </details>
 
 </details>
 
@@ -71,13 +68,10 @@ Click a script to see its features and screenshots.
 * **Blocked & Allowed Indicators:** Displays a red shield badge (top-left) on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles (including keyword matches) when blocking is toggled off, plus a purple shield-check badge (bottom-right) on tiles from allowed creators (automatically hidden when filtering Catalog by a specific creator) or allowed keywords, and **Blocked** / **Allowed** pills next to the creator's name on item and bundle pages.
 * **Auto-Prune Unseen Creators:** Optional setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
 * **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups (including blocked & allowed keywords), plus rate-limit-safe creator name lookup.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="3700" height="2816" alt="ResizedImage_2026-12-23_02-12-40_1096" src="https://github.com/user-attachments/assets/e0e5cae6-c989-4449-aa9f-29f139f8163c" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="3700" height="2816" alt="ResizedImage_2026-12-23_02-12-40_1096" src="https://github.com/user-attachments/assets/e0e5cae6-c989-4449-aa9f-29f139f8163c" />
+  </details>
 
 </details>
 
@@ -117,13 +111,10 @@ Click a script to see its features and screenshots.
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
 * **ID Copier:** One-click **Copy Asset/Bundle ID** directly from the popover menu.
 * **Channel Templates:** One-click formatting for **Ripoffs**, **Notable**, and **Addons** with emoji-free item names, clean item links, non-Plus original prices (left blank if off-sale), and a trailing blank line ready for a custom note.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="873" height="437" alt="Screenshot 2026-12-13 015652" src="https://github.com/user-attachments/assets/28a4d3d4-82be-45b2-83c8-43163558c38f" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="873" height="437" alt="Screenshot 2026-12-13 015652" src="https://github.com/user-attachments/assets/28a4d3d4-82be-45b2-83c8-43163558c38f" />
+  </details>
 
 </details>
 
@@ -145,13 +136,10 @@ Click a script to see its features and screenshots.
 * Collection of small Roblox quality-of-life features bundled into one lightweight script.
 * **Inventory Acquired Dates:** Displays when each asset or badge was acquired as a hover overlay on the item thumbnail across your own inventory, other users' public inventories, and embedded profile inventories.
 * **Estimated Last Active:** Adds an estimated last-active row under **Statistics** in profile **About** dialogs using live presence, latest badge awarded, and latest acquired inventory item (across all major asset types in a single request), showing the date, relative age, and source type with item details on hover.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="1307" height="364" alt="ResizedImage_2026-12-13_17-22-37_0363" src="https://github.com/user-attachments/assets/6116a85c-06bd-4664-a429-3d4f5ec9e68b" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="1307" height="364" alt="ResizedImage_2026-12-13_17-22-37_0363" src="https://github.com/user-attachments/assets/6116a85c-06bd-4664-a429-3d4f5ec9e68b" />
+  </details>
 
 </details>
 
@@ -167,13 +155,10 @@ Click a script to see its features and screenshots.
 * **Tracked User Status Alerts:** Switch to the **Users** tab in the **Popups** panel to track any Roblox user by ID, `@username`, or profile URL with live status dots, quick **Profile** + **View Game** toast actions when a user joins an experience, configurable check intervals, automatic HTTP 429 backoff, and an **In-Game Only** toggle (off alerts on Online, In Game, game switches, In Studio, and Offline changes).
 * **Backup & Sync:** Export and import all tracked items and users as a single JSON backup directly from the **Popups** footer (with **Merge** or **Replace** options when syncing across devices).
 * **Cross-Tab Deduplication:** Shares seen notification IDs, price baselines, and user status baselines across tabs so each new alert only fires once, and seeds existing notifications quietly on first run to avoid backlog spam.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="4620" height="3201" alt="ResizedImage_2026-12-26_21-21-32_9438" src="https://github.com/user-attachments/assets/0306e7d8-67ff-41d9-85cc-f9234b71ed62" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="4620" height="3201" alt="ResizedImage_2026-12-26_21-21-32_9438" src="https://github.com/user-attachments/assets/0306e7d8-67ff-41d9-85cc-f9234b71ed62" />
+  </details>
 
 </details>
 
@@ -188,13 +173,10 @@ Click a script to see its features and screenshots.
 * **Fandom Wiki:** Adds On-Sale (`🟢`), Off-Sale (`🔴`), and Limited (`🟡`) status emojis alongside Owned/Not Owned (`✅`/`❌`) indicators and direct catalog links on wiki category pages listing `Catalog:` items. Start at [**Category:Accessories first available by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year) and open any year/subcategory to see it in action.
 * **Discord Web:** Displays a green owned checkmark next to Roblox catalog/bundle links shared in Discord messages.
 * **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option in the Violentmonkey menu.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
+  </details>
 
 </details>
 
@@ -220,13 +202,10 @@ Click a script to see its features and screenshots.
 * **Saved Position Bookmarks:** Open **Bookmarks → Pick Tile** (or **Overwrite** on an existing bookmark) to enter tile-picker mode (links paused with a pulsing hover highlight), click any card to anchor your spot along with all active filters and sort order, and use **Jump** anytime to restore filters and scroll back to that tile.
 * **Unified Paced Fetching & Rate-Limit Safety:** Zero automatic API calls until you choose a target (**Rendered**, **Selected** — which reveals per-tile checkboxes and a **Clear Selected** button — or **All Loaded / Filtered**) and click **Fetch**. Includes **Cautious**, **Safe**, and **Faster** pacing profiles, **Pause / Stop** with a live progress bar, automatic HTTP 429 cooldown backoff, automatic skipping of already-cached items (plus an optional session-only **Re-fetch already cached items** toggle whose newer live updates automatically override older Library sidecars), and a safety guard that auto-skips `.rbxm` model inspection on targets exceeding 2,500 items.
 * **API-Grouped Fetch Options & Exports:** Toggle **Thumbnails**, **Live Catalog Details** (live price/sale status, stock, favorites, description), and **Model / `.rbxm` Inspection** (unpacks LZ4 and Zstd `.rbxm` files locally via `fzstd` to check `Transparency`, `SurfaceAppearance.AlphaMode`, `Glass`/`ForceField`/`Neon` materials, embedded FX, and texture PNG alpha transparency), plus **Save live fetches in browser (IndexedDB)** to persist API fetches separately from **Library** files. Combine archives into 1–50 pure Rolimon's JSON parts via **Export Merged**, or back up/share fetched data separately via **Export Fetched**—**Import JSONs** and drag-and-drop accept both formats together.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
+  </details>
 
 </details>
 
@@ -241,13 +220,10 @@ Click a script to see its features and screenshots.
 * **Compact Toolbar, Progress Bars & Hover Details:** Starts collapsed with a single-row top bar, a unified **Data** menu (Export, Clear, and Auto-export toggle), a **Setup** drawer, dual progress bars (Overall splits + Current Split pages), and a `Details ⓘ` hover tooltip showing cache counts, exact embed types captured, live Discord result totals, date span, and active filter string.
 * **Pacing & Error Recovery:** Includes **Cautious**, **Safe**, and **Faster** pacing profiles with randomized delays and periodic rest breaks, automatic pause when the tab is hidden or a Captcha appears, continuous filter-drift verification, and cooldown retry + auto-jump resume if Discord triggers a search error mid-split.
 * **RAM-Safe Auto-Export:** Defaults to auto-exporting and clearing cache after each split using chunked `Blob` serialization, with memory warnings if auto-export is disabled on large multi-split runs.
-
-<details>
-<summary>More screenshots</summary>
-
-<img width="293" height="184" alt="Screenshot 2026-12-23 210923" src="https://github.com/user-attachments/assets/228b9dd6-ac96-4712-8273-ecc28c3e13aa" />
-
-</details>
+  <details>
+  <summary>More screenshots</summary>
+  <img width="293" height="184" alt="Screenshot 2026-12-23 210923" src="https://github.com/user-attachments/assets/228b9dd6-ac96-4712-8273-ecc28c3e13aa" />
+  </details>
 
 </details>
 
