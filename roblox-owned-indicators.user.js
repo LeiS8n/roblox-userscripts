@@ -2,7 +2,7 @@
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
 // @version      1.12.0
-// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Can unfavorite several items at once from those pages. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Can unfavorite several items at once from those pages, and keeps your saved favorites up to date when you use the star on an item's page. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -1188,6 +1188,8 @@
         let windowEl = null;
         let lastSavedList = '';
         let clearCount = 0;
+        const FAVORITE_CHANGE_KEY = 'roblox_favorites_last_change_v1';
+        const removedFavorites = new Map(); // what was saved about them, in case one is favorited again
         const unfavorited = new Set(); // their tiles stay on the page until Roblox reloads it, so they aren't saved again
         let lastCategory = { path: null, ids: '' };
 
@@ -1257,10 +1259,17 @@
             return newKeys;
         }
 
+        function noteFavoriteChange(key, on) {
+            if (on) unfavorited.delete(key);
+            else unfavorited.add(key);
+            GM_setValue(FAVORITE_CHANGE_KEY, JSON.stringify({ key, on, at: Date.now() }));
+        }
+
         function forgetFavorite(key) {
-            unfavorited.add(key);
+            noteFavoriteChange(key, false);
             const details = readSaved(KINDS.favorites.detailsKey);
             if (!details[key]) return;
+            removedFavorites.set(key, details[key]);
             delete details[key];
             GM_setValue(KINDS.favorites.detailsKey, JSON.stringify(details));
             updateTotals();
@@ -2173,6 +2182,77 @@
             if (item && !unfav.picked.delete(item.key)) unfav.picked.set(item.key, item);
             refreshUnfavorite();
         }, true);
+
+        // --- The star on an item's page ---
+        // Once you have saved favorites, clicking the star adds or removes that item. It only looks at how the
+        // star changes after your click, so if Roblox turns it back because something failed, this follows.
+        const STAR_WATCH_MS = 15000;
+        let starObserver = null;
+        let starTimer = null;
+
+        function watchStar(box) {
+            const isOn = () => box.querySelector('#favorite-icon')?.classList.contains('favorited');
+            clearTimeout(starTimer);
+            starTimer = setTimeout(() => {
+                starObserver?.disconnect();
+                starObserver = null;
+            }, STAR_WATCH_MS);
+            if (starObserver) return;
+            let wasOn = isOn();
+            starObserver = new MutationObserver(() => {
+                const on = isOn();
+                if (on === undefined || on === wasOn) return;
+                wasOn = on;
+                starChanged(box, on);
+            });
+            starObserver.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        }
+
+        function starChanged(box, on) {
+            const id = box.dataset.assetId || '';
+            if (!/^\d+$/.test(id)) return;
+            const itemType = /^bundle$/i.test(box.dataset.itemType || '') ? 'Bundle' : 'Asset';
+            const key = `${itemType}_${id}`;
+            const before = savedTotal('favorites');
+            if (!on) {
+                forgetFavorite(key);
+            } else {
+                noteFavoriteChange(key, true);
+                if (before === 0 && !removedFavorites.has(key)) return; // you haven't saved your favorites
+                // Only the title's own text, since other extensions add icons to it
+                const title = document.querySelector('.item-details-name-row h1');
+                const name = Array.from(title?.childNodes || []).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim();
+                saveItems('favorites', [removedFavorites.get(key) || { key, id, itemType, name, rawType: 'Unknown' }]);
+            }
+            if (savedTotal('favorites') !== before) flashByThumbnail(on ? 'Added!' : 'Removed');
+        }
+
+        function flashByThumbnail(text) {
+            const host = document.querySelector('#item-thumbnail-container-frontend .item-details-thumbnail-container');
+            if (!host) return;
+            host.querySelector('.rwci-added')?.remove();
+            if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+            const flash = document.createElement('span');
+            flash.className = 'rwci-added';
+            flash.textContent = text;
+            host.appendChild(flash);
+            setTimeout(() => flash.remove(), ADDED_MS);
+        }
+
+        document.addEventListener('click', (e) => {
+            const box = e.target.closest?.('#toggle-favorite')?.closest('#favorites-button');
+            if (box) watchStar(box);
+        }, true);
+
+        if (typeof GM_addValueChangeListener === 'function') {
+            GM_addValueChangeListener(KINDS.favorites.detailsKey, updateTotals);
+            // Another tab's change, so this tab doesn't save a tile that is no longer a favorite
+            GM_addValueChangeListener(FAVORITE_CHANGE_KEY, (_name, _oldVal, newVal) => {
+                const { key, on } = JSON.parse(newVal || '{}');
+                if (on) unfavorited.delete(key);
+                else if (key) unfavorited.add(key);
+            });
+        }
 
         // --- Export & import ---
         function exportItems(kind) {
