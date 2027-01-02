@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.11.3
-// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
+// @version      1.12.0
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Can unfavorite several items at once from those pages. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -214,6 +214,7 @@
         const ICONS = {
             owned: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="16.5 9 10.8 15 7.5 11.8"/></svg>',
             heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.5 3.6 4.5 6.8 4.5c2.2 0 3.900 1.200 5.200 3.100 1.300-1.900 3-3.100 5.200-3.100 3.200 0 5.300 3 4.100 6.300C19.500 15.400 12 20 12 20z"/></svg>',
+            starOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.34 8.34 2 9.27l5 4.87L5.82 21 12 17.77 18.18 21l-.59-3.43"/><path d="M18.42 12.76 22 9.27l-6.91-1L12 2l-1.44 2.91"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
             eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',
             eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
             cart: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="#ffffff" stroke="none"/><circle cx="18" cy="20" r="1.5" fill="#ffffff" stroke="none"/><path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/></svg>',
@@ -432,6 +433,44 @@
                 gap: 8px 12px !important;
                 box-sizing: border-box !important;
             }
+            /* Picking items to unfavorite */
+            .rwci-unfav-bar {
+                border-color: #e5484d !important;
+            }
+            .rwci-unfav-bar .rwci-scan-info svg {
+                color: #e5484d !important;
+            }
+            .rwci-unfav-bar.rwci-slow {
+                border-color: #f59e0b !important;
+            }
+            .rwci-unfav-bar.rwci-slow .rwci-scan-info svg {
+                color: #f59e0b !important;
+            }
+            body.rwci-unfav-mode :is(#assetsItems, .tab-pane.active) .item-card-container {
+                cursor: pointer !important;
+            }
+            .item-card-container[data-rwci-picked] .item-card-thumb-container {
+                position: relative !important;
+            }
+            .item-card-container[data-rwci-picked] .item-card-thumb-container::before {
+                content: '' !important;
+                display: block !important;
+                position: absolute !important;
+                inset: 0 !important;
+                width: auto !important;
+                height: auto !important;
+                z-index: 24 !important;
+                opacity: 1 !important;
+                border: 2.5px solid #e5484d !important;
+                border-radius: 8px !important;
+                background: rgba(229, 72, 77, 0.22) !important;
+                pointer-events: none !important;
+                box-sizing: border-box !important;
+            }
+            /* Above Avatar Item Lists' own bar, when that one is open */
+            body:has(.rail-unlisted-bar) .rwci-scan-bar {
+                bottom: 70px !important;
+            }
             .rwci-scan-info,
             .rwci-actions {
                 display: inline-flex !important;
@@ -584,6 +623,9 @@
                 pointer-events: none !important;
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
                 animation: rwci-added-fade 3s forwards !important;
+            }
+            .rwci-added.rwci-failed {
+                background: #d5393e !important;
             }
             /* Next to the "You own this item" checkmark on Favorites */
             .item-card-container:has(> .custom-owned-badge) .rwci-added {
@@ -1121,7 +1163,8 @@
         // OWN INVENTORY, FAVORITES & AVATAR PAGE: SAVE, GO THROUGH, EXPORT, IMPORT
         // ==========================================
         // Items are read from the tiles Roblox already shows you. Going through the pages only presses
-        // Roblox's own Next button, and the avatar page is only scrolled, so this script sends no requests itself.
+        // Roblox's own Next button, and the avatar page is only scrolled, so saving sends no requests. The only requests are
+        // the ones that unfavorite the items you picked, sent when you press Unfavorite.
         const KINDS = {
             owned: { label: 'Inventory', page: 'inventory', fileName: 'roblox-inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
             favorites: { label: 'Favorites', page: 'favorites', fileName: 'roblox-favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
@@ -1145,6 +1188,7 @@
         let windowEl = null;
         let lastSavedList = '';
         let clearCount = 0;
+        const unfavorited = new Set(); // their tiles stay on the page until Roblox reloads it, so they aren't saved again
         let lastCategory = { path: null, ids: '' };
 
         function readSaved(key) {
@@ -1206,11 +1250,20 @@
                 setTimeout(() => {
                     const saved = readSaved(detailsKey);
                     const savedOwned = owned ? readSaved(CACHE_KEY) : null;
-                    const missing = items.filter(item => !saved[item.key] || (savedOwned && !savedOwned[item.key]));
+                    const missing = items.filter(item => (!saved[item.key] || (savedOwned && !savedOwned[item.key])) && !(kind === 'favorites' && unfavorited.has(item.key)));
                     if (missing.length && clearCount === clearsBefore) saveItems(kind, missing);
                 }, 700 + Math.random() * 800);
             }
             return newKeys;
+        }
+
+        function forgetFavorite(key) {
+            unfavorited.add(key);
+            const details = readSaved(KINDS.favorites.detailsKey);
+            if (!details[key]) return;
+            delete details[key];
+            GM_setValue(KINDS.favorites.detailsKey, JSON.stringify(details));
+            updateTotals();
         }
 
         function savedTotal(kind) {
@@ -1275,7 +1328,7 @@
             let loading = false;
             for (const card of cards) {
                 const item = parseListCard(card, type);
-                if (!item) continue;
+                if (!item || (kind === 'favorites' && unfavorited.has(item.key))) continue;
                 // Names come first. The price and the rented badge can take a moment longer.
                 if (!item.name || !card.querySelector('.item-card-price')) loading = true;
                 if (kind === 'owned' && card.querySelector('.expiration-time-badge')) rented.push(item.key);
@@ -1403,6 +1456,7 @@
         // Saves the page you are on, once two reads in a row match (Roblox reuses tiles when it changes page)
         function scheduleListSave() {
             if (!document.querySelector('.rwci-owned-btn')) syncOwnListPage();
+            scheduleUnfavoriteMarks();
             if (isAvatarPage()) {
                 scheduleAvatarRead();
                 return;
@@ -1453,7 +1507,7 @@
 
         // --- Start, Auto & Stop ---
         function startSaving() {
-            if (run.active || getCategoryBlock()) return;
+            if (run.active || unfav.on || getCategoryBlock()) return;
             run.added = 0;
             run.seen.clear();
             continueSaving();
@@ -1462,7 +1516,7 @@
         // Start on the bar after Stop: picks up where you left off, so the counts carry on
         function continueSaving() {
             const kind = getOwnPageKind();
-            if (!kind || run.active || getCategoryBlock()) return;
+            if (!kind || run.active || unfav.on || getCategoryBlock()) return;
             Object.assign(run, { active: true, auto: false, kind, reading: true, label: '', message: '' });
             lastSavedList = '';
             closeWindow();
@@ -1669,6 +1723,7 @@
             if (!kind || (btn && btn.dataset.page !== page)) {
                 // Left the page, so whatever was open or running there ends
                 Object.assign(run, { active: false, auto: false });
+                exitUnfavorite();
                 closeWindow();
                 closeScanBar();
                 btn?.remove();
@@ -1837,6 +1892,7 @@
                 const category = onAvatar ? getAvatarTab().name : getCategory().name;
                 let blocked = '';
                 if (!isThisPage) blocked = `Start only works on your ${kind === 'owned' ? 'Inventory or Avatar page' : 'Favorites page'}, so open that first.`;
+                else if (unfav.on) blocked = 'You are picking items to unfavorite. Press Exit on the bar at the bottom of the page first.';
                 else if (run.active) blocked = 'Already saving. Use the bar at the bottom of the page to turn Auto on or to stop.';
                 else blocked = getCategoryBlock()?.reason || '';
 
@@ -1851,6 +1907,12 @@
                 } else if (kind === 'owned' && getRobloxMessage() && !blocked) {
                     note.textContent = `Roblox says "${getRobloxMessage()}" If this category won't load, you can save it from your avatar page instead.`;
                     addPageLink('avatar', 'Go to Avatar Page');
+                }
+                if (kind === 'favorites') {
+                    const why = run.active ? 'Press Stop on the bar at the bottom of the page first' : unfav.on ? 'Already picking items. Use the bar at the bottom of the page.' : '';
+                    const unfavBtn = makeButton('Unfavorite Items', '', why || 'Pick items on this page, then unfavorite them all at once', enterUnfavorite);
+                    unfavBtn.disabled = Boolean(why);
+                    actions.append(unfavBtn);
                 }
                 // Owned items saved by older versions have no name until they are seen again
                 const withDetails = Object.keys(readSaved(detailsKey)).length;
@@ -1892,6 +1954,225 @@
             }
             updateTotals();
         }
+
+        // --- Unfavorite several items at once ---
+        const UNFAVORITE_GAP_MS = 600;
+        const UNFAVORITE_SLOW_GAP_MS = 1200; // after Roblox has asked to slow down
+        const RATE_LIMIT_WAITS_MS = [5000, 10000, 20000, 35000, 60000];
+        const unfav = { on: false, running: false, cancel: false, slow: false, gap: UNFAVORITE_GAP_MS, picked: new Map(), message: '', marksTimer: null };
+        let unfavBarEl = null;
+        let csrfToken = '';
+
+        // The tile's item, or null when Roblox has no item page for it (outfits, badges, experiences...)
+        function getTileItem(card) {
+            const info = card.querySelector(ITEM_LINK_SELECTOR) ? extractItemInfo(card) : null;
+            return info ? { key: `${info.itemType}_${info.itemId}`, id: info.itemId, itemType: info.itemType } : null;
+        }
+
+        const getPageTiles = () => Array.from(isAvatarPage()
+            ? document.querySelectorAll('.tab-content .tab-pane.active .item-card-container')
+            : getListCards());
+
+        function enterUnfavorite() {
+            if (unfav.on || run.active || !getOwnPageKind()) return;
+            Object.assign(unfav, { on: true, message: '' });
+            closeWindow();
+            closeScanBar();
+            document.body.classList.add('rwci-unfav-mode');
+            refreshUnfavorite();
+        }
+
+        function exitUnfavorite() {
+            if (!unfav.on) return;
+            Object.assign(unfav, { on: false, cancel: unfav.running, message: '' });
+            unfav.picked.clear();
+            document.body.classList.remove('rwci-unfav-mode');
+            refreshUnfavorite();
+        }
+
+        // Roblox reuses tiles for other items, so the red outlines are matched to the picked items again
+        function scheduleUnfavoriteMarks() {
+            if (!unfav.on || unfav.marksTimer) return;
+            unfav.marksTimer = setTimeout(() => {
+                unfav.marksTimer = null;
+                markPickedTiles();
+            }, 50);
+        }
+
+        function markPickedTiles() {
+            document.querySelectorAll('[data-rwci-picked]').forEach(card => {
+                if (!unfav.on || !unfav.picked.has(getTileItem(card)?.key)) card.removeAttribute('data-rwci-picked');
+            });
+            if (!unfav.on || unfav.picked.size === 0) return;
+            for (const card of getPageTiles()) {
+                if (unfav.picked.has(getTileItem(card)?.key)) card.setAttribute('data-rwci-picked', '');
+            }
+        }
+
+        function refreshUnfavorite() {
+            markPickedTiles();
+            unfavBarEl?.remove();
+            unfavBarEl = null;
+            if (!unfav.on) return;
+
+            const count = unfav.picked.size;
+            unfavBarEl = document.createElement('div');
+            unfavBarEl.className = `rwci-scan-bar rwci-unfav-bar${unfav.slow ? ' rwci-slow' : ''}`;
+            unfavBarEl.innerHTML = `<span class="rwci-scan-info">${ICONS.starOff}<span class="rwci-scan-text" role="status"></span></span><span class="rwci-actions"></span>`;
+            unfavBarEl.querySelector('.rwci-scan-text').textContent = unfav.message
+                || (count ? `${count.toLocaleString()} selected` : 'Click the items you want to unfavorite');
+            const actions = unfavBarEl.querySelector('.rwci-actions');
+            if (unfav.running) {
+                actions.append(makeButton('Stop', 'rwci-danger', 'Items already unfavorited stay that way', () => { unfav.cancel = true; }));
+            } else {
+                const goBtn = makeButton(count ? `Unfavorite (${count.toLocaleString()})` : 'Unfavorite', 'rwci-danger', 'Unfavorite the selected items on Roblox', unfavoritePicked);
+                const clearBtn = makeButton('Clear', '', 'Deselect everything', () => {
+                    unfav.picked.clear();
+                    unfav.message = '';
+                    refreshUnfavorite();
+                });
+                goBtn.disabled = count === 0;
+                clearBtn.disabled = count === 0;
+                actions.append(goBtn, clearBtn, makeButton('Exit', '', 'Stop picking items', exitUnfavorite));
+            }
+            document.body.appendChild(unfavBarEl);
+        }
+
+        function setUnfavoriteText(text, slow = false) {
+            unfav.message = text;
+            unfav.slow = slow;
+            const textEl = unfavBarEl?.querySelector('.rwci-scan-text');
+            if (!textEl) return;
+            if (textEl.textContent !== text) textEl.textContent = text;
+            unfavBarEl.classList.toggle('rwci-slow', slow);
+        }
+
+        // "Unfavorited" on the item's tile for a few seconds
+        function flashOnTile(key, text, isError = false) {
+            for (const card of getPageTiles()) {
+                if (getTileItem(card)?.key !== key) continue;
+                card.querySelector('.rwci-added')?.remove();
+                const host = card.querySelector('.item-card-thumb-container') || card;
+                if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+                const flash = document.createElement('span');
+                flash.className = `rwci-added${isError ? ' rwci-failed' : ''}`;
+                flash.textContent = text;
+                host.appendChild(flash);
+                setTimeout(() => flash.remove(), ADDED_MS);
+            }
+        }
+
+        // Resolves false when you press Stop or leave the page
+        async function waitUnlessStopped(ms, onSecond) {
+            const end = Date.now() + ms;
+            while (!unfav.cancel) {
+                const left = end - Date.now();
+                if (left <= 0) return true;
+                onSecond?.(Math.ceil(left / 1000));
+                await new Promise(done => setTimeout(done, Math.min(250, left)));
+            }
+            return false;
+        }
+
+        async function sendUnfavorite(userId, item) {
+            const url = `https://catalog.roblox.com/v1/favorites/users/${userId}/${item.itemType === 'Bundle' ? 'bundles' : 'assets'}/${item.id}/favorite`;
+            const send = () => fetch(url, { method: 'DELETE', credentials: 'include', headers: csrfToken ? { 'x-csrf-token': csrfToken } : {} });
+            let res = await send();
+            // Roblox hands out a security token with the first refusal
+            if (res.status === 403 && res.headers.has('x-csrf-token')) {
+                csrfToken = res.headers.get('x-csrf-token');
+                res = await send();
+            }
+            return res;
+        }
+
+        // 'done', 'notFavorite', 'busy' (still rate limited), 'failed', or 'stopped'
+        async function unfavoriteItem(userId, item, progress) {
+            let networkErrors = 0;
+            for (let limited = 0; !unfav.cancel;) {
+                let res;
+                try {
+                    res = await sendUnfavorite(userId, item);
+                } catch {
+                    if (++networkErrors > 2) return 'failed';
+                    await waitUnlessStopped(1500);
+                    continue;
+                }
+                if (res.ok) return 'done';
+                if (res.status === 429) {
+                    if (limited >= RATE_LIMIT_WAITS_MS.length) return 'busy';
+                    const asked = Number(res.headers.get('retry-after')) * 1000;
+                    const wait = asked > 0 ? Math.min(120000, Math.max(1000, asked)) : RATE_LIMIT_WAITS_MS[limited];
+                    limited++;
+                    unfav.gap = UNFAVORITE_SLOW_GAP_MS;
+                    await waitUnlessStopped(wait, sec => setUnfavoriteText(`Roblox is limiting requests, trying again in ${sec}s · ${progress}`, true));
+                    setUnfavoriteText(`Unfavoriting ${progress}`);
+                    continue;
+                }
+                const error = (await res.json().catch(() => null))?.errors?.[0];
+                const notFavorite = res.status === 409
+                    || (res.status === 400 && (Number(error?.code) === 6 || /not\s*favorit|does not exist|doesn't exist/i.test(error?.message || '')));
+                return notFavorite ? 'notFavorite' : 'failed';
+            }
+            return 'stopped';
+        }
+
+        async function unfavoritePicked() {
+            const userId = getCurrentUserId();
+            if (unfav.running || unfav.picked.size === 0) return;
+            if (!userId) {
+                setUnfavoriteText("Couldn't tell which account you're on. Reload the page and try again");
+                return;
+            }
+
+            const queue = [...unfav.picked.values()];
+            const count = { done: 0, notFavorite: 0, busy: 0, failed: 0, stopped: 0 };
+            Object.assign(unfav, { running: true, cancel: false, gap: UNFAVORITE_GAP_MS, message: '' });
+            for (const [i, item] of queue.entries()) {
+                const progress = `${(i + 1).toLocaleString()} of ${queue.length.toLocaleString()}`;
+                unfav.message = `Unfavoriting ${progress}`;
+                refreshUnfavorite();
+                const result = await unfavoriteItem(userId, item, progress);
+                count[result]++;
+                if (result === 'done' || result === 'notFavorite') {
+                    forgetFavorite(item.key);
+                    unfav.picked.delete(item.key);
+                    flashOnTile(item.key, result === 'done' ? 'Unfavorited' : "Wasn't a favorite");
+                } else if (result !== 'stopped') {
+                    flashOnTile(item.key, 'Failed', true);
+                }
+                if (unfav.cancel || (i < queue.length - 1 && !await waitUnlessStopped(unfav.gap))) break;
+            }
+
+            const stopped = unfav.cancel && count.done + count.notFavorite + count.busy + count.failed < queue.length;
+            const left = count.busy + count.failed;
+            Object.assign(unfav, {
+                running: false,
+                cancel: false,
+                slow: false,
+                message: unfav.on ? [
+                    stopped && 'Stopped',
+                    `${count.done.toLocaleString()} unfavorited`,
+                    count.notFavorite && `${count.notFavorite.toLocaleString()} ${count.notFavorite === 1 ? "wasn't a favorite" : "weren't favorites"}`,
+                    left && `${left.toLocaleString()} failed, still selected`,
+                ].filter(Boolean).join(' · ') : '',
+            });
+            refreshUnfavorite();
+        }
+
+        // While picking, clicking a tile selects it instead of opening its page or putting it on
+        document.addEventListener('click', (e) => {
+            if (!unfav.on || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            const card = e.target.closest?.('.item-card-container');
+            if (!card || !getPageTiles().includes(card)) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (unfav.running) return;
+            const item = getTileItem(card);
+            unfav.message = item ? '' : "This one can't be unfavorited here";
+            if (item && !unfav.picked.delete(item.key)) unfav.picked.set(item.key, item);
+            refreshUnfavorite();
+        }, true);
 
         // --- Export & import ---
         function exportItems(kind) {

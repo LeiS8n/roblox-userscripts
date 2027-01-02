@@ -29,7 +29,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 | 7 | 📦 [**Roblox Item Archive Viewer**](#7-roblox-item-archive-viewer) | Browse, search, and filter Rolimon's UGC archives or your own items and favorites on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js) |
 | 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Small extras: inventory acquired dates, estimated last active, group store links, and a Marketplace button that opens the newest Head Accessories. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
 | 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Popups for notifications, item price changes, and user status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord, plus owned and favorites exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord, plus owned and favorites exports and batch unfavorite. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
 | 11 | ⚡ [**Roblox Performance Optimizer**](#11-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
 | 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
 | 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Open a creator's newest Accessories from any item page or group store. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
@@ -46,7 +46,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **Quick Access:** A **My Lists** button on `/my/avatar` and a quick-add button on item pages.
 * **Quick Equip:** Click an item to equip or unequip it. Clicking an outfit replaces everything you're wearing, while heads, shoes, and animation packs only swap that part. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
 * **Unlisted Highlighting:** Spot the items on `/my/avatar` that aren't in any list yet.
-* **Batch Unfavorite:** Select items on `/my/avatar` or in My Lists and unfavorite them all in one go, with live progress.
 * **Backups:** Import and export JSON, compatible with RoSeal. **Merge** adds the backup's items to your matching lists (including any you've since removed), while **Replace** matches the backup exactly.
 
 <ul>
@@ -204,7 +203,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
-* Saves the items on your own **Inventory**, **Favorites**, and `/my/avatar` pages. Nothing is saved until you press **Start**, it sends no requests of its own, and other people's pages are never saved.
+* Saves the items on your own **Inventory**, **Favorites**, and `/my/avatar` pages. Nothing is saved until you press **Start**, saving sends no requests, and other people's pages are never saved.
 * **Start Saving:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be, or below your avatar), then **Start**. A bar at the bottom shows what has been saved, and each page you open is added until you press **Stop**. Press **Start** on the bar to continue. New items show **Added!** on their tile for 3 seconds.
 * **Auto:** Turn on **Auto** in the bar to have it press Roblox's **Next** button for you until the last page, or scroll to the end on `/my/avatar`. It does one category at a time and is always off to begin with.
 * **If a Category Won't Load:** Roblox sometimes can't open a category of a very large inventory. Save it from `/my/avatar` instead. **Recent** is never saved, because it mixes every category together. Categories without item pages, like your outfits or **Skin Tone**, can't be saved either.
@@ -213,7 +212,8 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
 * **Discord Web:** Green checkmarks next to links for items you own.
-* **Clear:** Forget everything saved for either one from the same window. Items you no longer own or favorite aren't removed on their own, so clear and go through your pages again when you want a fresh list.
+* **Unfavorite Items:** Pick items on any of those three pages and unfavorite them all at once, with live progress. They're removed from your saved favorites too. Find it under **Favorites** in the same window.
+* **Clear:** Forget everything saved for either one from the same window. Items you lose or unfavorite anywhere else aren't removed on their own, so clear and go through your pages again when you want a fresh list.
 * **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
