@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.7
+// @version      2.1.8
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -615,6 +615,9 @@
             border-bottom: 1px solid var(--rcb-border) !important;
             flex-shrink: 0 !important;
         }
+        .rcb-add-input {
+            min-width: 0 !important;
+        }
         .rcb-prune-bar {
             display: flex !important;
             flex-wrap: wrap !important;
@@ -657,6 +660,9 @@
             color: var(--rcb-muted) !important;
             white-space: nowrap !important;
             flex-shrink: 0 !important;
+        }
+        .rcb-creator-seen::before {
+            content: '• ' !important;
         }
 
         /* Fetch Queue Status Bar */
@@ -806,11 +812,75 @@
             background: rgba(245, 158, 11, 0.16) !important;
             color: var(--rcb-warn) !important;
         }
+        .rcb-row-status-slot {
+            display: inline-flex !important;
+            min-width: 0 !important;
+        }
         .rcb-empty {
             text-align: center !important;
             padding: 40px 16px !important;
             color: var(--rcb-muted) !important;
             font-size: 13.5px !important;
+        }
+
+        /* Manager on narrow windows and phones */
+        @media (max-width: 540px) {
+            .rcb-modal {
+                height: 92vh !important;
+                max-height: none !important;
+            }
+            .rcb-modal-header {
+                padding: 9px 12px !important;
+            }
+            .rcb-modal-title {
+                flex: 1 1 calc(100% - 48px) !important;
+                order: -2 !important;
+            }
+            .rcb-mgr-close {
+                order: -1 !important;
+            }
+            .rcb-modal-controls,
+            .rcb-add-bar,
+            .rcb-prune-bar {
+                padding: 8px 12px !important;
+            }
+            .rcb-list-scroll {
+                padding: 8px 10px !important;
+            }
+            .rcb-creator-row {
+                gap: 6px !important;
+                padding: 8px !important;
+            }
+            /* The name already links to the page, and the ID is in that link */
+            .rcb-creator-row > a.rcb-icon-btn,
+            .rcb-creator-id:not(:only-child) {
+                display: none !important;
+            }
+            .rcb-creator-seen {
+                flex-shrink: 1 !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }
+            .rcb-creator-seen::before {
+                content: none !important;
+            }
+        }
+
+        /* Short windows, such as a phone held sideways */
+        @media (max-height: 520px) {
+            .rcb-backdrop {
+                padding: 6px !important;
+            }
+            .rcb-modal {
+                height: 100% !important;
+            }
+            .rcb-modal-header,
+            .rcb-modal-controls,
+            .rcb-add-bar,
+            .rcb-prune-bar {
+                padding-top: 5px !important;
+                padding-bottom: 5px !important;
+            }
         }
 
         /* Toast */
@@ -1982,7 +2052,7 @@
                     <a class="rcb-creator-name" href="${profileUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayName)}</a>
                     <div class="rcb-creator-meta">
                         <span class="rcb-creator-id">ID: ${c.id}</span>
-                        ${activeTab === 'blocked' ? `<span class="rcb-creator-seen">• ${escapeHtml(formatLastSeen(c.type, c.id))}</span>` : ''}
+                        ${activeTab === 'blocked' ? `<span class="rcb-creator-seen">${escapeHtml(formatLastSeen(c.type, c.id))}</span>` : ''}
                         <span class="rcb-row-status-slot">${status.html}</span>
                     </div>
                 </div>

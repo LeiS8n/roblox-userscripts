@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.11
+// @version      1.4.12
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -874,6 +874,26 @@
             pointer-events: none !important;
             font-family: inherit !important;
             box-sizing: border-box !important;
+        }
+
+        /* Too tall for the window: scroll the popups and keep Dismiss All in view */
+        .rnp-stack.rnp-stack-tall {
+            max-height: calc(100vh - 36px) !important;
+            max-height: calc(100dvh - 36px) !important;
+            overflow: hidden auto !important;
+            overscroll-behavior: contain !important;
+            scrollbar-width: none !important;
+        }
+        .rnp-stack.rnp-stack-tall::-webkit-scrollbar {
+            display: none !important;
+        }
+        .rnp-stack-tall > * {
+            flex-shrink: 0 !important;
+        }
+        .rnp-stack-tall > .rnp-dismiss-all-wrap {
+            position: sticky !important;
+            top: 0 !important;
+            z-index: 1 !important;
         }
 
         .rnp-dismiss-all-wrap {
@@ -2330,6 +2350,14 @@
         dismissAllWrap.style.display = activeToasts.size >= 2 ? 'flex' : 'none';
     }
 
+    function syncStackHeight(showNewest = false) {
+        if (!stackEl) return;
+        const isTall = stackEl.scrollHeight > window.innerHeight - 36;
+        stackEl.classList.toggle('rnp-stack-tall', isTall);
+        if (isTall && showNewest) stackEl.scrollTop = stackEl.scrollHeight;
+    }
+    window.addEventListener('resize', () => syncStackHeight());
+
     function dismissToastElement(toastEl) {
         if (!toastEl || toastEl.dataset.rnpClosing === '1') return;
         toastEl.dataset.rnpClosing = '1';
@@ -2345,6 +2373,7 @@
                 stackEl = null;
                 dismissAllWrap = null;
             }
+            syncStackHeight();
         }, 240);
     }
 
@@ -2475,6 +2504,7 @@
         container.appendChild(toast);
         activeToasts.add(toast);
         updateDismissAllVisibility();
+        syncStackHeight(true);
 
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {

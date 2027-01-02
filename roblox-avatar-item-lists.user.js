@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.16
+// @version      2.8.17
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1475,9 +1475,67 @@
             }
             .rail-sidebar {
                 width: 100% !important;
-                max-height: 34% !important;
+                max-height: max(44%, 215px) !important;
                 border-right: none !important;
                 border-bottom: 1px solid var(--rail-border) !important;
+            }
+            .rail-sidebar-footer {
+                padding: 7px 10px !important;
+            }
+
+            .rail-content-bar {
+                padding: 8px 12px !important;
+            }
+            .rail-content-title {
+                flex: 1 1 100% !important;
+            }
+            .rail-quick-add-wrap {
+                flex: 1 1 150px !important;
+                min-width: 0 !important;
+            }
+        }
+
+        @media (max-width: 860px) {
+            /* Header: title and close on the first row, then buttons, then the filter box */
+            .rail-modal-header {
+                gap: 7px !important;
+                padding: 9px 12px !important;
+            }
+            .rail-modal-title {
+                flex: 1 1 calc(100% - 48px) !important;
+                order: -2 !important;
+            }
+            .rail-modal-close {
+                order: -1 !important;
+            }
+            .rail-modal-header > .rail-btn {
+                padding: 6px 8px !important;
+                font-size: 12px !important;
+            }
+            .rail-search-input {
+                flex: 1 1 100px !important;
+                max-width: none !important;
+                order: 1 !important;
+            }
+            .rail-modal-header > .rail-btn-cache,
+            .rail-modal-header > .rail-btn-data {
+                order: 2 !important;
+            }
+        }
+
+        /* Short windows, such as a phone held sideways */
+        @media (max-height: 520px) {
+            .rail-backdrop {
+                padding: 6px !important;
+            }
+            .rail-modal {
+                height: 100% !important;
+            }
+            .rail-modal-header,
+            .rail-content-bar,
+            .rail-sidebar-footer {
+                padding-top: 6px !important;
+                padding-bottom: 6px !important;
             }
         }
     `);
