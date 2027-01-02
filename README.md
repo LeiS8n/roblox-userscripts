@@ -262,7 +262,7 @@ Several features and quality-of-life ideas in this collection were inspired by c
 * [**RoSeal**](https://github.com/RoSeal-Extension/RoSeal) — Inspiration for Avatar Item Lists, Catalog Creator Blocking, Inventory Acquired Dates, Search by Creator, and the Catalog Hide Owned toggle.
 * [**BTRoblox**](https://github.com/antiboomz/BTRoblox) — Inspiration for Owned Item Indicators and Embedded Profile Inventories.
 * [**Roblox+**](https://github.com/roblox-plus/extension) — Inspiration for Notification Popups.
-* **Google Gemini** — Assisted with earlier development and optimization.
+* [**Google Gemini**](https://gemini.google.com/) — Assisted with earlier development and optimization.
 * [**Claude**](https://claude.com/claude-code) — Assists with current development and maintenance.
 
 ## License
