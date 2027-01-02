@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Uncapper
 // @namespace    https://github.com/LeiS8n/roblox-userscripts
-// @version      1.0.7
+// @version      1.0.8
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
 // @license      MIT
@@ -1521,6 +1521,7 @@
 
         const newlyAdded = [];
         let pagesThisRun = 0;
+        let finished = false;
 
         try {
             while (!split.exhausted && newlyAdded.length < TARGET_UNSEEN_PER_BATCH && pagesThisRun < MAX_AUTO_SKIP_PAGES) {
@@ -1604,6 +1605,7 @@
             }
 
             setStatus(buildSplitSummaryText(split), split.hitApiCap ? 'warn' : 'normal');
+            finished = true;
         } catch (err) {
             if (err?.name === 'AbortError') {
                 if (myToken === state.runToken) {
@@ -1624,6 +1626,8 @@
                 updateControlsLoadingState();
                 updateStatusBar();
                 updateStickyState();
+                // Not after an error or Stop, so a failing request can't loop
+                if (finished) recheckAutoLoad();
             }
         }
     }
@@ -1682,6 +1686,8 @@
 
         if (!split.started) {
             loadNextBatchForSplit(split);
+        } else {
+            recheckAutoLoad();
         }
     }
 
@@ -1748,6 +1754,7 @@
         autoLoadCheckbox.addEventListener('change', () => {
             settings.autoLoad = autoLoadCheckbox.checked;
             saveSettings();
+            if (settings.autoLoad) recheckAutoLoad();
         });
         autoLoadLabel.appendChild(autoLoadCheckbox);
         autoLoadLabel.appendChild(document.createTextNode('Auto-Load'));
@@ -2127,6 +2134,18 @@
             { rootMargin: '400px 0px' },
         );
         autoLoadObserver.observe(ui.sentinel);
+    }
+
+    // The observer only reports changes, so reaching the bottom mid-load would otherwise be missed.
+    // Observing again makes it report the current position.
+    function recheckAutoLoad() {
+        if (!settings.autoLoad || !autoLoadObserver || !ui.sentinel) return;
+        const myToken = state.runToken;
+        setTimeout(() => {
+            if (myToken !== state.runToken || state.loading || !autoLoadObserver) return;
+            autoLoadObserver.unobserve(ui.sentinel);
+            autoLoadObserver.observe(ui.sentinel);
+        }, PAGE_DELAY_MS);
     }
 
     // =========================================================================

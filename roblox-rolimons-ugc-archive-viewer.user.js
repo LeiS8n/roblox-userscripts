@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.27
+// @version      1.0.28
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.27';
+    const SCRIPT_VERSION = '1.0.28';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -2248,11 +2248,21 @@
         return filtered.slice(0, Math.min(filtered.length, state.renderedCount || CHUNK_SIZE));
     }
 
+    // Roblox still generating it: retried a few times per fetch, then again on the next one
+    const THUMB_RETRY_STATES = new Set(['Pending', 'TemporarilyUnavailable']);
+    const THUMB_RETRY_DELAYS_MS = [5000, 12000, 25000];
+
+    function needsThumbFetch(key) {
+        const thumb = state.thumbCache.get(key);
+        if (!thumb) return true;
+        return !thumb.url && (THUMB_RETRY_STATES.has(thumb.state) || thumb.state === 'InReview');
+    }
+
     function computeFetchPlan(targetItems = getTargetItems()) {
         const opts = state.fetchOpts;
         const force = Boolean(state.refetchCached);
         const needThumbs = opts.thumbs
-            ? (force ? targetItems : targetItems.filter((it) => !state.thumbCache.has(it.key)))
+            ? (force ? targetItems : targetItems.filter((it) => needsThumbFetch(it.key)))
             : [];
         const needDetails = opts.details
             ? (force ? targetItems : targetItems.filter((it) => !state.detailsCache.has(it.key)))
@@ -2364,6 +2374,44 @@
             return sleepJob(delayMs, nextLabel, 'normal', token);
         };
 
+        const fetchThumbBatch = async (slice) => {
+            const reqs = slice.map((it) => ({
+                requestId: it.key,
+                targetId: Number(it.id),
+                type: it.itemType === 'Bundle' ? 'BundleThumbnail' : 'Asset',
+                size: '150x150',
+                format: 'Png',
+                isCircular: false,
+            }));
+
+            const res = await gmRequestWithBackoff({
+                method: 'POST',
+                url: 'https://thumbnails.roblox.com/v1/batch',
+                headers: { 'Content-Type': 'application/json' },
+                data: JSON.stringify(reqs),
+                responseType: 'json',
+            }, 'thumbnails', token);
+
+            const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
+            const updatedKeys = [];
+            const nowTs = Date.now();
+            for (const row of payload?.data || []) {
+                // Never swap a working thumbnail for a blank one that is still generating
+                if (!row.imageUrl && THUMB_RETRY_STATES.has(row.state) && state.thumbCache.get(row.requestId)?.url) continue;
+                state.thumbCache.set(row.requestId, {
+                    url: row.imageUrl || '',
+                    state: row.state || 'Unknown',
+                    fetchedAt: nowTs,
+                });
+                state.liveFetchedKeys.add(row.requestId);
+                updatedKeys.push(row.requestId);
+                if (row.imageUrl) fetchedThumbs++;
+            }
+
+            await idbPutKeys(updatedKeys);
+            patchRenderedCards(updatedKeys);
+        };
+
         try {
             const prof = PACE_PROFILES[state.pace] || PACE_PROFILES.safe;
 
@@ -2376,39 +2424,7 @@
                 setBusy(`Fetching thumbnails ${Math.min(i + slice.length, plan.needThumbs.length).toLocaleString()}/${plan.needThumbs.length.toLocaleString()}…`, 'normal');
                 updateFetchProgressUI();
 
-                const reqs = slice.map((it) => ({
-                    requestId: it.key,
-                    targetId: Number(it.id),
-                    type: it.itemType === 'Bundle' ? 'BundleThumbnail' : 'Asset',
-                    size: '150x150',
-                    format: 'Png',
-                    isCircular: false,
-                }));
-
-                const res = await gmRequestWithBackoff({
-                    method: 'POST',
-                    url: 'https://thumbnails.roblox.com/v1/batch',
-                    headers: { 'Content-Type': 'application/json' },
-                    data: JSON.stringify(reqs),
-                    responseType: 'json',
-                }, 'thumbnails', token);
-
-                const payload = typeof res.response === 'string' ? JSON.parse(res.response) : res.response;
-                const updatedKeys = [];
-                const nowTs = Date.now();
-                for (const row of payload?.data || []) {
-                    state.thumbCache.set(row.requestId, {
-                        url: row.imageUrl || '',
-                        state: row.state || 'Unknown',
-                        fetchedAt: nowTs,
-                    });
-                    state.liveFetchedKeys.add(row.requestId);
-                    updatedKeys.push(row.requestId);
-                    fetchedThumbs++;
-                }
-
-                await idbPutKeys(updatedKeys);
-                patchRenderedCards(updatedKeys);
+                await fetchThumbBatch(slice);
                 fetchJob.doneSteps++;
                 updateFetchProgressUI();
                 refreshDropdownSummaryIfOpen();
@@ -2572,6 +2588,33 @@
                 }
             }
 
+            // Retry thumbnails Roblox was still generating (a fixed number of rounds, never endless)
+            const stillGenerating = () => plan.needThumbs.filter((it) => {
+                const thumb = state.thumbCache.get(it.key);
+                return thumb && !thumb.url && THUMB_RETRY_STATES.has(thumb.state);
+            });
+            let waitingThumbs = stillGenerating();
+            for (const delayMs of THUMB_RETRY_DELAYS_MS) {
+                if (!waitingThumbs.length) break;
+                fetchJob.label = `Waiting on ${waitingThumbs.length.toLocaleString()} thumbnail(s)`;
+                fetchJob.totalSteps += Math.ceil(waitingThumbs.length / 100);
+                if (!(await sleepJob(delayMs, 'Roblox is still generating some thumbnails', 'normal', token))) return;
+                for (let i = 0; i < waitingThumbs.length; i += 100) {
+                    if (!(await waitWhilePaused(token))) return;
+                    await fetchThumbBatch(waitingThumbs.slice(i, i + 100));
+                    fetchJob.doneSteps++;
+                    updateFetchProgressUI();
+                    if (i + 100 < waitingThumbs.length) {
+                        const ok = await paceWait(prof.thumbMin, prof.thumbMax, 'Next thumbnail retry');
+                        if (!ok) return;
+                    }
+                }
+                waitingThumbs = stillGenerating();
+            }
+            const waitingNote = waitingThumbs.length
+                ? ` ${waitingThumbs.length.toLocaleString()} thumbnail(s) still generating on Roblox — Fetch again later to get them.`
+                : '';
+
             const parts = [];
             if (fetchedThumbs) parts.push(`${fetchedThumbs.toLocaleString()} thumbs`);
             if (fetchedDetails) parts.push(`${fetchedDetails.toLocaleString()} details`);
@@ -2580,7 +2623,7 @@
                 ? ` (.rbxm auto-skipped: ${plan.rawNeedAssetCount.toLocaleString()} > ${RBXM_AUTO_SKIP_LIMIT.toLocaleString()} limit)`
                 : '';
 
-            stopFetchJob(`Fetched ${parts.join(', ') || '0 items'}${skipNote}.`, plan.assetAutoSkipped ? 'warn' : 'ok');
+            stopFetchJob(`Fetched ${parts.join(', ') || '0 items'}${skipNote}.${waitingNote}`, plan.assetAutoSkipped || waitingNote ? 'warn' : 'ok');
 
             const detailsAffectList = fetchedDetails > 0 && (
                 typesUpdated ||
@@ -2890,7 +2933,7 @@
         const out = state.items.filter((it) => {
             if (q) {
                 if (state.scope === 'id') {
-                    if (!it.id.includes(q)) return false;
+                    if (it.id !== q) return false;
                 } else if (state.scope === 'name') {
                     if (!it.name.toLowerCase().includes(q)) return false;
                 } else if (state.scope === 'creator') {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.8
+// @version      1.4.9
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -2199,7 +2199,7 @@
 
         const payload = {
             format: 'roblox-notification-popups-backup',
-            version: '1.4.6',
+            version: typeof GM_info !== 'undefined' ? GM_info.script.version : 'unknown',
             exportedAt: new Date().toISOString(),
             trackedItems: items,
             trackedUsers: users,

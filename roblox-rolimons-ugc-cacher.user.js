@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.12
+// @version      1.4.13
 // @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.12';
+    const SCRIPT_VERSION = '1.4.13';
     const BAR_ID = 'rruc-toolbar';
     const TARGET_GUILD_ID = '415246288779608064';
     const TARGET_GUILD_PATH = `/channels/${TARGET_GUILD_ID}`;
@@ -165,6 +165,7 @@
         splitCount: 5,
         batchIndex: 0,
         lastPage: null,
+        rangeDone: false,
     };
 
     // =========================================================================
@@ -265,15 +266,86 @@
         return [...YEARLY_PRESETS, ...EVENT_PRESETS, ...customPresets];
     }
 
+    // A yearly preset's end date moves until the year is over, and batches count back from it.
+    // Its progress is therefore saved with the exact dates it was run against.
+    function getActiveYearlyPreset() {
+        return YEARLY_PRESETS.find((p) => p.id === session.activePresetId) || null;
+    }
+
+    function isYearlyRangeEdited(preset) {
+        if (cleanKeywords(session.keywords) || Number(session.stepDays) !== preset.stepDays) return true;
+        if (session.startDate === preset.startDate) {
+            return !(session.endDate === preset.endDate || session.endDate === presetProgress[preset.id]?.endDate);
+        }
+        // The "newer days only" range that follows a finished one
+        const saved = presetProgress[preset.id];
+        return !(saved && session.startDate === saved.startDate && session.endDate === saved.endDate);
+    }
+
     function syncActivePresetProgress() {
         if (session.activePresetId) {
-            presetProgress[session.activePresetId] = {
-                batchIndex: session.batchIndex,
-                lastPage: session.lastPage || null,
-            };
-            savePresetProgress();
+            const yearly = getActiveYearlyPreset();
+            if (!yearly) {
+                presetProgress[session.activePresetId] = {
+                    batchIndex: session.batchIndex,
+                    lastPage: session.lastPage || null,
+                };
+                savePresetProgress();
+            } else if (!isYearlyRangeEdited(yearly)) {
+                saveYearlyProgress(yearly);
+            }
         }
         saveSession();
+    }
+
+    function saveYearlyProgress(preset) {
+        presetProgress[preset.id] = {
+            batchIndex: session.batchIndex,
+            lastPage: session.lastPage || null,
+            startDate: session.startDate,
+            endDate: session.endDate,
+            done: Boolean(session.rangeDone),
+        };
+        savePresetProgress();
+    }
+
+    // Returns a status message when the loaded dates differ from the preset's full range
+    function loadPresetIntoSession(preset) {
+        const note = loadPresetRange(preset);
+        if (YEARLY_PRESETS.includes(preset)) saveYearlyProgress(preset);
+        return note;
+    }
+
+    function loadPresetRange(preset) {
+        session.keywords = preset.keywords || '';
+        session.startDate = preset.startDate || '';
+        session.endDate = preset.endDate || '';
+        session.stepDays = preset.stepDays || 3;
+        session.rangeDone = false;
+
+        const saved = presetProgress[preset.id];
+        session.batchIndex = saved && Number.isInteger(saved.batchIndex) ? saved.batchIndex : 0;
+        session.lastPage = saved && Number.isInteger(saved.lastPage) ? saved.lastPage : null;
+
+        if (!saved?.startDate || !saved.endDate || !YEARLY_PRESETS.includes(preset)) return '';
+
+        const hasNewerDays = saved.endDate < preset.endDate;
+        if (hasNewerDays && saved.done) {
+            // Includes the last covered day again, because it was not over yet when it was cached
+            session.startDate = saved.endDate;
+            session.batchIndex = 0;
+            session.lastPage = null;
+            return `Already cached through ${saved.endDate} — loaded only the newer days.`;
+        }
+        if (hasNewerDays && session.batchIndex === 0 && !session.lastPage && saved.startDate === preset.startDate) {
+            return '';
+        }
+        session.startDate = saved.startDate;
+        session.endDate = saved.endDate;
+        session.rangeDone = Boolean(saved.done);
+        return hasNewerDays
+            ? `Resumed your saved range (through ${saved.endDate}). Newer days load once it's finished.`
+            : '';
     }
 
     function flushCacheNow() {
@@ -2181,6 +2253,8 @@
                 session.lastPage = null;
                 if (idx + 1 < batches.length) {
                     session.batchIndex = idx + 1;
+                } else {
+                    session.rangeDone = true;
                 }
                 syncActivePresetProgress();
                 updateToolbarUI();
@@ -2200,7 +2274,15 @@
             if (autoSplitCount > 0) notes.push(`${autoSplitCount} auto-split`);
             if (hitCapCount > 0) notes.push(`${hitCapCount} hit 10k cap`);
             const noteStr = notes.length ? ` (${notes.join(', ')})` : '';
-            stopAutoPaging(`Done ${completedSplits}/${planned} split${planned === 1 ? '' : 's'}${noteStr}.`, hitCapCount > 0 ? 'warn' : 'ok');
+            const doneMsg = `Done ${completedSplits}/${planned} split${planned === 1 ? '' : 's'}${noteStr}.`;
+            const yearly = getActiveYearlyPreset();
+            let nextNote = '';
+            if (yearly && session.rangeDone && session.endDate < yearly.endDate && !isYearlyRangeEdited(yearly)) {
+                loadPresetIntoSession(yearly);
+                saveSession();
+                nextNote = ` Newer days (${session.startDate} → ${session.endDate}) are loaded — click Run to continue.`;
+            }
+            stopAutoPaging(`${doneMsg}${nextNote}`, hitCapCount > 0 ? 'warn' : 'ok');
         } catch (err) {
             stopAutoPaging(`Unexpected error: ${err?.message || err}`, 'error');
         }
@@ -2306,17 +2388,10 @@
         bypassedCapQuery = '';
         session.activePresetId = id || '';
         const preset = getAllPresets().find((p) => p.id === id);
-        if (preset) {
-            session.keywords = preset.keywords || '';
-            session.startDate = preset.startDate || '';
-            session.endDate = preset.endDate || '';
-            session.stepDays = preset.stepDays || 3;
-            const savedProg = presetProgress[preset.id];
-            session.batchIndex = savedProg && Number.isInteger(savedProg.batchIndex) ? savedProg.batchIndex : 0;
-            session.lastPage = savedProg && Number.isInteger(savedProg.lastPage) ? savedProg.lastPage : null;
-        }
+        const note = preset ? loadPresetIntoSession(preset) : '';
         saveSession();
         updateToolbarUI();
+        if (note) setAutoStatus(note, 'normal');
     }
 
     function renderBatchPanel(bar, runInfo = getPlannedRunInfo()) {
@@ -2878,6 +2953,7 @@
         const onQueryConfigChange = () => {
             bypassedCapQuery = '';
             session.lastPage = null;
+            session.rangeDone = false;
             syncActivePresetProgress();
             updateToolbarUI();
         };
@@ -2929,6 +3005,7 @@
             if (autoPaging) return;
             bypassedCapQuery = '';
             session.batchIndex = Math.max(0, (session.batchIndex || 0) - 1);
+            session.rangeDone = false;
             session.lastPage = null;
             syncActivePresetProgress();
             updateToolbarUI();
@@ -2938,6 +3015,7 @@
             bypassedCapQuery = '';
             const info = getPlannedRunInfo();
             session.batchIndex = Math.min(Math.max(0, info.batches.length - 1), (session.batchIndex || 0) + 1);
+            session.rangeDone = false;
             session.lastPage = null;
             syncActivePresetProgress();
             updateToolbarUI();
@@ -2995,6 +3073,25 @@
             updateToolbarUI();
         }
     });
+
+    // Progress saved by older versions has no dates, so take them from the session it belongs to
+    const startupYearly = getActiveYearlyPreset();
+    if (startupYearly) {
+        if (
+            !presetProgress[startupYearly.id]?.endDate &&
+            session.startDate === startupYearly.startDate &&
+            session.endDate <= startupYearly.endDate &&
+            Number(session.stepDays) === startupYearly.stepDays &&
+            !cleanKeywords(session.keywords)
+        ) {
+            saveYearlyProgress(startupYearly);
+        }
+        if (session.rangeDone && session.endDate < startupYearly.endDate && !isYearlyRangeEdited(startupYearly)) {
+            const note = loadPresetIntoSession(startupYearly);
+            saveSession();
+            if (note) setAutoStatus(note, 'normal');
+        }
+    }
 
     observer.observe(document.body, { childList: true, subtree: true });
     syncChannelState();

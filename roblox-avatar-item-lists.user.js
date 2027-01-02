@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.15
+// @version      2.8.16
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -1960,10 +1960,30 @@
     function mergeStorageData(current, incoming) {
         const base = structuredClone(current);
         const existingFlat = getAllListsFlat(base);
-        const existingByName = new Map(existingFlat.map((x) => [x.list.name.toLowerCase(), x.list]));
+        const incomingFlat = getAllListsFlat(incoming);
+        const groupKey = (group) => (group && !group.isDefault ? (group.name || '').toLowerCase() : '');
+        const stats = { addedItems: 0, newLists: 0 };
 
-        for (const { list, group } of getAllListsFlat(incoming)) {
-            const match = existingByName.get(list.name.toLowerCase());
+        // Same list = same ID, or else same name inside the same group. IDs claim their list first.
+        const matches = new Map();
+        const claimed = new Set();
+        const claim = (incomingList, isSame) => {
+            const found = existingFlat.find((x) => !claimed.has(x.list) && isSame(x));
+            if (!found) return;
+            claimed.add(found.list);
+            matches.set(incomingList, found.list);
+        };
+        for (const { list } of incomingFlat) {
+            if (list.id) claim(list, (x) => x.list.id === list.id);
+        }
+        for (const { list, group } of incomingFlat) {
+            if (matches.has(list)) continue;
+            claim(list, (x) => x.list.name.toLowerCase() === list.name.toLowerCase() && groupKey(x.group) === groupKey(group));
+        }
+
+        for (const { list, group } of incomingFlat) {
+            const match = matches.get(list);
+            if (!match) stats.newLists++;
             if (match) {
                 const seen = new Set(match.items.map((it) => `${it.type}_${it.id}`));
                 for (const it of list.items) {
@@ -1971,6 +1991,7 @@
                     if (!seen.has(k)) {
                         match.items.push({ ...it });
                         seen.add(k);
+                        stats.addedItems++;
                     }
                 }
             } else if (group && !group.isDefault) {
@@ -1994,7 +2015,6 @@
                 }
                 const newList = { ...structuredClone(list), id: uid() };
                 targetGroup.items.push(newList);
-                existingByName.set(newList.name.toLowerCase(), newList);
             } else {
                 const newList = { ...structuredClone(list), id: uid() };
                 if (base.lists.some((x) => x.type === 'Group')) {
@@ -2007,10 +2027,9 @@
                 } else {
                     base.lists.push(newList);
                 }
-                existingByName.set(newList.name.toLowerCase(), newList);
             }
         }
-        return base;
+        return { data: base, ...stats };
     }
 
     // =========================================================================
@@ -2127,25 +2146,35 @@
             a.meta ? { id: Number(a.id), meta: a.meta } : { id: Number(a.id) },
         );
 
-        await Promise.all([
-            rbxFetch('https://avatar.roblox.com/v2/avatar/set-wearing-assets', {
-                method: 'POST',
-                body: JSON.stringify({ assets: assetsPayload }),
-            }),
-            outfit.bodyColor3s && rbxFetch('https://avatar.roblox.com/v2/avatar/set-body-colors', {
-                method: 'POST',
-                body: JSON.stringify(outfit.bodyColor3s),
-            }),
-            outfit.scale && rbxFetch('https://avatar.roblox.com/v1/avatar/set-scales', {
-                method: 'POST',
-                body: JSON.stringify(outfit.scale),
-            }),
-            outfit.playerAvatarType && rbxFetch('https://avatar.roblox.com/v1/avatar/set-player-avatar-type', {
-                method: 'POST',
-                body: JSON.stringify({ playerAvatarType: outfit.playerAvatarType }),
-            }),
-        ]);
-        return outfit.name || `Outfit #${outfitId}`;
+        const applyPart = async (label, url, body) => {
+            try {
+                const res = await rbxFetch(url, { method: 'POST', body: JSON.stringify(body) });
+                if (!res.ok) return { label, failed: res.status === 429 ? 'rate limited, try again in a minute' : `error ${res.status}` };
+                const result = await res.json().catch(() => null);
+                const rejectedItems = result?.invalidAssetIds?.length || 0;
+                if (result?.success === false && !rejectedItems) return { label, failed: 'rejected by Roblox' };
+                return { label, rejectedItems };
+            } catch {
+                return { label, failed: 'network error' };
+            }
+        };
+
+        const results = await Promise.all([
+            applyPart('items', 'https://avatar.roblox.com/v2/avatar/set-wearing-assets', { assets: assetsPayload }),
+            outfit.bodyColor3s && applyPart('body colors', 'https://avatar.roblox.com/v2/avatar/set-body-colors', outfit.bodyColor3s),
+            outfit.scale && applyPart('body scale', 'https://avatar.roblox.com/v1/avatar/set-scales', outfit.scale),
+            outfit.playerAvatarType && applyPart('avatar type', 'https://avatar.roblox.com/v1/avatar/set-player-avatar-type', { playerAvatarType: outfit.playerAvatarType }),
+        ].filter(Boolean));
+
+        const name = outfit.name || `Outfit #${outfitId}`;
+        const failed = results.filter((r) => r.failed);
+        if (failed.length === results.length) {
+            throw new Error(`Could not apply outfit "${name}" (${failed[0].failed})`);
+        }
+        const problems = failed.map((r) => `${r.label} not changed (${r.failed})`);
+        const rejectedItems = results.reduce((sum, r) => sum + (r.rejectedItems || 0), 0);
+        if (rejectedItems > 0) problems.push(`${rejectedItems} item(s) could not be worn (unowned or deleted)`);
+        return { name, problems };
     }
 
     async function fetchMetadataBatch(items, onProgress, force = false) {
@@ -2313,7 +2342,7 @@
         document.body.appendChild(toast);
 
         if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toast.remove(), 2600);
+        toastTimer = setTimeout(() => toast.remove(), Math.min(8000, Math.max(2600, message.length * 60)));
     }
 
     // =========================================================================
@@ -2512,8 +2541,8 @@
         unfavoriteMode = next;
         if (!next) {
             unfavSelectedMap.clear();
-            unfavRunning = false;
-            unfavCancelRequested = false;
+            // An active run clears these itself once it has seen the cancel request
+            if (!unfavRunning) unfavCancelRequested = false;
         } else {
             closePopover();
         }
@@ -3478,9 +3507,11 @@
                 importBannerSlot.innerHTML = '';
                 return;
             }
+            const preview = mergeStorageData(stateData, pendingImport.data);
             importBannerSlot.innerHTML = `
                 <div class="rail-import-banner">
-                    <span>Ready to import <b>${pendingImport.listCount}</b> list(s) with <b>${pendingImport.itemCount}</b> item(s) from backup.</span>
+                    <span>Ready to import <b>${pendingImport.listCount}</b> list(s) with <b>${pendingImport.itemCount}</b> item(s) from backup.<br>
+                    <b>Merge</b> adds ${preview.addedItems} missing item(s) to your existing lists (including any you removed since the backup) and creates ${preview.newLists} new list(s). <b>Replace</b> makes your lists match the backup exactly.</span>
                     <div style="display:flex;gap:6px;">
                         <button type="button" class="rail-btn rail-btn-primary rail-imp-merge">Merge With Current</button>
                         <button type="button" class="rail-btn rail-btn-danger rail-imp-replace">Replace Current</button>
@@ -3489,8 +3520,9 @@
                 </div>`;
 
             importBannerSlot.querySelector('.rail-imp-merge').addEventListener('click', () => {
-                saveData(mergeStorageData(stateData, pendingImport.data), 'items');
-                showToast(`Merged ${pendingImport.listCount} list(s)`, 'success');
+                const merged = mergeStorageData(stateData, pendingImport.data);
+                saveData(merged.data, 'items');
+                showToast(`Merged: ${merged.addedItems} item(s) added to existing lists, ${merged.newLists} new list(s)`, 'success');
                 pendingImport = null;
                 renderImportBanner();
                 renderSidebar();
@@ -3697,10 +3729,14 @@
                 card.classList.add('rail-busy');
                 try {
                     if (it.type === 'UserOutfit') {
-                        const outfitName = await wearUserOutfit(it.id);
+                        const outfit = await wearUserOutfit(it.id);
                         await refreshWorn(true);
                         scheduleAvatarRedraw();
-                        showToast(`Applied outfit "${outfitName}"`, 'success');
+                        if (outfit.problems.length > 0) {
+                            showToast(`Outfit "${outfit.name}" only partly applied: ${outfit.problems.join(' • ')}`, 'error');
+                        } else {
+                            showToast(`Applied outfit "${outfit.name}"`, 'success');
+                        }
                     } else {
                         const res = await toggleWearAsset(it.id, latestMeta.assetType);
                         wornAssetIds = new Set(res.assets.map((a) => Number(a.id)));
