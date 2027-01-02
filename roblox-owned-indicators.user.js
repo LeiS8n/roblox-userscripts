@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.12.0
+// @version      1.12.1
 // @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Can unfavorite several items at once from those pages, and keeps your saved favorites up to date when you use the star on an item's page. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
@@ -1164,7 +1164,8 @@
         // ==========================================
         // Items are read from the tiles Roblox already shows you. Going through the pages only presses
         // Roblox's own Next button, and the avatar page is only scrolled, so saving sends no requests. The only requests are
-        // the ones that unfavorite the items you picked, sent when you press Unfavorite.
+        // the ones that unfavorite the items you picked, sent when you press Unfavorite (plus one that asks
+        // which account is signed in, if the page doesn't say).
         const KINDS = {
             owned: { label: 'Inventory', page: 'inventory', fileName: 'roblox-inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
             favorites: { label: 'Favorites', page: 'favorites', fileName: 'roblox-favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
@@ -2095,6 +2096,19 @@
             return res;
         }
 
+        // Some pages don't say whose account this is, so Roblox is asked instead
+        async function findUserId() {
+            const pageId = getCurrentUserId();
+            if (pageId) return pageId;
+            try {
+                const res = await fetch('https://users.roblox.com/v1/users/authenticated', { credentials: 'include' });
+                const id = res.ok ? String((await res.json())?.id ?? '') : '';
+                return /^[1-9]\d*$/.test(id) ? id : null;
+            } catch {
+                return null;
+            }
+        }
+
         // 'done', 'notFavorite', 'busy' (still rate limited), 'failed', or 'stopped'
         async function unfavoriteItem(userId, item, progress) {
             let networkErrors = 0;
@@ -2127,16 +2141,18 @@
         }
 
         async function unfavoritePicked() {
-            const userId = getCurrentUserId();
             if (unfav.running || unfav.picked.size === 0) return;
-            if (!userId) {
-                setUnfavoriteText("Couldn't tell which account you're on. Reload the page and try again");
-                return;
-            }
-
             const queue = [...unfav.picked.values()];
             const count = { done: 0, notFavorite: 0, busy: 0, failed: 0, stopped: 0 };
-            Object.assign(unfav, { running: true, cancel: false, gap: UNFAVORITE_GAP_MS, message: '' });
+            Object.assign(unfav, { running: true, cancel: false, gap: UNFAVORITE_GAP_MS, message: 'Starting...' });
+            refreshUnfavorite();
+            const userId = await findUserId();
+            if (!userId || unfav.cancel) {
+                const message = !unfav.on ? '' : unfav.cancel ? 'Stopped' : "Couldn't tell which account you're on. Check that you're signed in and try again";
+                Object.assign(unfav, { running: false, cancel: false, message });
+                refreshUnfavorite();
+                return;
+            }
             for (const [i, item] of queue.entries()) {
                 const progress = `${(i + 1).toLocaleString()} of ${queue.length.toLocaleString()}`;
                 unfav.message = `Unfavoriting ${progress}`;
