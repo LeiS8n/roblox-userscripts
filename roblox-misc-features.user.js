@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.2.0
-// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates (loaded with a button), Estimated Last Active in profile About dialogs, and group names on the Catalog that open the group's store.
+// @version      1.3.0
+// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates (loaded with a button), Estimated Last Active in profile About dialogs, group names on the Catalog that open the group's store, and a Marketplace button that opens the newest Head Accessories.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
@@ -1164,12 +1164,60 @@
     })();
 
     // =========================================================================
+    // 2D. FEATURE MODULE: THE MARKETPLACE BUTTON OPENS THE NEWEST HEAD ACCESSORIES
+    // =========================================================================
+    const MarketplaceButtonFeature = (() => {
+        // Head Accessories, all sales types, Recently Created
+        const DESTINATION = '?taxonomy=thukPQUFe5EHxRrtsgq43u&salesTypeFilter=1&SortType=3';
+        // Roblox has one button for wide windows and one for narrow ones
+        const BUTTON_IDS = ['nav-marketplace-md-link', 'nav-marketplace-sm-link'];
+
+        let observer = null;
+        const changedButtons = new Map(); // button -> Roblox's own link
+
+        function update() {
+            if (!observer) return;
+            for (const id of BUTTON_IDS) {
+                const button = document.getElementById(id);
+                const href = button?.getAttribute('href') || '';
+                // Only the plain Catalog link, which can start with a language like /es/
+                if (!/^(?:https:\/\/www\.roblox\.com)?\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?catalog\/?$/i.test(href)) continue;
+                changedButtons.set(button, href);
+                button.setAttribute('href', href.replace(/\/$/, '') + DESTINATION);
+            }
+        }
+
+        function enable() {
+            if (observer) return;
+            // Roblox adds the top bar after the page loads, and can rebuild it
+            observer = new MutationObserver(update);
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+            update();
+        }
+
+        function disable() {
+            observer?.disconnect();
+            observer = null;
+            for (const [button, href] of changedButtons) button.setAttribute('href', href);
+            changedButtons.clear();
+        }
+
+        return {
+            key: 'marketplaceButton',
+            label: 'Marketplace Button Opens the Newest Head Accessories',
+            enable,
+            disable,
+        };
+    })();
+
+    // =========================================================================
     // 3. FEATURE REGISTRY & SPA HOOKS
     // =========================================================================
     const FEATURES = [
         InventoryAcquiredDatesFeature,
         ProfileLastActiveFeature,
         CatalogGroupStoreLinksFeature,
+        MarketplaceButtonFeature,
         // Future public misc features go here
     ];
 
