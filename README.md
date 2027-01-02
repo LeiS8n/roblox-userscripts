@@ -4,6 +4,8 @@ A collection of standalone, privacy-friendly userscripts for the Roblox Catalog,
 
 All scripts work independently (no external extensions required), support localized Roblox URLs (e.g., `/es/`, `/fr/`, `/zh-hans/`), work on both desktop and mobile browsers, and support automatic updates.
 
+**Jump to:** [Installation](#installation) · [Scripts](#scripts) · [Presets & Shared Archives](#presets--shared-archives) · [Privacy & Security](#privacy--security) · [Credits](#credits)
+
 ## Installation
 
 1. Install a userscript manager such as [**Violentmonkey**](https://violentmonkey.github.io/) (recommended for desktop and mobile) or [**Tampermonkey**](https://www.tampermonkey.net/).
@@ -12,25 +14,37 @@ All scripts work independently (no external extensions required), support locali
 
 ## Scripts
 
+Click a script's name to jump to its details, or **Install** to add it right away.
+
 | # | Script | Summary | Install |
 | :-: | :--- | :--- | :-: |
-| 1 | 🗂️ [**Roblox Avatar Item Lists**](#1-roblox-avatar-item-lists) | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
-| 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users, groups, or title keywords, allowlist creators or keywords with thumbnail badges, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
-| 3 | 🎨 [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
-| 4 | 🔓 [**Roblox Catalog Uncapper**](#4-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
-| 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
-| 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| 7 | 🧩 [**Roblox Misc Features**](#7-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
-| 8 | 🔔 [**Roblox Notification Popups**](#8-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications, tracked item price changes, and tracked user online/in-game status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| 9 | ✅ [**Roblox Owned Indicators**](#9-roblox-owned-indicators) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| 10 | ⚡ [**Roblox Performance Optimizer**](#10-roblox-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog and Avatar Editor scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
-| 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | `/catalog` viewer for Rolimon's UGC JSON archives with sticky filters, saved browser Library & auto-load, tile-anchored bookmarks, split merged exports, paced bulk fetching, and local `.rbxm` transparency inspection. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
-| 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Caches Rolimon's `#new-ugc` notifier embeds from Discord search with date splits, keyword filters, progress bars, error recovery, and chunked JSON exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
-| 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Adds a magnifying glass button to the item page header to open the creator's Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| 1 | 🗂️ [**Roblox Avatar Item Lists**](#1-roblox-avatar-item-lists) | Organize avatar items and outfits into custom lists and groups. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
+| 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items by creator, group, or title keyword. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
+| 3 | 🎨 [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Color-code creators that appear more than once on a catalog page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
+| 4 | 🔓 [**Roblox Catalog Uncapper**](#4-roblox-catalog-uncapper) | Browse past Roblox's 1,000-item catalog limit. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
+| 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Copy item IDs or formatted Discord notifier templates in one click. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
+| 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Show a user's public inventory right on their profile page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
+| 7 | 🧩 [**Roblox Misc Features**](#7-roblox-misc-features) | Small extras: inventory acquired dates and estimated last active. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| 8 | 🔔 [**Roblox Notification Popups**](#8-roblox-notification-popups) | Popups for notifications, item price changes, and user status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
+| 9 | ✅ [**Roblox Owned Indicators**](#9-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 10 | ⚡ [**Roblox Performance Optimizer**](#10-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
+| 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | Browse, search, and filter Rolimon's UGC archives on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
+| 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
+| 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Open a creator's newest Accessories from any item page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
+Click **Features** under any script to expand it.
+
 ### 1. Roblox Avatar Item Lists
+
+Organize avatar items and outfits into custom lists and groups.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
 * Standalone replacement for RoSeal's Avatar Item Lists.
@@ -48,9 +62,17 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 2. Roblox Catalog Creator Blocker
+
+Hide catalog items by creator, group, or title keyword.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
 * Hide catalog items from specific Users, Groups, or title keywords on `/catalog` and `/marketplace`.
@@ -69,9 +91,17 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 3. Roblox Catalog Duplicate Creator Highlighter
+
+Color-code creators that appear more than once on a catalog page.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
 * Automatically detects when the same creator appears multiple times on a catalog page.
@@ -79,9 +109,17 @@ All scripts work independently (no external extensions required), support locali
 * Right-click (or long-press on mobile) a highlighted creator name to dismiss its tile gradient highlight while keeping the count bubble and colored name intact.
 * Automatically disables itself when filtering by a single creator.
 
----
+</details>
 
 ### 4. Roblox Catalog Uncapper
+
+Browse past Roblox's 1,000-item catalog limit.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
@@ -93,9 +131,17 @@ All scripts work independently (no external extensions required), support locali
 * **Manual or Auto-Load + Rate-Limit Safe:** Load batches on demand with **Load More** or toggle **Auto-Load**, with batched thumbnails, automatic HTTP 429 cooldown retries, and a **Stop** button.
 * **Native Card Compatibility:** Renders standard Roblox catalog cards synced to your live grid columns so other catalog userscripts and extensions (such as Duplicate Creator Highlighter, Creator Blocker, and Owned Indicators) continue working on uncapped tiles.
 
----
+</details>
 
 ### 5. Roblox Discord Notifier Helper
+
+Copy item IDs or formatted Discord notifier templates in one click.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
@@ -109,17 +155,32 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 6. Roblox Embedded Profile Inventory
+
+Show a user's public inventory right on their profile page.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features</b></summary>
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
 * Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
 
----
+</details>
 
 ### 7. Roblox Misc Features
+
+Small extras: inventory acquired dates and estimated last active.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
@@ -134,9 +195,17 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 8. Roblox Notification Popups
+
+Popups for notifications, item price changes, and user status.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
@@ -154,9 +223,17 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 9. Roblox Owned Indicators
+
+Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
@@ -173,18 +250,33 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 10. Roblox Performance Optimizer
+
+Smoother deep scrolling in the Catalog and Avatar Editor.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features</b></summary>
 
 * Designed for deep infinite scrolling on `/catalog`, `/marketplace`, and `/my/avatar` (especially helpful on mobile devices and during large Owned Indicators caching runs).
 * **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM (while excluding open Avatar Editor popovers so menus aren't clipped).
 * **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen, late-loaded, and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
 * **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog and avatar grids.
 
----
+</details>
 
 ### 11. Roblox Rolimon's UGC Archive Viewer
+
+Browse, search, and filter Rolimon's UGC archives on `/catalog`.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
 * Standalone `/catalog` viewer for browsing imported Rolimon's UGC JSON archives in RAM (clears on refresh or **Unload RAM**), with an optional browser **Library** (IndexedDB) for storing and auto-loading archive and fetched-cache files.
@@ -202,9 +294,17 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 12. Roblox Rolimon's UGC Discord Cacher
+
+Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
 
 * Safely caches Rolimon's UGC notifier embeds directly from Discord web search (zero Roblox API calls) into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
@@ -221,13 +321,23 @@ All scripts work independently (no external extensions required), support locali
 
 </details>
 
----
+</details>
 
 ### 13. Roblox Search by Creator
+
+Open a creator's newest Accessories from any item page.
+
+[**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) · [Back to list](#scripts)
+
+<details>
+<summary><b>Features & screenshots</b></summary>
+
 <img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
+
+</details>
 
 ## Presets & Shared Archives
 
