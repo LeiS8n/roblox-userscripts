@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.11.2
+// @version      1.11.3
 // @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
@@ -1777,7 +1777,6 @@
             } else {
                 actions.append(
                     makeButton('Start', 'rwci-go rwci-bar-start', '', continueSaving),
-                    makeButton('Open', '', 'Open the Inventory & Favorites window', openWindow),
                     makeButton('Close', '', 'Close this bar', closeScanBar),
                 );
             }
