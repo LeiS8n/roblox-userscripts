@@ -137,7 +137,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
 * Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
-* **Your Own Items:** Also opens the **Owned Items** and **Favorites** exports from [**Owned Indicators**](#10-roblox-owned-indicators).
+* **Your Own Items:** Also opens the **Inventory** and **Favorites** exports from [**Owned Indicators**](#10-roblox-owned-indicators).
 * **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files. Roblox's own search and cart are hidden while it's open. Click **UGC Archive** in the toolbar to go back.
 * **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Turn on **Whole words** (the icon inside the search box) so "sign" finds "Stop Sign" but not "Signs" or "Designer".
 * **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
@@ -203,7 +203,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * Remembers the items on your own **Inventory** and **Favorites** pages as you browse them, with their name, creator, and price. It sends no requests of its own, and other people's pages are never saved.
-* **Save a Whole Category:** Click **Owned Items** or **Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
+* **Save a Whole Category:** Click **Inventory** or **Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
 * **Export & Import:** Owned items and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer).
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.

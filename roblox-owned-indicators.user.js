@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.8.0
+// @version      1.8.1
 // @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. Saves your owned items and favorites page by page from your own Inventory and Favorites, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
@@ -1086,8 +1086,8 @@
         // Items are read from the tiles Roblox already shows you. Going through the pages only presses
         // Roblox's own Next button, so this script sends no requests itself.
         const KINDS = {
-            owned: { label: 'Owned Items', page: 'inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
-            favorites: { label: 'Favorites', page: 'favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
+            owned: { label: 'Inventory', page: 'inventory', fileName: 'roblox-inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
+            favorites: { label: 'Favorites', page: 'favorites', fileName: 'roblox-favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
         };
         const CREATOR_LINK_SELECTOR = 'a.creator-name, .item-card-creator a[href*="/users/"], .item-card-creator a[href*="/groups/"], .item-card-creator a[href*="/communities/"]';
         const TICK_MS = 150;
@@ -1501,16 +1501,16 @@
                     result.textContent = `Exported ${exportItems(kind).toLocaleString()} items.`;
                 });
                 exportBtn.disabled = withDetails === 0;
-                const clearBtn = makeButton('Clear', '', `Forget all saved ${label.toLowerCase()}`, () => {
+                const clearBtn = makeButton('Clear', '', `Forget everything saved under ${label}`, () => {
                     actions.textContent = '';
-                    note.textContent = `Forget all ${savedTotal(kind).toLocaleString()} saved ${label.toLowerCase()}?`;
+                    note.textContent = `Forget all ${savedTotal(kind).toLocaleString()} items saved under ${label}?`;
                     actions.append(
                         makeButton('Clear', 'rwci-danger', 'This cannot be undone', () => { clearItems(kind); showActions(); result.textContent = 'Cleared.'; }),
                         makeButton('Cancel', '', 'Keep them', showActions),
                     );
                 });
                 clearBtn.disabled = savedTotal(kind) === 0;
-                actions.append(exportBtn, makeButton('Import', '', `Add items from a ${label} export`, () => pickImportFile(kind, (message) => {
+                actions.append(exportBtn, makeButton('Import', '', `Add items from an exported ${label} file`, () => pickImportFile(kind, (message) => {
                     showActions();
                     result.textContent = message;
                 })), clearBtn);
@@ -1542,7 +1542,7 @@
             const blob = new Blob([JSON.stringify({ format: KINDS[kind].format, exportedAt, count: items.length, items })], { type: 'application/json' });
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
-            link.download = `${KINDS[kind].format}_${exportedAt.slice(0, 10)}_${items.length}.json`;
+            link.download = `${KINDS[kind].fileName}_${exportedAt.slice(0, 10)}_${items.length}.json`;
             document.body.appendChild(link);
             link.click();
             link.remove();
@@ -1583,11 +1583,11 @@
                     const parsed = JSON.parse(await file.text());
                     const otherKind = Object.keys(KINDS).find(k => k !== kind);
                     if (parsed?.format === KINDS[otherKind].format) {
-                        onDone(`That file holds ${KINDS[otherKind].label}, so nothing was added. Use Import under ${KINDS[otherKind].label} instead.`);
+                        onDone(`That is the ${KINDS[otherKind].label} file, so nothing was added. Use Import under ${KINDS[otherKind].label} instead.`);
                         return;
                     }
                     if (parsed?.format !== KINDS[kind].format || !Array.isArray(parsed.items)) {
-                        onDone(`That is not a ${KINDS[kind].label} export, so nothing was added.`);
+                        onDone(`That is not an exported ${KINDS[kind].label} file, so nothing was added.`);
                         return;
                     }
                     const items = parsed.items.map(cleanImportedItem).filter(Boolean);

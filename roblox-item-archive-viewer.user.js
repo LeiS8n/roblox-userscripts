@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Item Archive Viewer
 // @namespace    roblox-item-archive-viewer
-// @version      1.1.0
-// @description  /catalog & /marketplace viewer for Rolimon's UGC archives and your own Owned Items & Favorites exports, mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
+// @version      1.1.1
+// @description  /catalog & /marketplace viewer for Rolimon's UGC archives and your own Inventory & Favorites exports, mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
 // @match        *://*.roblox.com/catalog*
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.1.0';
+    const SCRIPT_VERSION = '1.1.1';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -2814,7 +2814,7 @@
                 creatorUrl: !creatorUrl || isTrustedLink(creatorUrl) ? creatorUrl : null,
                 publishedAt,
                 ts,
-                // Set for Owned Items & Favorites exports, whose type is only the category name from the page
+                // Set for Inventory & Favorites exports, whose type is only the category name from the page
                 source: raw.source === 'owned' || raw.source === 'favorites' ? raw.source : null,
                 url: isTrustedLink(raw.url) ? raw.url : `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
                 _search: `${name} ${creatorName} ${rawType} ${id}`.toLowerCase(),
@@ -5318,7 +5318,7 @@
         bar.id = BAR_ID;
         bar.innerHTML = `
             <div class="ruc-row">
-                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archives, Owned Items or Favorites exports, fetched-cache sidecar files, or several together">Import JSONs</button>
+                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archives, Inventory or Favorites exports, fetched-cache sidecar files, or several together">Import JSONs</button>
                 <div class="ruc-menu-wrap ruc-lib-wrap">
                     <button type="button" class="ruc-btn ruc-lib-menu-btn" title="Manage saved archive &amp; fetched-cache files in browser IndexedDB (load, auto-load, delete)">
                         <span class="ruc-dot-green ruc-hidden"></span><span>Library</span><span class="ruc-lib-count"></span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
@@ -5539,7 +5539,7 @@
             const emptyBox = document.createElement('div');
             emptyBox.className = 'ruc-empty-drop';
             emptyBox.innerHTML = `
-                <div>Drop Rolimon's UGC archives, Owned Items or Favorites exports, or fetched-cache sidecar <b>.json</b> files here.</div>
+                <div>Drop Rolimon's UGC archives, Inventory or Favorites exports, or fetched-cache sidecar <b>.json</b> files here.</div>
                 <div class="ruc-empty-actions">
                     <button type="button" class="ruc-btn ruc-btn-primary ruc-empty-choose">Choose JSON Files</button>
                     <label class="ruc-switch-row" style="font-size:11.5px;font-weight:500;">
