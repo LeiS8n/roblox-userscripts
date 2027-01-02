@@ -155,7 +155,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 * Shows Discord-style popups for your Roblox notifications without opening the bell or marking anything as read.
 * **Settings:** Click **Popups** in the Notifications bell header to manage popups, desktop alerts, sound, and **Background Check**.
-* **Background Check (Off by Default):** Alerts normally update when a page loads. Turn this on to keep checking while a Roblox tab is open.
+* **Background Check (Off by Default):** Alerts normally update when a page loads. Turn this on to keep checking while a Roblox tab is open. With several tabs open, they take turns, so extra tabs don't mean extra checks.
 * **Item Price Alerts:** Track items, bundles, and Limiteds by ID or link. **Price Drops Only** is on by default; turn it off to also hear about price increases and items going off sale.
 * **User Status Alerts:** Track users by ID, `@username`, or profile link. **In-Game Only** is on by default; turn it off to also hear about Online, In Studio, and Offline changes.
 * **No Repeat Alerts:** Each alert shows once, even with several tabs open.

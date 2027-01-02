@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.12
+// @version      1.4.13
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -25,6 +25,9 @@
     // =========================================================================
     const SETTINGS_KEY = 'roblox_notif_popups_settings_v1';
     const STATE_KEY = 'roblox_notif_popups_state_v1';
+    // Each time is saved on its own, so tabs saving at the same moment can't undo each other's
+    const TIMING_FIELDS = ['lastPollAt', 'lastPriceCheckAt', 'priceBackoffUntil', 'lastUserCheckAt', 'userBackoffUntil'];
+    const timingKey = (field) => `roblox_notif_popups_${field}_v1`;
     const TRACKED_ITEMS_KEY = 'roblox_notif_popups_tracked_items_v1';
     const TRACKED_USERS_KEY = 'roblox_notif_popups_tracked_users_v1';
     const ACTIVE_TAB_KEY = 'roblox_notif_popups_active_tab_v1';
@@ -52,6 +55,9 @@
     const MIN_USER_CHECK_MIN = 1;
     const MAX_USER_CHECK_MIN = 1440;
     const DEFAULT_USER_CHECK_MIN = 2;
+
+    // How often to look at the clock. This sends nothing; requests still wait for the "Check every" time.
+    const DUE_CHECK_MS = 15000;
 
     const DEFAULT_SETTINGS = {
         inPageToasts: true,
@@ -123,31 +129,23 @@
     }
 
     function loadState() {
+        let parsed = {};
         try {
             const raw = GM_getValue(STATE_KEY, null);
-            const parsed = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {};
-            return {
-                initialized: Boolean(parsed.initialized),
-                baselineTs: Number.isFinite(Number(parsed.baselineTs)) ? Number(parsed.baselineTs) : 0,
-                seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds.filter((x) => typeof x === 'string') : [],
-                lastPollAt: Number.isFinite(Number(parsed.lastPollAt)) ? Number(parsed.lastPollAt) : 0,
-                lastPriceCheckAt: Number.isFinite(Number(parsed.lastPriceCheckAt)) ? Number(parsed.lastPriceCheckAt) : 0,
-                priceBackoffUntil: Number.isFinite(Number(parsed.priceBackoffUntil)) ? Number(parsed.priceBackoffUntil) : 0,
-                lastUserCheckAt: Number.isFinite(Number(parsed.lastUserCheckAt)) ? Number(parsed.lastUserCheckAt) : 0,
-                userBackoffUntil: Number.isFinite(Number(parsed.userBackoffUntil)) ? Number(parsed.userBackoffUntil) : 0,
-            };
-        } catch {
-            return {
-                initialized: false,
-                baselineTs: 0,
-                seenIds: [],
-                lastPollAt: 0,
-                lastPriceCheckAt: 0,
-                priceBackoffUntil: 0,
-                lastUserCheckAt: 0,
-                userBackoffUntil: 0,
-            };
-        }
+            parsed = (raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : {}) || {};
+        } catch {}
+
+        const state = {
+            initialized: Boolean(parsed.initialized),
+            baselineTs: Number.isFinite(Number(parsed.baselineTs)) ? Number(parsed.baselineTs) : 0,
+            seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds.filter((x) => typeof x === 'string') : [],
+        };
+        TIMING_FIELDS.forEach((field) => {
+            // Versions before 1.4.13 kept these times inside the state itself
+            const value = Number(GM_getValue(timingKey(field), parsed[field]));
+            state[field] = Number.isFinite(value) ? value : 0;
+        });
+        return state;
     }
 
     function loadTrackedItems() {
@@ -190,7 +188,13 @@
             next.seenIds = next.seenIds.slice(-MAX_SEEN_IDS);
         }
         sharedState = next;
-        GM_setValue(STATE_KEY, JSON.stringify(sharedState));
+
+        const timings = Object.keys(partial).filter((field) => TIMING_FIELDS.includes(field));
+        timings.forEach((field) => GM_setValue(timingKey(field), next[field]));
+        if (timings.length < Object.keys(partial).length) {
+            const { initialized, baselineTs, seenIds } = next;
+            GM_setValue(STATE_KEY, JSON.stringify({ initialized, baselineTs, seenIds }));
+        }
     }
 
     function saveTrackedItems(nextItems) {
@@ -2693,10 +2697,29 @@
         }
     }
 
+    // With several Roblox tabs open, only one may run a check at a time; the others skip their turn
+    function runInOneTab(name, check) {
+        if (!navigator.locks) return check();
+        return navigator.locks.request(`rnp-${name}`, { ifAvailable: true }, async (lock) => {
+            if (!lock) return;
+            await check();
+            // Give the other tabs a moment to see the new "last checked" time
+            await new Promise((r) => setTimeout(r, 500));
+        });
+    }
+
+    function checkPricesIfDue() {
+        runInOneTab('price-check', () => checkTrackedItemPrices({ force: false }));
+    }
+
+    function checkUsersIfDue() {
+        runInOneTab('user-check', () => checkTrackedUsersPresence({ force: false }));
+    }
+
     function runAllChecks(opts = {}) {
         checkForNewNotifications(opts);
-        checkTrackedItemPrices({ force: false });
-        checkTrackedUsersPresence({ force: false });
+        checkPricesIfDue();
+        checkUsersIfDue();
     }
 
     function syncPollingTimer() {
@@ -2714,16 +2737,11 @@
         }
         if (settings.backgroundPolling) {
             pollTimer = setInterval(() => {
-                checkForNewNotifications({ fromPoll: true });
+                runInOneTab('notification-check', () => checkForNewNotifications({ fromPoll: true }));
             }, settings.backgroundPollSec * 1000);
 
-            pricePollTimer = setInterval(() => {
-                checkTrackedItemPrices({ force: false });
-            }, settings.priceCheckMin * 60 * 1000);
-
-            userPollTimer = setInterval(() => {
-                checkTrackedUsersPresence({ force: false });
-            }, settings.userCheckMin * 60 * 1000);
+            pricePollTimer = setInterval(checkPricesIfDue, DUE_CHECK_MS);
+            userPollTimer = setInterval(checkUsersIfDue, DUE_CHECK_MS);
         }
     }
 
@@ -3666,8 +3684,6 @@
     scanForBellHeaders(document);
     syncPollingTimer();
     waitForFullPageLoad().then(() => {
-        checkForNewNotifications({ force: true });
-        checkTrackedItemPrices({ force: false });
-        checkTrackedUsersPresence({ force: false });
+        runAllChecks({ force: true });
     });
 })();
