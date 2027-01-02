@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.11.1
+// @version      1.11.2
 // @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
@@ -1141,6 +1141,7 @@
         const run = { active: false, auto: false, autoId: 0, kind: null, seen: new Set(), added: 0, reading: false, label: '', message: '', messageFor: '' };
         let listSaveTimer = null;
         let scanBarEl = null;
+        let stoppedBarTimer = null;
         let windowEl = null;
         let lastSavedList = '';
         let clearCount = 0;
@@ -1330,6 +1331,7 @@
         const avatarCards = () => getAvatarTab().pane?.querySelectorAll('.item-card-container') || [];
 
         function scheduleAvatarRead() {
+            refreshStoppedBar();
             if (!run.active || avatarReadTimer) return;
             const { name } = getAvatarTab();
             avatarReadTimer = setTimeout(() => {
@@ -1405,6 +1407,7 @@
                 scheduleAvatarRead();
                 return;
             }
+            refreshStoppedBar();
             if (!run.active || run.auto || listSaveTimer) return;
             let before = '';
             let reads = 0;
@@ -1450,10 +1453,17 @@
 
         // --- Start, Auto & Stop ---
         function startSaving() {
+            if (run.active || getCategoryBlock()) return;
+            run.added = 0;
+            run.seen.clear();
+            continueSaving();
+        }
+
+        // Start on the bar after Stop: picks up where you left off, so the counts carry on
+        function continueSaving() {
             const kind = getOwnPageKind();
             if (!kind || run.active || getCategoryBlock()) return;
-            Object.assign(run, { active: true, auto: false, kind, added: 0, reading: true, label: '', message: '' });
-            run.seen.clear();
+            Object.assign(run, { active: true, auto: false, kind, reading: true, label: '', message: '' });
             lastSavedList = '';
             closeWindow();
             showScanBar();
@@ -1711,7 +1721,7 @@
 
         // What the bar says before the counts
         function getScanStatus() {
-            if (!run.active) return run.message;
+            if (!run.active) return getCategoryBlock() ? `${run.message}. ${getCategoryBlock().short}` : run.message;
             if (run.auto) return run.label || getPageLabel() || 'Going through the pages';
             const block = getCategoryBlock();
             if (block) return block.short;
@@ -1728,15 +1738,29 @@
             const text = `${getScanStatus()} · ${run.seen.size.toLocaleString()} checked · ${run.added.toLocaleString()} new`;
             if (textEl.textContent !== text) textEl.textContent = text;
 
+            const block = getCategoryBlock();
+            const startBtn = scanBarEl.querySelector('.rwci-bar-start');
+            if (startBtn) {
+                startBtn.disabled = Boolean(block);
+                startBtn.title = block?.reason || 'Keep saving the items on the pages you open';
+            }
             const autoBtn = scanBarEl.querySelector('.rwci-auto');
             if (!autoBtn) return;
-            const block = getCategoryBlock();
             const label = `Auto: ${run.auto ? 'On' : 'Off'}`;
             if (autoBtn.textContent !== label) autoBtn.textContent = label;
             autoBtn.setAttribute('aria-checked', String(run.auto));
             autoBtn.classList.toggle('rwci-go', run.auto);
             autoBtn.disabled = Boolean(block) && !run.auto;
             autoBtn.title = block?.reason || (isAvatarPage() ? 'Scroll to the end of this category for you' : 'Press Next for you until the last page');
+        }
+
+        // After Stop nothing is read, but Start still has to follow the category you have open
+        function refreshStoppedBar() {
+            if (run.active || !scanBarEl || stoppedBarTimer) return;
+            stoppedBarTimer = setTimeout(() => {
+                stoppedBarTimer = null;
+                refreshScanBar();
+            }, AVATAR_SAVE_MS);
         }
 
         function showScanBar() {
@@ -1752,7 +1776,8 @@
                 actions.append(autoBtn, makeButton('Stop', 'rwci-danger', 'Stop saving. Everything found so far stays saved', stopSaving));
             } else {
                 actions.append(
-                    makeButton('Open', 'rwci-go', 'Open the Inventory & Favorites window', openWindow),
+                    makeButton('Start', 'rwci-go rwci-bar-start', '', continueSaving),
+                    makeButton('Open', '', 'Open the Inventory & Favorites window', openWindow),
                     makeButton('Close', '', 'Close this bar', closeScanBar),
                 );
             }
