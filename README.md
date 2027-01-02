@@ -278,6 +278,7 @@ Optional JSON presets and archives are hosted in the [**Presets & Shared Archive
 
 * **Local Storage Only:** All saved lists, blocked/allowed creators, bookmarks, settings, and caches are stored strictly in your browser via your userscript manager (`GM_getValue`/`GM_setValue`) or standard browser storage (`localStorage`, `sessionStorage`, and `IndexedDB` for the Archive Viewer's Browser Library and fetch cache).
 * **No Third-Party Data Collection:** Scripts only make network requests to official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when browsing Fandom Wiki categories). The only external library loaded is the pinned open-source [`fzstd@0.1.1`](https://www.jsdelivr.com/package/npm/fzstd) package from `cdn.jsdelivr.net` (via `@require` in **Roblox Rolimon's UGC Archive Viewer**) for local in-browser Zstd `.rbxm` decompression—no user data is ever sent to it.
+* **Imported Files Are Untrusted:** Imported archives and backups can only link to Roblox or Rolimon's and only load images from Roblox's image servers (`*.rbxcdn.com`). Anything else is ignored.
 * **Minimal Permissions:** No `unsafeWindow`, no `document.cookie` access, and no analytics or tracking. Only **Roblox Rolimon's UGC Archive Viewer** requests `GM_xmlhttpRequest`, strictly locked via `@connect` to Roblox and `*.rbxcdn.com` domains.
 
 ## Credits

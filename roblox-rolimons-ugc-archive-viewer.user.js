@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.28
+// @version      1.0.29
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.28';
+    const SCRIPT_VERSION = '1.0.29';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1428,7 +1428,7 @@
             let loaded = 0;
             for (const row of rows) {
                 if (!row || !row.key) continue;
-                if (row.thumb && shouldApplyFetchedEntry(state.thumbCache.get(row.key), row.thumb, true)) {
+                if (row.thumb && (!row.thumb.url || isTrustedImage(row.thumb.url)) && shouldApplyFetchedEntry(state.thumbCache.get(row.key), row.thumb, true)) {
                     state.thumbCache.set(row.key, row.thumb);
                 }
                 if (row.details && shouldApplyFetchedEntry(state.detailsCache.get(row.key), row.details, true)) {
@@ -1601,6 +1601,19 @@
 
     function randInt(min, max) {
         return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    // Archive files can come from anyone, so links may only open Roblox or Rolimon's,
+    // and pictures may only load from Roblox's image servers.
+    const TRUSTED_LINK_RE = /^https:\/\/(?:[a-z0-9-]+\.)*(?:roblox|rolimons)\.com(?:[/?#]|$)/i;
+    const TRUSTED_IMAGE_RE = /^https:\/\/(?:[a-z0-9-]+\.)*rbxcdn\.com\//i;
+
+    function isTrustedLink(url) {
+        return typeof url === 'string' && TRUSTED_LINK_RE.test(url);
+    }
+
+    function isTrustedImage(url) {
+        return typeof url === 'string' && TRUSTED_IMAGE_RE.test(url);
     }
 
     function escapeHtml(s) {
@@ -2661,7 +2674,7 @@
             const name = String(raw.name || `Item ${id}`);
             const rawType = String(raw.rawType || 'Unknown');
             const creatorName = String(raw.creatorName || '');
-            const creatorUrl = raw.creatorUrl || '';
+            const creatorUrl = String(raw.creatorUrl || '');
             let creatorType = raw.creatorType || 'Unknown';
             let creatorId = raw.creatorId || null;
             if ((!creatorId || creatorType === 'Unknown') && creatorUrl) {
@@ -2683,10 +2696,10 @@
                 creatorName,
                 creatorType,
                 creatorId,
-                creatorUrl,
+                creatorUrl: !creatorUrl || isTrustedLink(creatorUrl) ? creatorUrl : null,
                 publishedAt,
                 ts,
-                url: raw.url || `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
+                url: isTrustedLink(raw.url) ? raw.url : `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
                 _search: `${name} ${creatorName} ${rawType} ${id}`.toLowerCase(),
             };
 
@@ -2719,7 +2732,8 @@
                     state: String(rec.thumb.state || 'Completed'),
                     fetchedAt: Number(rec.thumb.fetchedAt) || 0,
                 };
-                if (shouldApplyFetchedEntry(state.thumbCache.get(key), incomingThumb, false)) {
+                if ((!incomingThumb.url || isTrustedImage(incomingThumb.url))
+                    && shouldApplyFetchedEntry(state.thumbCache.get(key), incomingThumb, false)) {
                     state.thumbCache.set(key, incomingThumb);
                 }
                 touched = true;
@@ -3282,9 +3296,12 @@
         creatorLine.textContent = 'By ';
         const creator = document.createElement('a');
         creator.className = 'ruc-creator creator-name';
-        creator.href = it.creatorUrl || '#';
-        creator.target = '_blank';
-        creator.rel = 'noopener';
+        // A null creatorUrl means the imported link was not trusted: show the name without a link
+        if (it.creatorUrl !== null) {
+            creator.href = it.creatorUrl || '#';
+            creator.target = '_blank';
+            creator.rel = 'noopener';
+        }
         creator.textContent = it.creatorName || 'Unknown Creator';
         creatorLine.appendChild(creator);
 

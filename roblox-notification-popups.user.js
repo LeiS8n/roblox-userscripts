@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.10
+// @version      1.4.11
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -2157,6 +2157,11 @@
         return parts.join(' & ') || '0 entries';
     }
 
+    // Backup files can come from anyone, so only keep pictures hosted on Roblox's image servers
+    function sanitizeImportedThumbUrl(url) {
+        return typeof url === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)*rbxcdn\.com\//i.test(url) ? url : '';
+    }
+
     function sanitizeImportedItem(raw) {
         if (!raw || typeof raw !== 'object') return null;
         const id = Number(raw.id);
@@ -2173,7 +2178,7 @@
             source: String(raw.source || ''),
             lastPrice: Number.isFinite(priceNum) ? priceNum : null,
             lastStatus: String(raw.lastStatus || ''),
-            thumbUrl: typeof raw.thumbUrl === 'string' ? raw.thumbUrl : '',
+            thumbUrl: sanitizeImportedThumbUrl(raw.thumbUrl),
             lastCheckedAt: Number.isFinite(Number(raw.lastCheckedAt)) ? Number(raw.lastCheckedAt) : 0,
         };
     }
@@ -2188,7 +2193,7 @@
             id,
             username: String(raw.username || ''),
             displayName: String(raw.displayName || raw.username || ''),
-            thumbUrl: typeof raw.thumbUrl === 'string' ? raw.thumbUrl : '',
+            thumbUrl: sanitizeImportedThumbUrl(raw.thumbUrl),
             lastPresenceType: raw.lastPresenceType === null ? null : normalizePresenceType(raw.lastPresenceType),
             lastLocation: String(raw.lastLocation || ''),
             lastPlaceId: Number.isFinite(placeId) && placeId > 0 ? placeId : null,
