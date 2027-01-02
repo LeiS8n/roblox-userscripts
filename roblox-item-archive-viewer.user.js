@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Roblox Rolimon's UGC Archive Viewer
-// @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.38
-// @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
+// @name         Roblox Item Archive Viewer
+// @namespace    roblox-item-archive-viewer
+// @version      1.1.0
+// @description  /catalog & /marketplace viewer for Rolimon's UGC archives and your own Owned Items & Favorites exports, mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
 // @match        *://*.roblox.com/catalog*
@@ -17,15 +17,15 @@
 // @connect      assetdelivery.roblox.com
 // @connect      *.rbxcdn.com
 // @noframes
-// @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js
-// @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js
+// @downloadURL  https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js
+// @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js
 // @run-at       document-idle
 // ==/UserScript==
 
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.38';
+    const SCRIPT_VERSION = '1.1.0';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -2272,7 +2272,7 @@
                 status: 'unfetched',
                 price: it.price,
                 label: origLabel,
-                title: 'Archive release price (live details not fetched)',
+                title: it.source ? 'Price when you saved it (live details not fetched)' : 'Archive release price (live details not fetched)',
                 cls: '',
             };
         }
@@ -2341,9 +2341,9 @@
 
     function hydrateItemFromDetails(item, det) {
         if (!item || !det) return false;
-        if ((!item.rawType || item.rawType === 'Unknown') && det.assetType) {
+        if ((!item.rawType || item.rawType === 'Unknown' || item.source) && det.assetType) {
             const mapped = ASSET_TYPE_NAMES[det.assetType];
-            if (mapped) {
+            if (mapped && mapped !== item.rawType) {
                 item.rawType = mapped;
                 item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
                 return true;
@@ -2814,6 +2814,8 @@
                 creatorUrl: !creatorUrl || isTrustedLink(creatorUrl) ? creatorUrl : null,
                 publishedAt,
                 ts,
+                // Set for Owned Items & Favorites exports, whose type is only the category name from the page
+                source: raw.source === 'owned' || raw.source === 'favorites' ? raw.source : null,
                 url: isTrustedLink(raw.url) ? raw.url : `https://www.roblox.com/${itemType === 'Bundle' ? 'bundles' : 'catalog'}/${id}`,
                 _search: `${name} ${creatorName} ${rawType} ${id}`.toLowerCase(),
             };
@@ -3180,7 +3182,7 @@
         document.querySelectorAll('.ruc-catalog-btn, .ruc-close-btn').forEach((btn) => {
             btn.classList.toggle('is-active', state.open);
             btn.setAttribute('aria-pressed', String(state.open));
-            btn.title = state.open ? 'Close the archive and go back to the Marketplace' : "Open Rolimon's UGC JSON Archive Viewer";
+            btn.title = state.open ? 'Close the archive and go back to the Marketplace' : "Open the Item Archive Viewer";
             const countEl = btn.querySelector('.ruc-btn-count');
             if (countEl) countEl.textContent = countText;
         });
@@ -5173,6 +5175,7 @@
                             creatorUrl: it.creatorUrl,
                             publishedAt: it.publishedAt,
                             url: it.url,
+                            ...(it.source ? { source: it.source } : {}),
                         };
                         return `${(i === 0 && idx === 0) ? '' : ','}${JSON.stringify(clean)}`;
                     }).join('');
@@ -5187,7 +5190,7 @@
                 const url = URL.createObjectURL(blob);
                 const spanSlug = dateSpan ? `_${dateSpan}` : '';
                 const partSlug = partCount > 1 ? `_part${p + 1}of${partCount}` : '';
-                const filename = `rolimons-ugc-merged${partSlug}${spanSlug}_${partItems.length}items.json`;
+                const filename = `${partItems.some((it) => it.source) ? 'item-archive' : 'rolimons-ugc'}-merged${partSlug}${spanSlug}_${partItems.length}items.json`;
 
                 const a = document.createElement('a');
                 a.href = url;
@@ -5315,13 +5318,13 @@
         bar.id = BAR_ID;
         bar.innerHTML = `
             <div class="ruc-row">
-                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archive JSON(s), fetched-cache sidecar JSON(s), or both together">Import JSONs</button>
+                <button type="button" class="ruc-btn ruc-btn-primary ruc-import-btn" title="Import Rolimon's archives, Owned Items or Favorites exports, fetched-cache sidecar files, or several together">Import JSONs</button>
                 <div class="ruc-menu-wrap ruc-lib-wrap">
                     <button type="button" class="ruc-btn ruc-lib-menu-btn" title="Manage saved archive &amp; fetched-cache files in browser IndexedDB (load, auto-load, delete)">
                         <span class="ruc-dot-green ruc-hidden"></span><span>Library</span><span class="ruc-lib-count"></span><svg class="ruc-caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path fill="currentColor" d="M0 0h10L5 6z"/></svg>
                     </button>
                 </div>
-                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge all imported archive JSONs into pure Rolimon's format split evenly into the selected part count">Export Merged</button>
+                <button type="button" class="ruc-btn ruc-export-merged-btn" ${state.items.length ? '' : 'disabled'} title="Merge everything you imported into one archive, split evenly into the selected part count">Export Merged</button>
                 <label class="ruc-check" title="Number of JSON files to split the merged export into">Parts <input type="number" class="ruc-input ruc-export-parts" min="1" max="50" style="width:54px;" value="${state.exportParts}" ${state.items.length ? '' : 'disabled'}></label>
                 <div class="ruc-menu-wrap ruc-fetch-wrap">
                     <button type="button" class="ruc-btn ruc-fetch-menu-btn" title="Configure API groups, pacing, and local browser cache">
@@ -5536,7 +5539,7 @@
             const emptyBox = document.createElement('div');
             emptyBox.className = 'ruc-empty-drop';
             emptyBox.innerHTML = `
-                <div>Drop one or more exported Rolimon's UGC <b>.json</b> archives (or fetched-cache sidecar <b>.json</b> files) here.</div>
+                <div>Drop Rolimon's UGC archives, Owned Items or Favorites exports, or fetched-cache sidecar <b>.json</b> files here.</div>
                 <div class="ruc-empty-actions">
                     <button type="button" class="ruc-btn ruc-btn-primary ruc-empty-choose">Choose JSON Files</button>
                     <label class="ruc-switch-row" style="font-size:11.5px;font-weight:500;">

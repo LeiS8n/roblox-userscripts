@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.7.5
-// @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
+// @version      1.8.0
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. Saves your owned items and favorites page by page from your own Inventory and Favorites, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -213,6 +213,7 @@
     if (hostname.includes('roblox.com')) {
         const ICONS = {
             owned: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="16.5 9 10.8 15 7.5 11.8"/></svg>',
+            heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.5 3.6 4.5 6.8 4.5c2.2 0 3.900 1.200 5.200 3.100 1.300-1.900 3-3.100 5.200-3.100 3.200 0 5.300 3 4.100 6.300C19.500 15.400 12 20 12 20z"/></svg>',
             eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>',
             eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.49"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
             cart: '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5" fill="#ffffff" stroke="none"/><circle cx="18" cy="20" r="1.5" fill="#ffffff" stroke="none"/><path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21.5 7H6"/></svg>',
@@ -237,17 +238,12 @@
             return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?my\/avatar(?:\/|$)/i.test(window.location.pathname);
         }
 
-        function isAutoCacheRoute() {
-            const path = window.location.pathname;
-            if (isAvatarPage()) return true;
-            if (/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/inventory(?:\/|$)/i.test(path)) return true;
-
-            const uid = getCurrentUserId();
-            if (uid && new RegExp(`^\\/(?:[a-z]{2}(?:-[a-z]{2,4})?\\/)?users\\/${uid}\\/inventory(?:\\/|$)`, 'i').test(path)) {
-                return true;
-            }
-
-            return false;
+        // 'owned' on your own inventory, 'favorites' on your own favorites, null anywhere else (including other people's)
+        function getOwnPageKind() {
+            const match = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(?:(\d+)\/)?(inventory|favorites)(?:\/|$)/i);
+            if (!match) return null;
+            if (match[1] && match[1] !== getCurrentUserId()) return null;
+            return match[2].toLowerCase() === 'inventory' ? 'owned' : 'favorites';
         }
 
         GM_addStyle(`
@@ -358,16 +354,19 @@
                 }
             }
 
-            /* Avatar page: "Owned Items" button (under the avatar preview) and its floating bar */
+            /* Inventory & Favorites: this button takes the place of Roblox's "Get More" */
+            body.rwci-own-list .header-content .btn-more,
+            body.rwci-own-list .header-content .get-more {
+                display: none !important;
+            }
             .rwci-owned-btn {
-                display: flex !important;
+                display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 7px !important;
-                width: 100% !important;
-                height: 36px !important;
-                margin: 8px 0 4px !important;
-                padding: 0 12px !important;
+                height: 38px !important;
+                margin: 0 !important;
+                padding: 0 14px !important;
                 border-radius: 8px !important;
                 border: 1px solid rgba(255, 255, 255, 0.14) !important;
                 background: #028a42 !important;
@@ -376,15 +375,19 @@
                 font-size: 13.5px !important;
                 font-weight: 700 !important;
                 line-height: 1 !important;
+                white-space: nowrap !important;
                 cursor: pointer !important;
                 box-sizing: border-box !important;
-                transition: background 0.15s ease !important;
+            }
+            .header-content > .rwci-owned-btn {
+                float: right !important;
             }
             .rwci-owned-btn:hover {
                 background: #029e4b !important;
             }
             .rwci-owned-btn svg,
-            .rwci-scan-info svg {
+            .rwci-scan-bar svg,
+            .rwci-window svg {
                 width: 16px !important;
                 height: 16px !important;
                 flex-shrink: 0 !important;
@@ -397,7 +400,8 @@
                 font-weight: 800 !important;
                 line-height: 1 !important;
             }
-            .rwci-owned-total:empty {
+            .rwci-owned-total:empty,
+            .rwci-note:empty {
                 display: none !important;
             }
             .rwci-scan-bar {
@@ -421,25 +425,27 @@
                 gap: 8px 12px !important;
                 box-sizing: border-box !important;
             }
-            /* Sit above the Avatar Item Lists bars when one of them is open */
-            body:has(> .rail-unfav-bar, > .rail-unlisted-bar) .rwci-scan-bar {
-                bottom: 76px !important;
-            }
             .rwci-scan-info,
-            .rwci-scan-actions {
+            .rwci-actions {
                 display: inline-flex !important;
+                flex-wrap: wrap !important;
                 align-items: center !important;
                 gap: 6px !important;
             }
             .rwci-scan-info {
+                flex-wrap: nowrap !important;
                 font-size: 13px !important;
                 font-weight: 700 !important;
                 font-variant-numeric: tabular-nums !important;
             }
-            .rwci-scan-info svg {
+            .rwci-scan-info svg,
+            .rwci-section-head svg,
+            .rwci-window-head > svg {
                 color: var(--rwci-active) !important;
             }
-            .rwci-scan-btn {
+            .rwci-btn {
+                display: inline-flex !important;
+                align-items: center !important;
                 height: 30px !important;
                 padding: 0 11px !important;
                 border-radius: 7px !important;
@@ -451,27 +457,94 @@
                 font-weight: 700 !important;
                 line-height: 1 !important;
                 white-space: nowrap !important;
+                text-decoration: none !important;
                 cursor: pointer !important;
+                box-sizing: border-box !important;
             }
-            .rwci-scan-btn:hover {
+            .rwci-btn:hover:not(:disabled) {
                 background: var(--rwci-surface-hover) !important;
             }
-            .rwci-scan-btn.rwci-go {
+            .rwci-btn:disabled {
+                opacity: 0.45 !important;
+                cursor: not-allowed !important;
+            }
+            .rwci-btn.rwci-go {
                 background: #028a42 !important;
                 color: #ffffff !important;
             }
-            .rwci-scan-btn.rwci-go:hover {
+            .rwci-btn.rwci-go:hover:not(:disabled) {
                 background: #029e4b !important;
             }
-            .rwci-scan-btn.rwci-danger {
+            .rwci-btn.rwci-danger {
                 background: #d5393e !important;
                 color: #ffffff !important;
             }
-            .rwci-scan-btn.rwci-danger:hover {
+            .rwci-btn.rwci-danger:hover:not(:disabled) {
                 background: #b92d32 !important;
             }
+            .rwci-backdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 100027 !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                padding: 12px !important;
+                background: rgba(0, 0, 0, 0.6) !important;
+                box-sizing: border-box !important;
+            }
+            .rwci-window {
+                width: 100% !important;
+                max-width: 480px !important;
+                max-height: 100% !important;
+                overflow-y: auto !important;
+                border-radius: 12px !important;
+                border: 1px solid var(--rwci-border) !important;
+                background: var(--rwci-bar-bg) !important;
+                color: var(--rwci-text) !important;
+                box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6) !important;
+                font-size: 13px !important;
+                line-height: 1.45 !important;
+                box-sizing: border-box !important;
+            }
+            .rwci-window-head,
+            .rwci-section-head {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                font-weight: 700 !important;
+            }
+            .rwci-window-head {
+                padding: 12px 14px !important;
+                border-bottom: 1px solid var(--rwci-border) !important;
+                font-size: 16px !important;
+            }
+            .rwci-window-head .rwci-btn,
+            .rwci-section-head .rwci-count {
+                margin-left: auto !important;
+            }
+            .rwci-section {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: flex-start !important;
+                gap: 9px !important;
+                padding: 14px !important;
+            }
+            .rwci-section + .rwci-section {
+                border-top: 1px solid var(--rwci-border) !important;
+            }
+            .rwci-section-head {
+                width: 100% !important;
+                font-size: 14px !important;
+            }
+            .rwci-count {
+                font-variant-numeric: tabular-nums !important;
+            }
+            .rwci-note {
+                opacity: 0.78 !important;
+            }
 
-            /* Owned & Added Tile Badges */
+            /* Owned Tile Badges */
             .custom-owned-badge {
                 position: absolute !important;
                 top: 6px !important;
@@ -509,59 +582,13 @@
                 height: 13px !important;
                 display: block !important;
             }
-            .custom-item-added {
-                position: absolute !important;
-                top: 6px !important;
-                right: 6px !important;
-                z-index: 25 !important;
-                background: #02b757 !important;
-                color: #ffffff !important;
-                font-size: 11px !important;
-                font-weight: 800 !important;
-                padding: 4px 8px !important;
-                border-radius: 12px !important;
-                pointer-events: none !important;
-                box-shadow: 0 2px 6px rgba(0,0,0,0.4) !important;
-                animation: custom-added-fade 3s forwards !important;
-            }
-            @keyframes custom-added-fade {
-                0% { opacity: 0; transform: translateY(4px); }
-                10% { opacity: 1; transform: translateY(0); }
-                80% { opacity: 1; transform: translateY(0); }
-                100% { opacity: 0; transform: translateY(-4px); }
-            }
         `);
 
         let permanentOwnedCache = JSON.parse(GM_getValue(CACHE_KEY, '{}'));
         let hideOwnedEnabled = false; // Defaults to OFF
-        const pendingOwnedChanges = new Map(); // "Asset_123" -> owned (true) or not (false)
-        let saveTimeout = null;
         let lastUrl = window.location.href;
         let headerSyncRaf = null;
         let countUpdateRaf = null;
-        const autoScroll = { running: false, stop: false, label: '', seen: new Set(), added: 0 };
-
-        function applyPendingOwnedChanges() {
-            for (const [key, owned] of pendingOwnedChanges) {
-                if (owned) permanentOwnedCache[key] = true;
-                else delete permanentOwnedCache[key];
-            }
-        }
-
-        function setOwnedDebounced(key, owned) {
-            if (owned && autoScroll.running && permanentOwnedCache[key] !== true) autoScroll.added++;
-            pendingOwnedChanges.set(key, owned);
-            applyPendingOwnedChanges();
-            if (saveTimeout) clearTimeout(saveTimeout);
-            saveTimeout = setTimeout(() => {
-                // Start from what is saved right now so another open tab's additions are kept
-                permanentOwnedCache = JSON.parse(GM_getValue(CACHE_KEY, '{}'));
-                applyPendingOwnedChanges();
-                pendingOwnedChanges.clear();
-                GM_setValue(CACHE_KEY, JSON.stringify(permanentOwnedCache));
-                updateOwnedTotal();
-            }, 300);
-        }
 
         function getHideTarget(card) {
             const tile = card.closest('.catalog-item-container') || card;
@@ -806,7 +833,7 @@
             const host = getBadgeHost(card);
             if (!host) return;
 
-            let badge = host.querySelector(':scope > .custom-owned-badge, :scope > .custom-item-added');
+            let badge = host.querySelector(':scope > .custom-owned-badge');
             if (state === 'none') {
                 if (badge) badge.remove();
                 return;
@@ -822,9 +849,6 @@
                 badge.className = 'custom-owned-badge custom-item-owned';
                 badge.title = 'You own this item';
                 badge.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-            } else if (state === 'added') {
-                badge.className = 'custom-item-added';
-                badge.textContent = 'Added!';
             }
         }
 
@@ -887,11 +911,11 @@
             }
 
             const cacheKey = `${info.itemType}_${info.itemId}`;
-            if (autoScroll.running) autoScroll.seen.add(cacheKey);
             const isOwned = permanentOwnedCache[cacheKey] === true;
-            const autoCache = isAutoCacheRoute();
             const onCatalog = isCatalogBrowsePage();
             const isExcludedStrip = card.closest('.recommendations-container, #sponsored-catalog-items, #item-list-container-recommendations') !== null;
+            // Everything here is yours already, so checkmarks would be on every tile
+            const isOwnItemTile = isAvatarPage() || (!isExcludedStrip && getOwnPageKind() === 'owned');
             const isInCart = Boolean(onCatalog && !isExcludedStrip && cartItemKeys.has(cacheKey));
             const shouldHide = Boolean(hideOwnedEnabled && onCatalog && !isExcludedStrip && isOwned);
 
@@ -907,29 +931,13 @@
             const hasOwnedBadge = Boolean(host?.querySelector(':scope > .custom-owned-badge'));
 
             if (card.dataset.evaluatedKey === cacheKey) {
-                if (autoCache || (isOwned === hasOwnedBadge)) return;
+                if (isOwnItemTile || (isOwned === hasOwnedBadge)) return;
             }
 
             card.dataset.evaluatedKey = cacheKey;
             setBadgeState(card, 'none');
 
-            if (autoCache && !isExcludedStrip) {
-                if (card.querySelector('.item-card-price .text-robux, .item-card-price .text-robux-tile, .item-card-price .icon-robux-16x16')) return;
-                // Rented items show a countdown and stop being owned when it runs out
-                if (card.querySelector('.expiration-time-badge')) {
-                    if (isOwned) setOwnedDebounced(cacheKey, false);
-                    return;
-                }
-                if (isOwned) return;
-
-                setOwnedDebounced(cacheKey, true);
-                setBadgeState(card, 'added');
-                setTimeout(() => {
-                    if (card.dataset.evaluatedKey === cacheKey) setBadgeState(card, 'none');
-                }, 3000);
-                return;
-            }
-
+            if (isOwnItemTile) return;
             if (isOwned) {
                 setBadgeState(card, 'owned');
             }
@@ -946,8 +954,8 @@
 
         function observeCard(rawCard) {
             const card = normalizeCardTarget(rawCard);
-            // Scan immediately on auto-cache pages OR when Hide Owned is active on /catalog
-            if (isAutoCacheRoute() || (hideOwnedEnabled && isCatalogBrowsePage())) {
+            // Scan immediately when Hide Owned is active on /catalog
+            if (hideOwnedEnabled && isCatalogBrowsePage()) {
                 scanCard(card);
                 return;
             }
@@ -975,7 +983,8 @@
             if (window.location.href === lastUrl) return;
             lastUrl = window.location.href;
             ensureHideOwnedButtons();
-            ensureOwnedItemsButton();
+            syncOwnListPage();
+            if (getOwnPageKind()) scheduleListSave();
             rescanAllCards();
         }
 
@@ -1004,6 +1013,7 @@
         }
 
         window.addEventListener('popstate', handleUrlChange);
+        window.addEventListener('hashchange', handleUrlChange);
         window.addEventListener('resize', scheduleHeaderSync, { passive: true });
         window.addEventListener('storage', (e) => {
             if (!e.key || e.key.startsWith(CART_STORAGE_PREFIX)) {
@@ -1026,11 +1036,8 @@
         if (typeof GM_addValueChangeListener === 'function') {
             GM_addValueChangeListener(CACHE_KEY, (_name, _oldVal, newVal) => {
                 permanentOwnedCache = JSON.parse(newVal || '{}');
-                applyPendingOwnedChanges();
-                updateOwnedTotal();
-                if (!isAutoCacheRoute()) {
-                    rescanAllCards();
-                }
+                rescanAllCards();
+                updateTotals();
             });
         }
 
@@ -1039,7 +1046,7 @@
             let headerNeedsCheck = false;
 
             for (const mutation of mutations) {
-                if (mutation.target?.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .custom-item-added')) continue;
+                if (mutation.target?.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge')) continue;
 
                 if (mutation.type === 'attributes') {
                     const card = mutation.target.closest?.('.item-card-container, .item-card');
@@ -1048,7 +1055,7 @@
                 }
 
                 for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge, .custom-item-added')) continue;
+                    if (node.nodeType !== 1 || node.closest?.('.rwci-hide-owned-btn, .rwci-cart-badge, .custom-owned-badge')) continue;
                     if (onCatalog && !headerNeedsCheck && (
                         node.matches?.('.catalog-header, .buy-btns-container, .heading-container, a.buy-robux') ||
                         node.querySelector?.('.buy-btns-container, .heading-container, a.buy-robux')
@@ -1063,7 +1070,7 @@
             if (headerNeedsCheck || (onCatalog && !document.querySelector('.rwci-hide-owned-btn'))) {
                 scheduleHeaderSync();
             }
-            if (isAvatarPage() && !document.querySelector('.rwci-owned-btn')) ensureOwnedItemsButton();
+            if (getOwnPageKind()) scheduleListSave();
         });
 
         domObserver.observe(document.body, {
@@ -1074,54 +1081,331 @@
         });
 
         // ==========================================
-        // AVATAR PAGE: OWNED ITEMS BUTTON, AUTO-SCROLL & CACHE CLEAR
+        // OWN INVENTORY & FAVORITES: SAVE, PAGE THROUGH, EXPORT, IMPORT
         // ==========================================
-        // Owned items are saved as their tiles get added to the page. Auto-scroll only scrolls, so Roblox
-        // loads the same tiles it would if you scrolled down yourself. It sends no requests of its own.
-        const SCROLL_TICK_MS = 150;
-        const THUMBNAIL_WAIT_MS = 6000;
-        const PAUSE_BETWEEN_BATCHES_MS = 600;
-        // How long to wait for new tiles on each try. After the last one, the list is treated as finished.
-        const NEW_TILES_WAIT_MS = [1200, 3000, 5000, 8000];
+        // Items are read from the tiles Roblox already shows you. Going through the pages only presses
+        // Roblox's own Next button, so this script sends no requests itself.
+        const KINDS = {
+            owned: { label: 'Owned Items', page: 'inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
+            favorites: { label: 'Favorites', page: 'favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
+        };
+        const CREATOR_LINK_SELECTOR = 'a.creator-name, .item-card-creator a[href*="/users/"], .item-card-creator a[href*="/groups/"], .item-card-creator a[href*="/communities/"]';
+        const TICK_MS = 150;
+        const PAGE_WAIT_MS = 15000;
+        const PAUSE_BETWEEN_PAGES_MS = 900;
+        const run = { active: false, stop: false, kind: null, seen: new Set(), added: 0, pages: 0 };
+        let listSaveTimer = null;
         let scanBarEl = null;
+        let windowEl = null;
+        let lastSavedList = '';
+        let clearCount = 0;
+        let lastCategory = { path: null, ids: '' };
 
-        const ownedTotal = () => Object.keys(permanentOwnedCache).length;
-        const countLabel = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
-
-        function updateOwnedTotal() {
-            const totalEl = document.querySelector('.rwci-owned-total');
-            if (totalEl) totalEl.textContent = ownedTotal() > 0 ? ownedTotal().toLocaleString() : '';
-            if (scanBarEl?.dataset.view === 'idle') setScanText(`${countLabel(ownedTotal(), 'owned item')} saved`);
+        function readSaved(key) {
+            try {
+                const parsed = JSON.parse(GM_getValue(key, '{}'));
+                return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+            } catch {
+                return {};
+            }
         }
 
-        function ensureOwnedItemsButton() {
-            if (!isAvatarPage()) {
-                autoScroll.stop = true;
-                closeScanBar();
-                document.querySelectorAll('.rwci-owned-btn').forEach(el => el.remove());
-                return;
-            }
-            if (document.querySelector('.rwci-owned-btn')) return;
-            const redraw = document.querySelector('.redraw-avatar');
-            const wrapper = document.querySelector('.left-wrapper') || redraw?.parentElement;
-            if (!wrapper) return;
+        // Saves items on top of what is stored right now, so another open tab's additions are kept.
+        // Returns the keys that weren't saved before.
+        function saveItems(kind, items, rentedKeys = []) {
+            const { detailsKey } = KINDS[kind];
+            const details = readSaved(detailsKey);
+            const owned = kind === 'owned' ? readSaved(CACHE_KEY) : null;
+            const known = owned || details;
+            const newKeys = items.map(it => it.key).filter(key => !known[key]);
+            let changed = newKeys.length > 0;
 
+            for (const item of items) {
+                const savedAt = details[item.key]?.savedAt || item.savedAt || new Date().toISOString();
+                const next = { ...item, savedAt };
+                // A tile that hasn't finished loading must not blank out what is already saved
+                const old = details[item.key];
+                if (old) {
+                    if (!next.name) next.name = old.name;
+                    if (!next.creatorName) Object.assign(next, { creatorName: old.creatorName, creatorType: old.creatorType, creatorId: old.creatorId });
+                    if (!next.priceRaw && next.price === null) Object.assign(next, { price: old.price, priceRaw: old.priceRaw });
+                    if (next.rawType === 'Unknown') next.rawType = old.rawType;
+                }
+                if (JSON.stringify(details[item.key]) !== JSON.stringify(next)) {
+                    details[item.key] = next;
+                    changed = true;
+                }
+                if (owned) owned[item.key] = true;
+            }
+            // Rented items stop being yours when the time runs out
+            for (const key of owned ? rentedKeys : []) {
+                if (!owned[key] && !details[key]) continue;
+                delete owned[key];
+                delete details[key];
+                changed = true;
+            }
+
+            if (changed) {
+                GM_setValue(detailsKey, JSON.stringify(details));
+                if (owned) {
+                    permanentOwnedCache = owned;
+                    GM_setValue(CACHE_KEY, JSON.stringify(owned));
+                }
+                updateTotals();
+
+                // Two tabs saving at the same instant can overwrite each other, so look again a moment later
+                const clearsBefore = clearCount;
+                setTimeout(() => {
+                    const saved = readSaved(detailsKey);
+                    const savedOwned = owned ? readSaved(CACHE_KEY) : null;
+                    const missing = items.filter(item => !saved[item.key] || (savedOwned && !savedOwned[item.key]));
+                    if (missing.length && clearCount === clearsBefore) saveItems(kind, missing);
+                }, 700 + Math.random() * 800);
+            }
+            return newKeys;
+        }
+
+        function savedTotal(kind) {
+            return Object.keys(kind === 'owned' ? permanentOwnedCache : readSaved(KINDS[kind].detailsKey)).length;
+        }
+
+        // --- Reading the page ---
+        // Roblox's list for the open category. The Recommended row below it is a separate list.
+        function getListCards() {
+            return Array.from(document.querySelectorAll('#assetsItems .item-card-container'));
+        }
+
+        // Roblox's item type for each category, so exports use the same type names as other archives
+        const CATEGORY_TYPES = {
+            'accessories/head': 'Hat Accessory', 'accessories/face': 'Face Accessory', 'accessories/neck': 'Neck Accessory',
+            'accessories/shoulder': 'Shoulder Accessory', 'accessories/front': 'Front Accessory', 'accessories/back': 'Back Accessory',
+            'accessories/waist': 'Waist Accessory', 'hair-accessories': 'Hair Accessory', 'dynamic-heads': 'Dynamic Head',
+            'tops/t-shirts': 'T-Shirt Accessory', 'tops/shirts': 'Shirt Accessory', 'tops/sweaters': 'Sweater Accessory', 'tops/jackets': 'Jacket Accessory',
+            'bottoms/pants': 'Pants Accessory', 'bottoms/shorts': 'Shorts Accessory', 'bottoms/skirts': 'Dress / Skirt Accessory',
+            'makeup/eyelash-accessory': 'Eyelash Accessory', 'makeup/eyebrow-accessory': 'Eyebrow Accessory',
+        };
+
+        // The category highlighted in Roblox's own menu
+        function getCategory() {
+            const option = document.querySelector('#vertical-menu .menu-option.active');
+            const sub = option?.querySelector('.menu-secondary-option.active a');
+            const main = option?.querySelector('.menu-option-content');
+            const path = ((sub || main)?.getAttribute('href') || '').replace(/^.*#!?\/?/, '');
+            const mainName = main?.textContent.trim() || '';
+            const subName = sub?.textContent.trim() || '';
+            return { path, name: [mainName, subName].filter(Boolean).join(' > '), type: CATEGORY_TYPES[path] || subName || mainName || 'Unknown' };
+        }
+
+        function getPageLabel() {
+            return document.querySelector('.pager-holder .pager')?.textContent.match(/page\s*[\d,]+/i)?.[0] || '';
+        }
+
+        function parseListCard(card, rawType) {
+            const link = card.querySelector('a[href*="/catalog/"], a[href*="/bundles/"]');
+            const match = (link?.getAttribute('href') || '').match(/\/(catalog|bundles)\/(\d+)/i);
+            if (!match) return null; // games, badges, passes...
+
+            const itemType = match[1].toLowerCase() === 'bundles' ? 'Bundle' : 'Asset';
+            const nameEl = card.querySelector('.item-card-name');
+            const creatorLink = card.querySelector(CREATOR_LINK_SELECTOR);
+            const creatorMatch = (creatorLink?.getAttribute('href') || '').match(/\/(users|groups|communities)\/(\d+)/i);
+            const priceEl = card.querySelector('.item-card-price');
+            const priceText = (priceEl?.querySelector('.text-robux-tile, .text-robux') || priceEl)?.textContent.replace(/\s+/g, ' ').trim() || '';
+            const isNumber = /^\d[\d,]*$/.test(priceText);
+
+            return {
+                key: `${itemType}_${match[2]}`,
+                id: match[2],
+                itemType,
+                name: (nameEl?.getAttribute('title') || nameEl?.textContent || '').trim(),
+                rawType,
+                price: isNumber ? Number(priceText.replace(/,/g, '')) : (/^free$/i.test(priceText) ? 0 : null),
+                priceRaw: priceText,
+                creatorName: (creatorLink?.textContent || '').trim().replace(/^@/, ''),
+                creatorType: creatorMatch ? (creatorMatch[1].toLowerCase() === 'users' ? 'User' : 'Group') : 'Unknown',
+                creatorId: creatorMatch ? creatorMatch[2] : null,
+            };
+        }
+
+        function readList() {
+            const kind = getOwnPageKind();
+            const cards = kind ? getListCards() : [];
+            const { path, type } = getCategory();
+            const items = [];
+            const rented = [];
+            let loading = false;
+            for (const card of cards) {
+                const item = parseListCard(card, type);
+                if (!item) continue;
+                // Names come first, then Roblox fills in the creator and price a moment later
+                if (!item.name || !card.querySelector('.item-card-price')) loading = true;
+                if (kind === 'owned' && card.querySelector('.expiration-time-badge')) rented.push(item.key);
+                else items.push(item);
+            }
+            // Right after switching category, the old category's tiles are still on screen for a moment
+            const ids = [...items.map(item => item.key), ...rented].join();
+            if (path !== lastCategory.path && ids && ids === lastCategory.ids) loading = true;
+            else lastCategory = { path, ids };
+            return { kind, items, rented, loading, cards: cards.length, text: JSON.stringify([kind, items, rented]) };
+        }
+
+        // Saves the page you are on, once two reads in a row match (Roblox reuses tiles when it changes page)
+        function scheduleListSave() {
+            if (!document.querySelector('.rwci-owned-btn')) syncOwnListPage();
+            if (run.active || listSaveTimer) return;
+            let before = '';
+            let reads = 0;
+            const check = () => {
+                listSaveTimer = null;
+                if (run.active) return;
+                const list = readList();
+                if (!list.kind || list.text === lastSavedList) return;
+                if (list.text === before && (!list.loading || reads > 40)) {
+                    lastSavedList = list.text;
+                    saveItems(list.kind, list.items, list.rented);
+                    return;
+                }
+                before = list.text;
+                reads++;
+                listSaveTimer = setTimeout(check, TICK_MS);
+            };
+            listSaveTimer = setTimeout(check, TICK_MS);
+        }
+
+        // --- Going through the pages ---
+        function getNextButton() {
+            const btn = document.querySelector('.pager-holder .pager-next button, .pager-holder .pager-next a');
+            if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true' || btn.closest('.pager-next').classList.contains('disabled')) return null;
+            return btn;
+        }
+
+        // Resolves true once check() passes, false when time runs out or the run is stopped.
+        // Time is counted in checks, because browsers slow timers down in tabs you aren't looking at.
+        async function waitFor(ms, check) {
+            for (let waited = 0; !run.stop; waited += TICK_MS) {
+                if (check()) return true;
+                if (waited >= ms) return false;
+                await new Promise(done => setTimeout(done, TICK_MS));
+            }
+            return false;
+        }
+
+        // Waits for the open page to finish loading and returns it, or null if it never does.
+        // oldText is the previous page, which stays on screen for a moment after pressing Next.
+        async function waitForLoadedList(oldText = null) {
+            let before = '';
+            let steady = 0;
+            let list = null;
+            const ready = await waitFor(PAGE_WAIT_MS, () => {
+                list = readList();
+                steady = list.text === before ? steady + 1 : 0;
+                before = list.text;
+                // Some tiles never get a price, so a page that stays the same for 5 seconds counts as loaded too
+                return list.cards > 0 && list.text !== oldText && steady >= (list.loading ? 5000 / TICK_MS : 3);
+            });
+            return ready ? list : null;
+        }
+
+        async function startRun() {
+            const kind = getOwnPageKind();
+            if (!kind || run.active) return;
+            const category = getCategory().path;
+            Object.assign(run, { active: true, stop: false, kind, added: 0, pages: 0 });
+            run.seen.clear();
+            closeWindow();
+            showScanBar('Reading this page');
+
+            let result = 'Stopped';
+            let list = await waitForLoadedList();
+            if (!list && !run.stop) result = 'No items found on this page';
+            while (list && !run.stop) {
+                if (!list.items.length && !list.rented.length) {
+                    result = 'No Marketplace items on this page';
+                    break;
+                }
+                run.added += saveItems(kind, list.items, list.rented).length;
+                list.items.forEach(item => run.seen.add(item.key));
+                run.pages++;
+                lastSavedList = list.text;
+                updateScanText();
+
+                // Roblox can grey out Next for a moment while a page loads, so make sure it stays that way
+                if (!await waitFor(1500, () => Boolean(getNextButton()))) {
+                    if (!run.stop) result = 'Done, that was the last page';
+                    break;
+                }
+                await waitFor(PAUSE_BETWEEN_PAGES_MS, () => false);
+                if (run.stop) break;
+                getNextButton()?.click();
+                const nextList = await waitForLoadedList(list.text);
+                if (!nextList && !run.stop) result = 'Roblox stopped loading pages, press Start to continue from here';
+                list = nextList;
+                if (getOwnPageKind() !== kind || getCategory().path !== category) {
+                    result = 'Stopped because you changed category';
+                    break;
+                }
+            }
+
+            run.active = false;
+            showScanBar(result);
+        }
+
+        // --- Button, floating bar & window ---
+        function makeButton(label, cls, title, onClick) {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'rwci-owned-btn';
-            btn.title = 'Auto-scroll to save your owned items, or clear the saved ones';
-            btn.innerHTML = `${ICONS.owned}<span>Owned Items</span><span class="rwci-owned-total"></span>`;
-            btn.addEventListener('click', () => {
-                if (!scanBarEl) showScanBar('idle');
-                else if (!autoScroll.running) closeScanBar();
-            });
+            btn.className = `rwci-btn ${cls}`;
+            btn.textContent = label;
+            btn.title = title;
+            btn.addEventListener('click', onClick);
+            return btn;
+        }
 
-            const above = wrapper.querySelector(':scope > .rail-avatar-lists-btn')
-                || wrapper.querySelector(':scope > .rovalra-advanced-avatar-btn')
-                || wrapper.querySelector(':scope > .redraw-avatar');
-            if (above) above.insertAdjacentElement('afterend', btn);
-            else wrapper.appendChild(btn);
-            updateOwnedTotal();
+        // Keeps the button and the hidden "Get More" in step with the page you are on
+        function syncOwnListPage() {
+            const kind = window.self === window.top ? getOwnPageKind() : null;
+            document.body.classList.toggle('rwci-own-list', Boolean(kind));
+            let btn = document.querySelector('.rwci-owned-btn');
+            if (!kind || (btn && btn.dataset.kind !== kind)) {
+                btn?.remove();
+                btn = null;
+            }
+            if (!kind) {
+                run.stop = true;
+                closeWindow();
+                closeScanBar();
+                return;
+            }
+            if (btn) return;
+
+            const header = document.querySelector('.header-content');
+            const list = document.querySelector('#assetsItems');
+            if (!header && !list) return;
+
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'rwci-owned-btn';
+            btn.dataset.kind = kind;
+            btn.title = 'Save every item in this category, or export and import what is saved';
+            btn.innerHTML = `${ICONS[KINDS[kind].icon]}<span>${KINDS[kind].label}</span><span class="rwci-owned-total"></span>`;
+            btn.addEventListener('click', () => {
+                if (!run.active) openWindow();
+            });
+            if (header) header.appendChild(btn);
+            else list.insertAdjacentElement('beforebegin', btn);
+            updateTotals();
+        }
+
+        function updateTotals() {
+            const btn = document.querySelector('.rwci-owned-btn');
+            const totalEl = btn?.querySelector('.rwci-owned-total');
+            if (totalEl) {
+                const total = savedTotal(btn.dataset.kind);
+                totalEl.textContent = total ? total.toLocaleString() : '';
+            }
+            windowEl?.querySelectorAll('.rwci-section[data-kind]').forEach(section => {
+                section.querySelector('.rwci-count').textContent = `${savedTotal(section.dataset.kind).toLocaleString()} saved`;
+            });
         }
 
         function closeScanBar() {
@@ -1129,154 +1413,201 @@
             scanBarEl = null;
         }
 
-        function setScanText(text) {
+        function updateScanText(prefix = '') {
             const el = scanBarEl?.querySelector('.rwci-scan-text');
-            if (el && el.textContent !== text) el.textContent = text;
+            if (!el) return;
+            const counts = `${run.seen.size.toLocaleString()} checked · ${run.added.toLocaleString()} new`;
+            el.textContent = `${prefix || getPageLabel() || `${run.pages} page${run.pages === 1 ? '' : 's'}`} · ${counts}`;
         }
 
-        // view: 'idle' | 'running' | 'confirm' | 'done'
-        function showScanBar(view, text = '') {
-            if (!scanBarEl) {
-                scanBarEl = document.createElement('div');
-                scanBarEl.className = 'rwci-scan-bar';
-                document.body.appendChild(scanBarEl);
-            }
-            scanBarEl.dataset.view = view;
-            scanBarEl.innerHTML = `<span class="rwci-scan-info">${ICONS.owned}<span class="rwci-scan-text"></span></span><span class="rwci-scan-actions"></span>`;
-
-            const actions = scanBarEl.querySelector('.rwci-scan-actions');
-            const addAction = (label, cls, title, onClick) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = `rwci-scan-btn ${cls}`;
-                btn.textContent = label;
-                btn.title = title;
-                btn.addEventListener('click', onClick);
-                actions.appendChild(btn);
-            };
-
-            if (view === 'running') {
-                addAction('Stop', 'rwci-danger', 'Stop scrolling. Everything found so far stays saved.', () => { autoScroll.stop = true; });
-            } else if (view === 'confirm') {
-                addAction('Clear', 'rwci-danger', 'Forget every saved owned item', clearOwnedCache);
-                addAction('Cancel', '', 'Keep them', () => showScanBar('idle'));
+        function showScanBar(text) {
+            if (!getOwnPageKind()) return;
+            closeScanBar();
+            scanBarEl = document.createElement('div');
+            scanBarEl.className = 'rwci-scan-bar';
+            scanBarEl.innerHTML = `<span class="rwci-scan-info">${ICONS[KINDS[run.kind].icon]}<span class="rwci-scan-text"></span></span><span class="rwci-actions"></span>`;
+            const actions = scanBarEl.querySelector('.rwci-actions');
+            if (run.active) {
+                actions.append(makeButton('Stop', 'rwci-danger', 'Everything found so far stays saved', () => { run.stop = true; }));
             } else {
-                addAction('Start Auto-Scroll', 'rwci-go', 'Scroll to the end of the tab you have open, saving every item on the way', runAutoScroll);
-                addAction('Clear Cache', '', 'Forget every saved owned item', () => showScanBar('confirm', `Clear ${countLabel(ownedTotal(), 'saved item')}?`));
-                addAction('Close', '', 'Close this bar', closeScanBar);
+                actions.append(
+                    makeButton('Open', 'rwci-go', 'Open the Owned Items & Favorites window', () => { closeScanBar(); openWindow(); }),
+                    makeButton('Close', '', 'Close this bar', closeScanBar),
+                );
             }
-            setScanText(text);
-            if (view === 'idle') updateOwnedTotal();
+            document.body.appendChild(scanBarEl);
+            updateScanText(text);
         }
 
-        function clearOwnedCache() {
-            if (saveTimeout) clearTimeout(saveTimeout);
-            pendingOwnedChanges.clear();
-            permanentOwnedCache = {};
-            GM_setValue(CACHE_KEY, '{}');
-            rescanAllCards();
-            updateOwnedTotal();
-            showScanBar('done', 'Cleared. Only the tiles on this page are saved now.');
+        function closeWindow() {
+            windowEl?.remove();
+            windowEl = null;
         }
 
-        const avatarCards = () => document.querySelectorAll('.item-card-container');
-
-        // Changes whenever Roblox adds tiles or swaps them for other ones
-        function tileSignature() {
-            const cards = avatarCards();
-            const info = cards.length ? extractItemInfo(cards[cards.length - 1]) : null;
-            return `${cards.length}|${info ? `${info.itemType}_${info.itemId}` : ''}`;
-        }
-
-        function getTileScroller() {
-            const cards = avatarCards();
-            for (let el = cards[cards.length - 1]?.parentElement; el && el !== document.body; el = el.parentElement) {
-                if (el.scrollHeight > el.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
-            }
-            return document.scrollingElement || document.documentElement;
-        }
-
-        function scrollTiles(screensFromBottom = 0) {
-            const el = getTileScroller();
-            el.scrollTo({ top: el.scrollHeight - el.clientHeight * (1 + screensFromBottom), behavior: 'instant' });
-        }
-
-        function visibleThumbnailsLoaded() {
-            const cards = avatarCards();
-            for (let i = cards.length - 1; i >= 0; i--) {
-                const rect = cards[i].getBoundingClientRect();
-                if (rect.bottom < 0) break;
-                if (rect.top > window.innerHeight || rect.height === 0) continue;
-                const img = cards[i].querySelector('img');
-                if (!img?.getAttribute('src') || !img.complete) return false;
-            }
-            return true;
-        }
-
-        // Waits until check() passes or the time is up. Time in a background tab doesn't count, since Roblox
-        // may not load tiles there. Returns false once stopped.
-        async function waitFor(ms, check = () => false) {
-            for (let waited = 0; waited < ms && !autoScroll.stop;) {
-                if (!document.hidden && check()) return true;
-                await new Promise(done => setTimeout(done, SCROLL_TICK_MS));
-                if (!document.hidden) waited += SCROLL_TICK_MS;
-                updateScrollStatus();
-            }
-            return !autoScroll.stop;
-        }
-
-        function scrollCounts() {
-            return `${autoScroll.seen.size.toLocaleString()} checked · ${autoScroll.added.toLocaleString()} new`;
-        }
-
-        function updateScrollStatus() {
-            setScanText(document.hidden ? 'Paused until you come back to this tab' : `${autoScroll.label} · ${scrollCounts()}`);
-        }
-
-        async function runAutoScroll() {
-            if (autoScroll.running) return;
-            Object.assign(autoScroll, { running: true, stop: false, added: 0 });
-            autoScroll.seen.clear();
-            avatarCards().forEach(card => {
-                const info = extractItemInfo(card);
-                if (info) autoScroll.seen.add(`${info.itemType}_${info.itemId}`);
+        function openWindow() {
+            const pageKind = getOwnPageKind();
+            if (!pageKind) return;
+            closeWindow();
+            closeScanBar();
+            windowEl = document.createElement('div');
+            windowEl.className = 'rwci-backdrop';
+            windowEl.innerHTML = `<div class="rwci-window" role="dialog" aria-modal="true" aria-label="Owned Items and Favorites"><div class="rwci-window-head">${ICONS.owned}<span>Owned Items &amp; Favorites</span></div></div>`;
+            const box = windowEl.firstElementChild;
+            box.querySelector('.rwci-window-head').append(makeButton('Close', '', 'Close this window', closeWindow));
+            // The page you are on goes first
+            for (const kind of [pageKind, pageKind === 'owned' ? 'favorites' : 'owned']) box.append(buildSection(kind, kind === pageKind));
+            windowEl.addEventListener('mousedown', (e) => {
+                if (e.target === windowEl) closeWindow();
             });
-            showScanBar('running');
+            document.body.appendChild(windowEl);
+            updateTotals();
+        }
 
-            let tries = 0;
-            while (!autoScroll.stop && tries < NEW_TILES_WAIT_MS.length) {
-                const before = tileSignature();
-                const hasNewTiles = () => tileSignature() !== before;
-                autoScroll.label = tries > 1 ? 'Looking for more' : 'Scrolling';
-                updateScrollStatus();
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && windowEl) closeWindow();
+        });
 
-                // Roblox can ignore the bottom being reached while it is still loading, so leave it and come back
-                if (tries > 0) {
-                    scrollTiles(1.5);
-                    if (!await waitFor(450)) break;
-                }
-                scrollTiles();
-                if (!await waitFor(THUMBNAIL_WAIT_MS, () => hasNewTiles() || visibleThumbnailsLoaded())) break;
-                if (!await waitFor(NEW_TILES_WAIT_MS[tries], hasNewTiles)) break;
+        function buildSection(kind, isThisPage) {
+            const { label, page, icon, detailsKey } = KINDS[kind];
+            const section = document.createElement('div');
+            section.className = 'rwci-section';
+            section.dataset.kind = kind;
+            section.innerHTML = `<div class="rwci-section-head">${ICONS[icon]}<span>${label}</span><span class="rwci-count"></span></div><div class="rwci-note"></div><div class="rwci-actions"></div><div class="rwci-note rwci-result" role="status"></div>`;
+            const note = section.querySelector('.rwci-note');
+            const actions = section.querySelector('.rwci-actions');
+            const result = section.querySelector('.rwci-result');
 
-                if (hasNewTiles()) {
-                    tries = 0;
-                    if (!await waitFor(PAUSE_BETWEEN_BATCHES_MS)) break;
+            const showActions = () => {
+                actions.textContent = '';
+                if (isThisPage) {
+                    const category = getCategory().name;
+                    note.textContent = `Start goes through every page of ${category ? `"${category}"` : 'the category you have open'}, from the page you are on. Do each category once.`;
+                    actions.append(makeButton('Start', 'rwci-go', 'Press Next for you and save every item on the way', startRun));
                 } else {
-                    tries++;
+                    const userId = getCurrentUserId();
+                    const link = document.createElement('a');
+                    link.className = 'rwci-btn';
+                    link.href = `/users/${userId ? `${userId}/` : ''}${page}`;
+                    link.textContent = `Go to ${kind === 'owned' ? 'Inventory' : 'Favorites'}`;
+                    note.textContent = `Open your ${page} page to save more.`;
+                    actions.append(link);
                 }
-            }
+                // Owned items saved by older versions have no name or creator until they are seen again
+                const withDetails = Object.keys(readSaved(detailsKey)).length;
+                const withoutDetails = savedTotal(kind) - withDetails;
+                if (withoutDetails > 0) note.textContent += ` ${withoutDetails.toLocaleString()} from before have no name or creator yet, so they are left out of exports until you go through their category.`;
 
-            const reachedEnd = !autoScroll.stop;
-            autoScroll.running = false;
-            if (scanBarEl) showScanBar('done', `${reachedEnd ? 'No more items to load' : 'Stopped'} · ${scrollCounts()}`);
+                const exportBtn = makeButton('Export', '', `Save your ${label.toLowerCase()} to a file, which the Archive Viewer can open`, () => {
+                    result.textContent = `Exported ${exportItems(kind).toLocaleString()} items.`;
+                });
+                exportBtn.disabled = withDetails === 0;
+                const clearBtn = makeButton('Clear', '', `Forget all saved ${label.toLowerCase()}`, () => {
+                    actions.textContent = '';
+                    note.textContent = `Forget all ${savedTotal(kind).toLocaleString()} saved ${label.toLowerCase()}?`;
+                    actions.append(
+                        makeButton('Clear', 'rwci-danger', 'This cannot be undone', () => { clearItems(kind); showActions(); result.textContent = 'Cleared.'; }),
+                        makeButton('Cancel', '', 'Keep them', showActions),
+                    );
+                });
+                clearBtn.disabled = savedTotal(kind) === 0;
+                actions.append(exportBtn, makeButton('Import', '', `Add items from a ${label} export`, () => pickImportFile(kind, (message) => {
+                    showActions();
+                    result.textContent = message;
+                })), clearBtn);
+            };
+            showActions();
+            return section;
+        }
+
+        function clearItems(kind) {
+            clearCount++;
+            GM_setValue(KINDS[kind].detailsKey, '{}');
+            if (kind === 'owned') {
+                permanentOwnedCache = {};
+                GM_setValue(CACHE_KEY, '{}');
+                rescanAllCards();
+            }
+            updateTotals();
+        }
+
+        // --- Export & import ---
+        function exportItems(kind) {
+            const items = Object.values(readSaved(KINDS[kind].detailsKey)).map(item => ({
+                ...item,
+                creatorUrl: item.creatorId ? `https://www.roblox.com/${item.creatorType === 'Group' ? 'communities' : 'users'}/${item.creatorId}${item.creatorType === 'Group' ? '' : '/profile'}` : '',
+                source: kind,
+                url: `https://www.roblox.com/${item.itemType === 'Bundle' ? 'bundles' : 'catalog'}/${item.id}`,
+            }));
+            const exportedAt = new Date().toISOString();
+            const blob = new Blob([JSON.stringify({ format: KINDS[kind].format, exportedAt, count: items.length, items })], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `${KINDS[kind].format}_${exportedAt.slice(0, 10)}_${items.length}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+            return items.length;
+        }
+
+        // Files can come from anyone, so only known fields are kept, and only in the shape they should have
+        function cleanImportedItem(raw) {
+            const id = String(raw?.id ?? '');
+            if (!/^\d{1,20}$/.test(id)) return null;
+            const text = (value, max = 200) => (typeof value === 'string' ? value.slice(0, max) : '');
+            const itemType = raw.itemType === 'Bundle' ? 'Bundle' : 'Asset';
+            const creatorId = /^\d{1,20}$/.test(String(raw.creatorId ?? '')) ? String(raw.creatorId) : null;
+            return {
+                key: `${itemType}_${id}`,
+                id,
+                itemType,
+                name: text(raw.name),
+                rawType: text(raw.rawType, 40) || 'Unknown',
+                price: Number.isFinite(raw.price) && raw.price >= 0 ? raw.price : null,
+                priceRaw: text(raw.priceRaw, 40),
+                creatorName: text(raw.creatorName),
+                creatorType: creatorId && (raw.creatorType === 'User' || raw.creatorType === 'Group') ? raw.creatorType : 'Unknown',
+                creatorId,
+                ...(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(raw.savedAt) ? { savedAt: raw.savedAt } : {}),
+            };
+        }
+
+        function pickImportFile(kind, onDone) {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.addEventListener('change', async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                try {
+                    const parsed = JSON.parse(await file.text());
+                    const otherKind = Object.keys(KINDS).find(k => k !== kind);
+                    if (parsed?.format === KINDS[otherKind].format) {
+                        onDone(`That file holds ${KINDS[otherKind].label}, so nothing was added. Use Import under ${KINDS[otherKind].label} instead.`);
+                        return;
+                    }
+                    if (parsed?.format !== KINDS[kind].format || !Array.isArray(parsed.items)) {
+                        onDone(`That is not a ${KINDS[kind].label} export, so nothing was added.`);
+                        return;
+                    }
+                    const items = parsed.items.map(cleanImportedItem).filter(Boolean);
+                    // What you saved from the page yourself wins over what the file says
+                    const existing = readSaved(KINDS[kind].detailsKey);
+                    const added = saveItems(kind, items.map(item => existing[item.key] || item)).length;
+                    onDone(`Imported ${items.length.toLocaleString()} items, ${added.toLocaleString()} of them new.`);
+                } catch {
+                    onDone('That file could not be read, so nothing was added.');
+                }
+            });
+            input.click();
         }
 
         refreshCartCache(false);
         ensureHideOwnedButtons();
         document.querySelectorAll('.item-card-container, .item-card').forEach(observeCard);
 
-        ensureOwnedItemsButton();
+        syncOwnListPage();
+        if (getOwnPageKind()) scheduleListSave();
     }
 
     // ==========================================

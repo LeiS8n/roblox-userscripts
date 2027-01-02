@@ -26,11 +26,11 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 | 4 | 🔓 [**Roblox Catalog Uncapper**](#4-roblox-catalog-uncapper) | Browse past Roblox's 1,000-item catalog limit. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
 | 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Copy item IDs or formatted Discord notifier templates in one click. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Show a user's public inventory right on their profile page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| 7 | 🧩 [**Roblox Misc Features**](#7-roblox-misc-features) | Small extras: inventory acquired dates and estimated last active. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
-| 8 | 🔔 [**Roblox Notification Popups**](#8-roblox-notification-popups) | Popups for notifications, item price changes, and user status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| 9 | ✅ [**Roblox Owned Indicators**](#9-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
-| 10 | ⚡ [**Roblox Performance Optimizer**](#10-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
-| 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | Browse, search, and filter Rolimon's UGC archives on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
+| 7 | 📦 [**Roblox Item Archive Viewer**](#7-roblox-item-archive-viewer) | Browse, search, and filter Rolimon's UGC archives or your own items and favorites on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js) |
+| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Small extras: inventory acquired dates and estimated last active. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Popups for notifications, item price changes, and user status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
+| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord, plus owned and favorites exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 11 | ⚡ [**Roblox Performance Optimizer**](#11-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
 | 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
 | 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Open a creator's newest Accessories from any item page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
@@ -132,7 +132,34 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ---
 
-### 7. Roblox Misc Features
+### 7. Roblox Item Archive Viewer
+
+<img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
+
+* Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
+* **Your Own Items:** Also opens the **Owned Items** and **Favorites** exports from [**Owned Indicators**](#10-roblox-owned-indicators).
+* **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files. Roblox's own search and cart are hidden while it's open. Click **UGC Archive** in the toolbar to go back.
+* **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Turn on **Whole words** (the icon inside the search box) so "sign" finds "Stop Sign" but not "Signs" or "Designer".
+* **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
+* **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
+* **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.
+* **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.
+* **Model Inspection:** Checks an item's `.rbxm` model for transparency, special materials, and effects.
+* **Rate-Limit Safe:** Three speed settings, **Pause** and **Stop** buttons, and automatic cooldowns. Model inspection is skipped above 2,500 items.
+* **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately. If a merge has days with no items, it tells you which ones so you can spot a missing file.
+* **Works With Other Scripts:** Creator Blocker, Duplicate Creator Highlighter, and Owned Indicators work on archive items too.
+* **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
+
+<ul>
+<details>
+<summary>📷 <b>More screenshots</b></summary>
+<img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
+</details>
+</ul>
+
+---
+
+### 8. Roblox Misc Features
 
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
@@ -150,7 +177,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ---
 
-### 8. Roblox Notification Popups
+### 9. Roblox Notification Popups
 
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
@@ -171,17 +198,18 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ---
 
-### 9. Roblox Owned Indicators
+### 10. Roblox Owned Indicators
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
-* Remembers what you own as you browse your Avatar Editor or Inventory, with no extra requests.
-* **Auto-Scroll:** Click **Owned Items** on `/my/avatar`, then **Start Auto-Scroll** to save everything in the tab you have open. It only scrolls the page for you, and you can stop anytime.
+* Remembers the items on your own **Inventory** and **Favorites** pages as you browse them, with their name, creator, and price. It sends no requests of its own, and other people's pages are never saved.
+* **Save a Whole Category:** Click **Owned Items** or **Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
+* **Export & Import:** Owned items and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer).
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
 * **Discord Web:** Green checkmarks next to links for items you own.
-* **Clear Cache:** Click **Owned Items** on `/my/avatar`, then **Clear Cache**.
+* **Clear:** Forget everything saved for either one from the same window. Items you no longer own or favorite aren't removed on their own, so clear and go through your pages again when you want a fresh list.
 * **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
@@ -193,38 +221,12 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ---
 
-### 10. Roblox Performance Optimizer
+### 11. Roblox Performance Optimizer
 
 * Keeps long scrolling sessions smooth in the Catalog and Avatar Editor, especially on mobile.
 * **Skips Offscreen Items:** Your browser only draws the tiles near your screen.
 * **Frees Up Memory:** Unloads thumbnails far from view and brings them back as you scroll.
 * **Less GPU Use:** Turns off constant shimmer and hover animations in the grids.
-
----
-
-### 11. Roblox Rolimon's UGC Archive Viewer
-
-<img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
-
-* Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
-* **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files. Roblox's own search and cart are hidden while it's open. Click **UGC Archive** in the toolbar to go back.
-* **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Turn on **Whole words** (the icon inside the search box) so "sign" finds "Stop Sign" but not "Signs" or "Designer".
-* **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
-* **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
-* **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.
-* **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.
-* **Model Inspection:** Checks an item's `.rbxm` model for transparency, special materials, and effects.
-* **Rate-Limit Safe:** Three speed settings, **Pause** and **Stop** buttons, and automatic cooldowns. Model inspection is skipped above 2,500 items.
-* **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately. If a merge has days with no items, it tells you which ones so you can spot a missing file.
-* **Works With Other Scripts:** Creator Blocker, Duplicate Creator Highlighter, and Owned Indicators work on archive items too.
-* **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
-
-<ul>
-<details>
-<summary>📷 <b>More screenshots</b></summary>
-<img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
-</details>
-</ul>
 
 ---
 
@@ -265,7 +267,7 @@ Optional files if you want to try a premade setup. Click a file to download it, 
 | --- | --- | --- |
 | [**Premade Block List**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json) | [Catalog Creator Blocker](#2-roblox-catalog-creator-blocker) | A head start on filtering out unwanted creators. |
 | [**My Owned Item Lists**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json) | [Avatar Item Lists](#1-roblox-avatar-item-lists) | My own organized lists. You don't need to own the items to browse them. |
-| **Transparent UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)&nbsp;(109&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window-fetched.json)&nbsp;(129&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~283k items from Dec 1, 2024 – Apr 19, 2025, when transparent UGC accessories could be uploaded. |
+| **Transparent UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)&nbsp;(109&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window-fetched.json)&nbsp;(129&nbsp;MB) | [Item Archive Viewer](#7-roblox-item-archive-viewer) | ~283k items from Dec 1, 2024 – Apr 19, 2025, when transparent UGC accessories could be uploaded. |
 
 **How to import**
 
@@ -278,9 +280,9 @@ Optional files if you want to try a premade setup. Click a file to download it, 
 ## Privacy & Security
 
 * **Local Storage Only:** All saved lists, blocked/allowed creators, bookmarks, settings, and caches are stored strictly in your browser via your userscript manager (`GM_getValue`/`GM_setValue`) or standard browser storage (`localStorage`, `sessionStorage`, and `IndexedDB` for the Archive Viewer's Browser Library and fetch cache).
-* **No Third-Party Data Collection:** Scripts only make network requests to official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when browsing Fandom Wiki categories). The only external library loaded is the pinned open-source [`fzstd@0.1.1`](https://www.jsdelivr.com/package/npm/fzstd) package from `cdn.jsdelivr.net` (via `@require` in **Roblox Rolimon's UGC Archive Viewer**) for local in-browser Zstd `.rbxm` decompression—no user data is ever sent to it.
+* **No Third-Party Data Collection:** Scripts only make network requests to official `*.roblox.com` / `*.rbxcdn.com` endpoints (and `roblox.fandom.com/api.php` when browsing Fandom Wiki categories). The only external library loaded is the pinned open-source [`fzstd@0.1.1`](https://www.jsdelivr.com/package/npm/fzstd) package from `cdn.jsdelivr.net` (via `@require` in **Roblox Item Archive Viewer**) for local in-browser Zstd `.rbxm` decompression—no user data is ever sent to it.
 * **Imported Files Are Untrusted:** Imported archives and backups can only link to Roblox or Rolimon's and only load images from Roblox's image servers (`*.rbxcdn.com`). Anything else is ignored.
-* **Minimal Permissions:** No `unsafeWindow`, no `document.cookie` access, and no analytics or tracking. Only **Roblox Rolimon's UGC Archive Viewer** requests `GM_xmlhttpRequest`, strictly locked via `@connect` to Roblox and `*.rbxcdn.com` domains.
+* **Minimal Permissions:** No `unsafeWindow`, no `document.cookie` access, and no analytics or tracking. Only **Roblox Item Archive Viewer** requests `GM_xmlhttpRequest`, strictly locked via `@connect` to Roblox and `*.rbxcdn.com` domains.
 
 ## Credits
 
