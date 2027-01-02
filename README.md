@@ -34,10 +34,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ## Feature Details
 
-Click a script to see its features and screenshots.
-
-<details>
-<summary><a id="1-roblox-avatar-item-lists"></a>🗂️ <b>Roblox Avatar Item Lists</b></summary>
+### <a id="1-roblox-avatar-item-lists"></a>🗂️ Roblox Avatar Item Lists
 
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
@@ -56,10 +53,9 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="2-roblox-catalog-creator-blocker"></a>🚫 <b>Roblox Catalog Creator Blocker</b></summary>
+### <a id="2-roblox-catalog-creator-blocker"></a>🚫 Roblox Catalog Creator Blocker
 
 <img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
@@ -80,10 +76,9 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="3-roblox-catalog-duplicate-creator-highlighter"></a>🎨 <b>Roblox Catalog Duplicate Creator Highlighter</b></summary>
+### <a id="3-roblox-catalog-duplicate-creator-highlighter"></a>🎨 Roblox Catalog Duplicate Creator Highlighter
 
 <img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
@@ -92,10 +87,9 @@ Click a script to see its features and screenshots.
 * Right-click (or long-press on mobile) a highlighted creator name to dismiss its tile gradient highlight while keeping the count bubble and colored name intact.
 * Automatically disables itself when filtering by a single creator.
 
-</details>
+---
 
-<details>
-<summary><a id="4-roblox-catalog-uncapper"></a>🔓 <b>Roblox Catalog Uncapper</b></summary>
+### <a id="4-roblox-catalog-uncapper"></a>🔓 Roblox Catalog Uncapper
 
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
@@ -108,10 +102,9 @@ Click a script to see its features and screenshots.
 * **Manual or Auto-Load + Rate-Limit Safe:** Load batches on demand with **Load More** or toggle **Auto-Load**, with batched thumbnails, automatic HTTP 429 cooldown retries, and a **Stop** button.
 * **Native Card Compatibility:** Renders standard Roblox catalog cards synced to your live grid columns so other catalog userscripts and extensions (such as Duplicate Creator Highlighter, Creator Blocker, and Owned Indicators) continue working on uncapped tiles.
 
-</details>
+---
 
-<details>
-<summary><a id="5-roblox-discord-notifier-helper"></a>📋 <b>Roblox Discord Notifier Helper</b></summary>
+### <a id="5-roblox-discord-notifier-helper"></a>📋 Roblox Discord Notifier Helper
 
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
@@ -126,19 +119,17 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="6-roblox-embedded-profile-inventory"></a>🎒 <b>Roblox Embedded Profile Inventory</b></summary>
+### <a id="6-roblox-embedded-profile-inventory"></a>🎒 Roblox Embedded Profile Inventory
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
 * Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
 
-</details>
+---
 
-<details>
-<summary><a id="7-roblox-misc-features"></a>🧩 <b>Roblox Misc Features</b></summary>
+### <a id="7-roblox-misc-features"></a>🧩 Roblox Misc Features
 
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
@@ -154,10 +145,9 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="8-roblox-notification-popups"></a>🔔 <b>Roblox Notification Popups</b></summary>
+### <a id="8-roblox-notification-popups"></a>🔔 Roblox Notification Popups
 
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
@@ -177,10 +167,9 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="9-roblox-owned-indicators"></a>✅ <b>Roblox Owned Indicators</b></summary>
+### <a id="9-roblox-owned-indicators"></a>✅ Roblox Owned Indicators
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
@@ -198,20 +187,18 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="10-roblox-performance-optimizer"></a>⚡ <b>Roblox Performance Optimizer</b></summary>
+### <a id="10-roblox-performance-optimizer"></a>⚡ Roblox Performance Optimizer
 
 * Designed for deep infinite scrolling on `/catalog`, `/marketplace`, and `/my/avatar` (especially helpful on mobile devices and during large Owned Indicators caching runs).
 * **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM (while excluding open Avatar Editor popovers so menus aren't clipped).
 * **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen, late-loaded, and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
 * **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog and avatar grids.
 
-</details>
+---
 
-<details>
-<summary><a id="11-roblox-rolimons-ugc-archive-viewer"></a>📦 <b>Roblox Rolimon's UGC Archive Viewer</b></summary>
+### <a id="11-roblox-rolimons-ugc-archive-viewer"></a>📦 Roblox Rolimon's UGC Archive Viewer
 
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
@@ -230,10 +217,9 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="12-roblox-rolimons-ugc-discord-cacher"></a>💬 <b>Roblox Rolimon's UGC Discord Cacher</b></summary>
+### <a id="12-roblox-rolimons-ugc-discord-cacher"></a>💬 Roblox Rolimon's UGC Discord Cacher
 
 <img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
 
@@ -251,17 +237,14 @@ Click a script to see its features and screenshots.
 </details>
 </ul>
 
-</details>
+---
 
-<details>
-<summary><a id="13-roblox-search-by-creator"></a>🔍 <b>Roblox Search by Creator</b></summary>
+### <a id="13-roblox-search-by-creator"></a>🔍 Roblox Search by Creator
 
 <img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
 * Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
 * Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
-
-</details>
 
 ## Presets & Shared Archives
 
