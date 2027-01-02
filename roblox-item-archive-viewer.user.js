@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Item Archive Viewer
 // @namespace    roblox-item-archive-viewer
-// @version      1.1.2
+// @version      1.2.0
 // @description  /catalog & /marketplace viewer for Rolimon's UGC archives and your own Inventory & Favorites exports, mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.1.2';
+    const SCRIPT_VERSION = '1.2.0';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1955,8 +1955,13 @@
         47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Pants Accessory',
         67: 'Jacket Accessory', 68: 'Sweater Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
         71: 'Right Shoe', 72: 'Dress / Skirt Accessory', 76: 'Eyebrow Accessory', 77: 'Eyelash Accessory',
-        79: 'Dynamic Head',
+        79: 'Dynamic Head', 88: 'Face Makeup', 89: 'Lip Makeup', 90: 'Eye Makeup',
+        2: 'Classic T-Shirt', 11: 'Classic Shirt', 12: 'Classic Pants', 17: 'Head',
+        27: 'Torso', 28: 'Right Arm', 29: 'Left Arm', 30: 'Left Leg', 31: 'Right Leg',
+        48: 'Climb Animation', 50: 'Fall Animation', 51: 'Idle Animation', 52: 'Jump Animation',
+        53: 'Run Animation', 54: 'Swim Animation', 55: 'Walk Animation', 61: 'Emote', 78: 'Mood Animation',
     };
+    const BUNDLE_TYPE_NAMES = { 1: 'Body', 2: 'Animation Bundle', 3: 'Shoes', 4: 'Dynamic Head', 5: 'Body' };
 
     function parseXmlRbxmSummary(text) {
         const classes = new Set();
@@ -2259,6 +2264,11 @@
             favoriteCount: typeof row.favoriteCount === 'number' ? row.favoriteCount : null,
             description: typeof row.description === 'string' ? row.description.slice(0, 500) : '',
             assetType: row.assetType || null,
+            bundleType: row.bundleType || null,
+            // Left undefined when missing, which marks details saved before creators were kept
+            creatorName: typeof row.creatorName === 'string' ? row.creatorName.slice(0, 200) : undefined,
+            creatorType: row.creatorType === 'User' || row.creatorType === 'Group' ? row.creatorType : 'Unknown',
+            creatorId: /^\d{1,20}$/.test(String(row.creatorTargetId ?? row.creatorId ?? '')) ? String(row.creatorTargetId ?? row.creatorId) : null,
             fetchedAt: row.fetchedAt || Date.now(),
         };
     }
@@ -2272,7 +2282,7 @@
                 status: 'unfetched',
                 price: it.price,
                 label: origLabel,
-                title: it.source ? 'Price when you saved it (live details not fetched)' : 'Archive release price (live details not fetched)',
+                title: it.source ? 'Click Fetch to look up the price' : 'Archive release price (live details not fetched)',
                 cls: '',
             };
         }
@@ -2339,17 +2349,26 @@
         };
     }
 
+    // Fills in what the archive didn't know: the type, and the creator for items saved from the avatar page
     function hydrateItemFromDetails(item, det) {
         if (!item || !det) return false;
-        if ((!item.rawType || item.rawType === 'Unknown' || item.source) && det.assetType) {
-            const mapped = ASSET_TYPE_NAMES[det.assetType];
-            if (mapped && mapped !== item.rawType) {
-                item.rawType = mapped;
-                item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
-                return true;
-            }
+        let changed = false;
+        const mapped = item.itemType === 'Bundle' ? BUNDLE_TYPE_NAMES[det.bundleType] : ASSET_TYPE_NAMES[det.assetType];
+        if ((!item.rawType || item.rawType === 'Unknown' || item.source) && mapped && mapped !== item.rawType) {
+            item.rawType = mapped;
+            changed = true;
         }
-        return false;
+        if (!item.creatorName && det.creatorName) {
+            item.creatorName = det.creatorName;
+            item.creatorType = det.creatorType;
+            item.creatorId = det.creatorId;
+            item.creatorUrl = det.creatorId
+                ? `https://www.roblox.com/${det.creatorType === 'Group' ? `communities/${det.creatorId}` : `users/${det.creatorId}/profile`}`
+                : '';
+            changed = true;
+        }
+        if (changed) item._search = `${item.name} ${item.creatorName} ${item.rawType} ${item.id}`.toLowerCase();
+        return changed;
     }
 
     function hasActiveFilters() {
@@ -2385,6 +2404,12 @@
         return !thumb.url && (THUMB_RETRY_STATES.has(thumb.state) || thumb.state === 'InReview');
     }
 
+    // Inventory & Favorites exports rely on Fetch for creators, which older versions didn't keep
+    function needsDetailsFetch(it) {
+        const det = state.detailsCache.get(it.key);
+        return !det || Boolean(it.source && !it.creatorName && det.creatorName === undefined);
+    }
+
     function computeFetchPlan(targetItems = getTargetItems()) {
         const opts = state.fetchOpts;
         const force = Boolean(state.refetchCached);
@@ -2392,7 +2417,7 @@
             ? (force ? targetItems : targetItems.filter((it) => needsThumbFetch(it.key)))
             : [];
         const needDetails = opts.details
-            ? (force ? targetItems : targetItems.filter((it) => !state.detailsCache.has(it.key)))
+            ? (force ? targetItems : targetItems.filter(needsDetailsFetch))
             : [];
         const rawNeedAsset = opts.asset
             ? (force
@@ -2593,6 +2618,7 @@
                     const key = `${row.itemType || 'Asset'}_${row.id}`;
                     const trimmed = trimDetailsRow(row);
                     if (trimmed) {
+                        trimmed.creatorName ??= '';
                         state.detailsCache.set(key, trimmed);
                         state.liveFetchedKeys.add(key);
                         returnedKeys.add(key);
@@ -2613,6 +2639,7 @@
                             favoriteCount: null,
                             description: '',
                             assetType: null,
+                            creatorName: '',
                             fetchedAt: Date.now(),
                         });
                         state.liveFetchedKeys.add(it.key);
@@ -3622,6 +3649,13 @@
                 if (existingImg) existingImg.replaceWith(makePlaceholder(phText));
                 else if (existingPh) existingPh.textContent = phText;
             }
+        }
+
+        // Creators of items saved without one arrive with the details
+        const creatorEl = li.querySelector('.ruc-creator');
+        if (creatorEl && it.creatorName && creatorEl.textContent !== it.creatorName) {
+            creatorEl.textContent = it.creatorName;
+            if (it.creatorUrl) creatorEl.href = it.creatorUrl;
         }
 
         // 2. Type & Live Price / Sale Status

@@ -143,7 +143,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
 * **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
 * **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.
-* **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.
+* **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions, plus creators and types for your own items. Nothing is fetched until you click **Fetch**.
 * **Model Inspection:** Checks an item's `.rbxm` model for transparency, special materials, and effects.
 * **Rate-Limit Safe:** Three speed settings, **Pause** and **Stop** buttons, and automatic cooldowns. Model inspection is skipped above 2,500 items.
 * **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately. If a merge has days with no items, it tells you which ones so you can spot a missing file.
@@ -202,9 +202,10 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
-* Remembers the items on your own **Inventory** and **Favorites** pages as you browse them, with their name, creator, and price. It sends no requests of its own, and other people's pages are never saved.
+* Remembers the items on your own **Inventory** and **Favorites** pages as you browse them. The categories you open on `/my/avatar` are saved too. It sends no requests of its own, and other people's pages are never saved.
 * **Save a Whole Category:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
-* **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer).
+* **If a Category Won't Load:** Roblox sometimes can't open a category of a very large inventory. Save it from `/my/avatar` instead: click **Cached Inventory**, then **Start** to scroll to the end of the category you have open. **Recent** is never saved, because it mixes every category together.
+* **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer). Only names, IDs, and categories are saved, and the viewer's **Fetch** looks up the thumbnail, creator, exact type, and price.
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).

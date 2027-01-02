@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.8.1
-// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. Saves your owned items and favorites page by page from your own Inventory and Favorites, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
+// @version      1.9.0
+// @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. Saves your owned items and favorites page by page from your own Inventory and Favorites, or by scrolling your Avatar page, with separate export and import. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js
@@ -238,8 +238,9 @@
             return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?my\/avatar(?:\/|$)/i.test(window.location.pathname);
         }
 
-        // 'owned' on your own inventory, 'favorites' on your own favorites, null anywhere else (including other people's)
+        // 'owned' on your own inventory and the avatar page, 'favorites' on your own favorites, null anywhere else (including other people's)
         function getOwnPageKind() {
+            if (isAvatarPage()) return 'owned';
             const match = window.location.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(?:(\d+)\/)?(inventory|favorites)(?:\/|$)/i);
             if (!match) return null;
             if (match[1] && match[1] !== getCurrentUserId()) return null;
@@ -378,6 +379,12 @@
                 white-space: nowrap !important;
                 cursor: pointer !important;
                 box-sizing: border-box !important;
+            }
+            .rwci-owned-btn[data-page="avatar"] {
+                display: flex !important;
+                width: 100% !important;
+                height: 36px !important;
+                margin: 8px 0 4px !important;
             }
             .header-content > .rwci-owned-btn {
                 float: right !important;
@@ -954,8 +961,8 @@
 
         function observeCard(rawCard) {
             const card = normalizeCardTarget(rawCard);
-            // Scan immediately when Hide Owned is active on /catalog
-            if (hideOwnedEnabled && isCatalogBrowsePage()) {
+            // Scan immediately on the avatar page, or when Hide Owned is active on /catalog
+            if (isAvatarPage() || (hideOwnedEnabled && isCatalogBrowsePage())) {
                 scanCard(card);
                 return;
             }
@@ -1027,6 +1034,7 @@
             if (!document.hidden && isCatalogBrowsePage()) refreshCartCache(true);
         });
         document.addEventListener('click', (e) => {
+            if (isAvatarPage()) scheduleAvatarRead(); // switching tabs can show tiles that were already in the page
             if (!isCatalogBrowsePage()) return;
             if (e.target.closest?.('button, .add-to-cart, .shopping-cart-btn')) {
                 scheduleCartCheck();
@@ -1081,18 +1089,22 @@
         });
 
         // ==========================================
-        // OWN INVENTORY & FAVORITES: SAVE, PAGE THROUGH, EXPORT, IMPORT
+        // OWN INVENTORY, FAVORITES & AVATAR PAGE: SAVE, GO THROUGH, EXPORT, IMPORT
         // ==========================================
         // Items are read from the tiles Roblox already shows you. Going through the pages only presses
-        // Roblox's own Next button, so this script sends no requests itself.
+        // Roblox's own Next button, and the avatar page is only scrolled, so this script sends no requests itself.
         const KINDS = {
             owned: { label: 'Inventory', page: 'inventory', fileName: 'roblox-inventory', detailsKey: 'roblox_owned_details_v1', format: 'roblox-owned-items', icon: 'owned' },
             favorites: { label: 'Favorites', page: 'favorites', fileName: 'roblox-favorites', detailsKey: 'roblox_favorites_details_v1', format: 'roblox-favorites', icon: 'heart' },
         };
-        const CREATOR_LINK_SELECTOR = 'a.creator-name, .item-card-creator a[href*="/users/"], .item-card-creator a[href*="/groups/"], .item-card-creator a[href*="/communities/"]';
         const TICK_MS = 150;
         const PAGE_WAIT_MS = 15000;
         const PAUSE_BETWEEN_PAGES_MS = 900;
+        const AVATAR_SAVE_MS = 400;
+        const THUMBNAIL_WAIT_MS = 6000;
+        const PAUSE_BETWEEN_SCROLLS_MS = 600;
+        // How long to wait for new tiles on each try. After the last one, the tab is treated as finished.
+        const NEW_TILES_WAIT_MS = [1200, 3000, 5000, 8000];
         const run = { active: false, stop: false, kind: null, seen: new Set(), added: 0, pages: 0 };
         let listSaveTimer = null;
         let scanBarEl = null;
@@ -1110,6 +1122,9 @@
             }
         }
 
+        // Only what's needed to recognise an item is kept. The Archive Viewer's Fetch looks up the rest.
+        const keepBasics = ({ key, id, itemType, name, rawType }) => ({ key, id, itemType, name, rawType: rawType || 'Unknown' });
+
         // Saves items on top of what is stored right now, so another open tab's additions are kept.
         // Returns the keys that weren't saved before.
         function saveItems(kind, items, rentedKeys = []) {
@@ -1121,17 +1136,14 @@
             let changed = newKeys.length > 0;
 
             for (const item of items) {
-                const savedAt = details[item.key]?.savedAt || item.savedAt || new Date().toISOString();
-                const next = { ...item, savedAt };
-                // A tile that hasn't finished loading must not blank out what is already saved
+                // A missing name or category must not blank out a saved one
                 const old = details[item.key];
-                if (old) {
-                    if (!next.name) next.name = old.name;
-                    if (!next.creatorName) Object.assign(next, { creatorName: old.creatorName, creatorType: old.creatorType, creatorId: old.creatorId });
-                    if (!next.priceRaw && next.price === null) Object.assign(next, { price: old.price, priceRaw: old.priceRaw });
-                    if (next.rawType === 'Unknown') next.rawType = old.rawType;
-                }
-                if (JSON.stringify(details[item.key]) !== JSON.stringify(next)) {
+                const next = keepBasics({
+                    ...item,
+                    name: item.name || old?.name || '',
+                    rawType: item.rawType && item.rawType !== 'Unknown' ? item.rawType : old?.rawType,
+                });
+                if (!old || old.name !== next.name || old.rawType !== next.rawType) {
                     details[item.key] = next;
                     changed = true;
                 }
@@ -1146,6 +1158,8 @@
             }
 
             if (changed) {
+                // Older versions also saved creators and prices
+                for (const key of Object.keys(details)) details[key] = keepBasics(details[key]);
                 GM_setValue(detailsKey, JSON.stringify(details));
                 if (owned) {
                     permanentOwnedCache = owned;
@@ -1175,7 +1189,8 @@
             return Array.from(document.querySelectorAll('#assetsItems .item-card-container'));
         }
 
-        // Roblox's item type for each category, so exports use the same type names as other archives
+        // Roblox's item type for each category, so exports use the same type names as other archives.
+        // Any other category is saved under the name Roblox shows, and Fetch looks up the exact type.
         const CATEGORY_TYPES = {
             'accessories/head': 'Hat Accessory', 'accessories/face': 'Face Accessory', 'accessories/neck': 'Neck Accessory',
             'accessories/shoulder': 'Shoulder Accessory', 'accessories/front': 'Front Accessory', 'accessories/back': 'Back Accessory',
@@ -1207,11 +1222,6 @@
 
             const itemType = match[1].toLowerCase() === 'bundles' ? 'Bundle' : 'Asset';
             const nameEl = card.querySelector('.item-card-name');
-            const creatorLink = card.querySelector(CREATOR_LINK_SELECTOR);
-            const creatorMatch = (creatorLink?.getAttribute('href') || '').match(/\/(users|groups|communities)\/(\d+)/i);
-            const priceEl = card.querySelector('.item-card-price');
-            const priceText = (priceEl?.querySelector('.text-robux-tile, .text-robux') || priceEl)?.textContent.replace(/\s+/g, ' ').trim() || '';
-            const isNumber = /^\d[\d,]*$/.test(priceText);
 
             return {
                 key: `${itemType}_${match[2]}`,
@@ -1219,11 +1229,6 @@
                 itemType,
                 name: (nameEl?.getAttribute('title') || nameEl?.textContent || '').trim(),
                 rawType,
-                price: isNumber ? Number(priceText.replace(/,/g, '')) : (/^free$/i.test(priceText) ? 0 : null),
-                priceRaw: priceText,
-                creatorName: (creatorLink?.textContent || '').trim().replace(/^@/, ''),
-                creatorType: creatorMatch ? (creatorMatch[1].toLowerCase() === 'users' ? 'User' : 'Group') : 'Unknown',
-                creatorId: creatorMatch ? creatorMatch[2] : null,
             };
         }
 
@@ -1237,7 +1242,7 @@
             for (const card of cards) {
                 const item = parseListCard(card, type);
                 if (!item) continue;
-                // Names come first, then Roblox fills in the creator and price a moment later
+                // Names come first. The price and the rented badge can take a moment longer.
                 if (!item.name || !card.querySelector('.item-card-price')) loading = true;
                 if (kind === 'owned' && card.querySelector('.expiration-time-badge')) rented.push(item.key);
                 else items.push(item);
@@ -1249,9 +1254,82 @@
             return { kind, items, rented, loading, cards: cards.length, text: JSON.stringify([kind, items, rented]) };
         }
 
+        // Roblox's own message when a category is empty or wouldn't load
+        function getRobloxMessage() {
+            return document.querySelector('.current-items .section-content-off')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 120) || '';
+        }
+
+        // --- Avatar page: tiles are saved as Roblox adds them ---
+        // Recent is never saved, because it mixes every category together. Roblox keeps its tiles in the
+        // page, hidden, while you have another tab open, so only the tab you can see is read.
+        const readTiles = new WeakMap(); // tile -> what it held when it was last saved
+        let avatarReadTimer = null;
+
+        function getAvatarTab() {
+            const pane = document.querySelector('.tab-content .tab-pane.active');
+            // "Accessories > Head" above the tiles. Other extensions add buttons to the same line.
+            const [main = '', sub = ''] = Array.from(document.querySelectorAll('.tab-content .breadcrumb-container > li'))
+                .filter(li => !li.querySelector('button'))
+                .map(li => li.textContent.trim())
+                .filter(Boolean);
+            const isRecent = pane?.id === 'recent' || /^recent\b/i.test(main);
+            const path = (group) => `${group}/${sub}`.toLowerCase().replace(/\s+/g, '-');
+            const type = CATEGORY_TYPES[path(main)]
+                || (/^clothing$/i.test(main) && (CATEGORY_TYPES[path('tops')] || CATEGORY_TYPES[path('bottoms')]))
+                || (/^all\b/i.test(sub) ? '' : sub || main)
+                || 'Unknown';
+            return { pane: isRecent ? null : pane, isRecent, name: [main, sub].filter(Boolean).join(' > '), type };
+        }
+
+        const avatarCards = () => getAvatarTab().pane?.querySelectorAll('.item-card-container') || [];
+
+        function scheduleAvatarRead() {
+            if (avatarReadTimer) return;
+            const { name } = getAvatarTab();
+            avatarReadTimer = setTimeout(() => {
+                avatarReadTimer = null;
+                if (!isAvatarPage()) return;
+                // You switched category in between, so give the new tiles a moment to replace the old ones
+                if (getAvatarTab().name !== name) scheduleAvatarRead();
+                else readAvatarTab();
+            }, AVATAR_SAVE_MS);
+        }
+
+        function readAvatarTab(readAgain = false) {
+            const { type } = getAvatarTab();
+            const items = [];
+            const rented = [];
+            for (const card of avatarCards()) {
+                const info = extractItemInfo(card);
+                if (!info || card.closest('.recommendations-container')) continue;
+                const key = `${info.itemType}_${info.itemId}`;
+                const isRented = Boolean(card.querySelector('.expiration-time-badge'));
+                const state = `${key}|${isRented}`;
+                if (!readAgain && readTiles.get(card) === state) continue;
+                // A price means it's for sale, so it isn't one of yours
+                if (card.querySelector('.item-card-price .text-robux, .item-card-price .text-robux-tile, .item-card-price .icon-robux-16x16')) continue;
+                const nameEl = card.querySelector('.item-card-name');
+                const name = (nameEl?.getAttribute('title') || nameEl?.textContent || '').trim();
+                if (!name) continue;
+                readTiles.set(card, state);
+                if (isRented) rented.push(key);
+                else items.push({ key, id: info.itemId, itemType: info.itemType, name, rawType: type });
+            }
+            if (items.length === 0 && rented.length === 0) return;
+            const added = saveItems('owned', items, rented).length;
+            if (run.active) {
+                run.added += added;
+                items.forEach(item => run.seen.add(item.key));
+            }
+        }
+
         // Saves the page you are on, once two reads in a row match (Roblox reuses tiles when it changes page)
         function scheduleListSave() {
             if (!document.querySelector('.rwci-owned-btn')) syncOwnListPage();
+            if (isAvatarPage()) {
+                scheduleAvatarRead();
+                return;
+            }
             if (run.active || listSaveTimer) return;
             let before = '';
             let reads = 0;
@@ -1300,15 +1378,20 @@
                 list = readList();
                 steady = list.text === before ? steady + 1 : 0;
                 before = list.text;
+                if (list.cards === 0 && getRobloxMessage() && steady >= 3000 / TICK_MS) return true;
                 // Some tiles never get a price, so a page that stays the same for 5 seconds counts as loaded too
                 return list.cards > 0 && list.text !== oldText && steady >= (list.loading ? 5000 / TICK_MS : 3);
             });
-            return ready ? list : null;
+            return ready && list.cards > 0 ? list : null;
         }
 
         async function startRun() {
             const kind = getOwnPageKind();
             if (!kind || run.active) return;
+            if (isAvatarPage()) {
+                scrollAvatarTab();
+                return;
+            }
             const category = getCategory().path;
             Object.assign(run, { active: true, stop: false, kind, added: 0, pages: 0 });
             run.seen.clear();
@@ -1317,7 +1400,7 @@
 
             let result = 'Stopped';
             let list = await waitForLoadedList();
-            if (!list && !run.stop) result = 'No items found on this page';
+            if (!list && !run.stop) result = getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : 'No items found on this page';
             while (list && !run.stop) {
                 if (!list.items.length && !list.rented.length) {
                     result = 'No Marketplace items on this page';
@@ -1338,7 +1421,7 @@
                 if (run.stop) break;
                 getNextButton()?.click();
                 const nextList = await waitForLoadedList(list.text);
-                if (!nextList && !run.stop) result = 'Roblox stopped loading pages, press Start to continue from here';
+                if (!nextList && !run.stop) result = getRobloxMessage() ? `Roblox says: ${getRobloxMessage()}` : 'Roblox stopped loading pages, press Start to continue from here';
                 list = nextList;
                 if (getOwnPageKind() !== kind || getCategory().path !== category) {
                     result = 'Stopped because you changed category';
@@ -1346,6 +1429,91 @@
                 }
             }
 
+            run.active = false;
+            showScanBar(result);
+        }
+
+        // --- Scrolling the avatar page ---
+        // Changes whenever Roblox adds tiles or swaps them for other ones
+        function tileSignature() {
+            const cards = avatarCards();
+            const info = cards.length ? extractItemInfo(cards[cards.length - 1]) : null;
+            return `${cards.length}|${info ? `${info.itemType}_${info.itemId}` : ''}`;
+        }
+
+        function getTileScroller() {
+            const cards = avatarCards();
+            for (let el = cards[cards.length - 1]?.parentElement; el && el !== document.body; el = el.parentElement) {
+                if (el.scrollHeight > el.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+            }
+            return document.scrollingElement || document.documentElement;
+        }
+
+        function scrollTiles(screensFromBottom = 0) {
+            const el = getTileScroller();
+            el.scrollTo({ top: el.scrollHeight - el.clientHeight * (1 + screensFromBottom), behavior: 'instant' });
+        }
+
+        function visibleThumbnailsLoaded() {
+            const cards = avatarCards();
+            for (let i = cards.length - 1; i >= 0; i--) {
+                const rect = cards[i].getBoundingClientRect();
+                if (rect.bottom < 0) break;
+                if (rect.top > window.innerHeight || rect.height === 0) continue;
+                const img = cards[i].querySelector('img');
+                if (!img?.getAttribute('src') || !img.complete) return false;
+            }
+            return true;
+        }
+
+        // Like waitFor, but time in a background tab doesn't count, since Roblox may not load tiles there.
+        // Resolves false only when the run was stopped.
+        async function waitWhileVisible(ms, check = () => false) {
+            for (let waited = 0; waited < ms && !run.stop;) {
+                if (!document.hidden && check()) return true;
+                await new Promise(done => setTimeout(done, TICK_MS));
+                if (!document.hidden) waited += TICK_MS;
+                updateScanText(document.hidden ? 'Paused until you come back to this tab' : run.label);
+            }
+            return !run.stop;
+        }
+
+        async function scrollAvatarTab() {
+            const tab = getAvatarTab();
+            if (!tab.pane) return;
+            const changedTab = () => getAvatarTab().name !== tab.name;
+            Object.assign(run, { active: true, stop: false, kind: 'owned', added: 0, pages: 0, label: 'Scrolling' });
+            run.seen.clear();
+            closeWindow();
+            showScanBar(run.label);
+            readAvatarTab(true);
+
+            let tries = 0;
+            while (!run.stop && !changedTab() && tries < NEW_TILES_WAIT_MS.length) {
+                const before = tileSignature();
+                const hasNewTiles = () => tileSignature() !== before;
+                run.label = tries > 1 ? 'Looking for more' : 'Scrolling';
+
+                // Roblox can ignore the bottom being reached while it is still loading, so leave it and come back
+                if (tries > 0) {
+                    scrollTiles(1.5);
+                    if (!await waitWhileVisible(450)) break;
+                }
+                scrollTiles();
+                if (!await waitWhileVisible(THUMBNAIL_WAIT_MS, () => hasNewTiles() || visibleThumbnailsLoaded())) break;
+                if (!await waitWhileVisible(NEW_TILES_WAIT_MS[tries], hasNewTiles)) break;
+
+                if (hasNewTiles()) {
+                    tries = 0;
+                    if (!await waitWhileVisible(PAUSE_BETWEEN_SCROLLS_MS)) break;
+                } else {
+                    tries++;
+                }
+            }
+
+            let result = run.stop ? 'Stopped' : 'Done, no more items to load';
+            if (changedTab()) result = 'Stopped because you changed category';
+            else readAvatarTab();
             run.active = false;
             showScanBar(result);
         }
@@ -1364,34 +1532,43 @@
         // Keeps the button and the hidden "Get More" in step with the page you are on
         function syncOwnListPage() {
             const kind = window.self === window.top ? getOwnPageKind() : null;
+            const page = isAvatarPage() ? 'avatar' : KINDS[kind]?.page;
             document.body.classList.toggle('rwci-own-list', Boolean(kind));
             let btn = document.querySelector('.rwci-owned-btn');
-            if (!kind || (btn && btn.dataset.kind !== kind)) {
-                btn?.remove();
-                btn = null;
-            }
-            if (!kind) {
+            if (!kind || (btn && btn.dataset.page !== page)) {
+                // Left the page, so whatever was open or running there ends
                 run.stop = true;
                 closeWindow();
                 closeScanBar();
-                return;
+                btn?.remove();
+                btn = null;
             }
-            if (btn) return;
+            if (!kind || btn) return;
 
             const header = document.querySelector('.header-content');
             const list = document.querySelector('#assetsItems');
-            if (!header && !list) return;
+            const avatarPanel = page === 'avatar'
+                ? document.querySelector('.left-wrapper') || document.querySelector('.redraw-avatar')?.parentElement
+                : null;
+            if (page === 'avatar' ? !avatarPanel : (!header && !list)) return;
 
             btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'rwci-owned-btn';
             btn.dataset.kind = kind;
-            btn.title = 'Save every item in this category, or export and import what is saved';
+            btn.dataset.page = page;
+            btn.title = `Save every item in this category, or export and import what is saved`;
             btn.innerHTML = `${ICONS[KINDS[kind].icon]}<span>Cached ${KINDS[kind].label}</span><span class="rwci-owned-total"></span>`;
             btn.addEventListener('click', () => {
                 if (!run.active) openWindow();
             });
-            if (header) header.appendChild(btn);
+            if (avatarPanel) {
+                // Under the other buttons below your avatar, when there are any
+                const above = ['.rail-avatar-lists-btn', '.rovalra-advanced-avatar-btn', '.redraw-avatar']
+                    .map(selector => avatarPanel.querySelector(`:scope > ${selector}`)).find(Boolean);
+                if (above) above.insertAdjacentElement('afterend', btn);
+                else avatarPanel.appendChild(btn);
+            } else if (header) header.appendChild(btn);
             else list.insertAdjacentElement('beforebegin', btn);
             updateTotals();
         }
@@ -1417,7 +1594,8 @@
             const el = scanBarEl?.querySelector('.rwci-scan-text');
             if (!el) return;
             const counts = `${run.seen.size.toLocaleString()} checked · ${run.added.toLocaleString()} new`;
-            el.textContent = `${prefix || getPageLabel() || `${run.pages} page${run.pages === 1 ? '' : 's'}`} · ${counts}`;
+            const text = `${prefix || getPageLabel() || `${run.pages} page${run.pages === 1 ? '' : 's'}`} · ${counts}`;
+            if (el.textContent !== text) el.textContent = text;
         }
 
         function showScanBar(text) {
@@ -1479,23 +1657,39 @@
 
             const showActions = () => {
                 actions.textContent = '';
-                if (isThisPage) {
-                    const category = getCategory().name;
-                    note.textContent = `Start goes through every page of ${category ? `"${category}"` : 'the category you have open'}, from the page you are on. Do each category once.`;
-                    actions.append(makeButton('Start', 'rwci-go', 'Press Next for you and save every item on the way', startRun));
-                } else {
+                const addPageLink = (to, text) => {
                     const userId = getCurrentUserId();
                     const link = document.createElement('a');
                     link.className = 'rwci-btn';
-                    link.href = `/users/${userId ? `${userId}/` : ''}${page}`;
-                    link.textContent = `Go to ${kind === 'owned' ? 'Inventory' : 'Favorites'}`;
-                    note.textContent = `Open your ${page} page to save more.`;
+                    link.href = to === 'avatar' ? '/my/avatar' : `/users/${userId ? `${userId}/` : ''}${to}`;
+                    link.textContent = text;
                     actions.append(link);
+                };
+                if (isThisPage && isAvatarPage()) {
+                    const tab = getAvatarTab();
+                    note.textContent = tab.isRecent
+                        ? "Recent isn't saved, because it mixes every category together. Open another category first."
+                        : `Start scrolls to the end of ${tab.name ? `"${tab.name}"` : 'the category you have open'}. Use this page for categories your inventory can't load.`;
+                    const startBtn = makeButton('Start', 'rwci-go', 'Scroll for you and save every item on the way', startRun);
+                    startBtn.disabled = !tab.pane;
+                    actions.append(startBtn);
+                    addPageLink('inventory', 'Go to Inventory');
+                } else if (isThisPage) {
+                    const category = getCategory().name;
+                    note.textContent = `Start goes through every page of ${category ? `"${category}"` : 'the category you have open'}, from the page you are on. Do each category once.`;
+                    actions.append(makeButton('Start', 'rwci-go', 'Press Next for you and save every item on the way', startRun));
+                    if (kind === 'owned' && getRobloxMessage()) {
+                        note.textContent = `Roblox says "${getRobloxMessage()}" If this category won't load, you can save it from your avatar page instead.`;
+                        addPageLink('avatar', 'Go to Avatar Page');
+                    }
+                } else {
+                    addPageLink(page, `Go to ${label}`);
+                    note.textContent = `Open your ${page} page to save more.`;
                 }
-                // Owned items saved by older versions have no name or creator until they are seen again
+                // Owned items saved by older versions have no name until they are seen again
                 const withDetails = Object.keys(readSaved(detailsKey)).length;
                 const withoutDetails = savedTotal(kind) - withDetails;
-                if (withoutDetails > 0) note.textContent += ` ${withoutDetails.toLocaleString()} from before have no name or creator yet, so they are left out of exports until you go through their category.`;
+                if (withoutDetails > 0) note.textContent += ` ${withoutDetails.toLocaleString()} from before have no name yet, so they are left out of exports until you go through their category.`;
 
                 const exportBtn = makeButton('Export', '', `Save your ${label.toLowerCase()} to a file, which the Archive Viewer can open`, () => {
                     result.textContent = `Exported ${exportItems(kind).toLocaleString()} items.`;
@@ -1533,8 +1727,7 @@
         // --- Export & import ---
         function exportItems(kind) {
             const items = Object.values(readSaved(KINDS[kind].detailsKey)).map(item => ({
-                ...item,
-                creatorUrl: item.creatorId ? `https://www.roblox.com/${item.creatorType === 'Group' ? 'communities' : 'users'}/${item.creatorId}${item.creatorType === 'Group' ? '' : '/profile'}` : '',
+                ...keepBasics(item),
                 source: kind,
                 url: `https://www.roblox.com/${item.itemType === 'Bundle' ? 'bundles' : 'catalog'}/${item.id}`,
             }));
@@ -1554,21 +1747,13 @@
         function cleanImportedItem(raw) {
             const id = String(raw?.id ?? '');
             if (!/^\d{1,20}$/.test(id)) return null;
-            const text = (value, max = 200) => (typeof value === 'string' ? value.slice(0, max) : '');
             const itemType = raw.itemType === 'Bundle' ? 'Bundle' : 'Asset';
-            const creatorId = /^\d{1,20}$/.test(String(raw.creatorId ?? '')) ? String(raw.creatorId) : null;
             return {
                 key: `${itemType}_${id}`,
                 id,
                 itemType,
-                name: text(raw.name),
-                rawType: text(raw.rawType, 40) || 'Unknown',
-                price: Number.isFinite(raw.price) && raw.price >= 0 ? raw.price : null,
-                priceRaw: text(raw.priceRaw, 40),
-                creatorName: text(raw.creatorName),
-                creatorType: creatorId && (raw.creatorType === 'User' || raw.creatorType === 'Group') ? raw.creatorType : 'Unknown',
-                creatorId,
-                ...(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(raw.savedAt) ? { savedAt: raw.savedAt } : {}),
+                name: typeof raw.name === 'string' ? raw.name.slice(0, 200) : '',
+                rawType: typeof raw.rawType === 'string' ? raw.rawType.slice(0, 40) : 'Unknown',
             };
         }
 
@@ -1593,7 +1778,7 @@
                     const items = parsed.items.map(cleanImportedItem).filter(Boolean);
                     // What you saved from the page yourself wins over what the file says
                     const existing = readSaved(KINDS[kind].detailsKey);
-                    const added = saveItems(kind, items.map(item => existing[item.key] || item)).length;
+                    const added = saveItems(kind, items.map(item => (existing[item.key]?.name ? existing[item.key] : item))).length;
                     onDone(`Imported ${items.length.toLocaleString()} items, ${added.toLocaleString()} of them new.`);
                 } catch {
                     onDone('That file could not be read, so nothing was added.');
