@@ -207,6 +207,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
 * **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files.
 * **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency.
+* **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
 * **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
 * **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.
 * **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.

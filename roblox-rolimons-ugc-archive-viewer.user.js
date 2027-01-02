@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.31
+// @version      1.0.32
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.31';
+    const SCRIPT_VERSION = '1.0.32';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -84,6 +84,7 @@
         thumbs: true,
         details: true,
         asset: true,
+        showDate: true,
         showPrice: true,
         showStock: true,
         showFavorites: true,
@@ -583,6 +584,7 @@
             display: flex;
             flex-direction: column;
             gap: 2px;
+            font-weight: 600;
         }
         .ruc-sub-hdr {
             font-size: 10.5px;
@@ -951,6 +953,10 @@
         }
         body.light-theme .ruc-price-offsale { color: #b45309; }
         body.light-theme .ruc-price-unavail { color: #b91c1c; }
+        .ruc-date {
+            font-size: 11px;
+            color: #9ca3af;
+        }
         .ruc-badges {
             display: flex;
             flex-wrap: wrap;
@@ -2683,7 +2689,8 @@
             if (state.byKey.has(key)) continue;
 
             const publishedAt = raw.publishedAt || '';
-            const ts = Date.parse(publishedAt) || 0;
+            // Browsers guess a date from almost any text, so only accept real timestamps
+            const ts = /^\d{4}-\d{2}-\d{2}T/.test(publishedAt) ? Date.parse(publishedAt) || 0 : 0;
             const name = String(raw.name || `Item ${id}`);
             const rawType = String(raw.rawType || 'Unknown');
             const creatorName = String(raw.creatorName || '');
@@ -2962,8 +2969,9 @@
     function getFilteredSortedItems() {
         const q = state.search.trim().toLowerCase();
         const maxP = state.maxPrice !== '' ? Number(state.maxPrice) : null;
-        const startMs = state.dateStart ? Date.parse(`${state.dateStart}T00:00:00Z`) : null;
-        const endMs = state.dateEnd ? Date.parse(`${state.dateEnd}T23:59:59Z`) : null;
+        // No "Z": days follow the user's time zone, like the dates on tiles
+        const startMs = state.dateStart ? Date.parse(`${state.dateStart}T00:00:00`) : null;
+        const endMs = state.dateEnd ? Date.parse(`${state.dateEnd}T23:59:59.999`) : null;
 
         const out = state.items.filter((it) => {
             if (q) {
@@ -3252,6 +3260,24 @@
         return shell;
     }
 
+    // The saved date is when Rolimon's posted the item in Discord, not Roblox's creation date
+    const POST_DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const POST_TIME_FMT = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeStyle: 'long' });
+
+    function syncCardDate(bodyLink, it) {
+        const existing = bodyLink.querySelector('.ruc-date');
+        if (!state.fetchOpts.showDate || !(it.ts > 0)) {
+            existing?.remove();
+            return;
+        }
+        if (existing) return;
+        const dateEl = document.createElement('div');
+        dateEl.className = 'ruc-date';
+        dateEl.textContent = `Posted ${POST_DATE_FMT.format(it.ts)}`;
+        dateEl.title = `Posted by Rolimon's: ${POST_TIME_FMT.format(it.ts)}`;
+        bodyLink.querySelector('.ruc-meta').after(dateEl);
+    }
+
     function buildCardEl(it) {
         const li = document.createElement('li');
         li.className = 'ruc-card-wrap catalog-item-container';
@@ -3362,6 +3388,7 @@
         bodyLink.rel = 'noopener';
         bodyLink.tabIndex = -1;
         bodyLink.append(meta, badges);
+        syncCardDate(bodyLink, it);
 
         if (det && state.fetchOpts.showDescription && det.description) {
             const desc = document.createElement('div');
@@ -3495,7 +3522,11 @@
         const badges = li.querySelector('.ruc-badges');
         if (badges) populateCardBadges(badges, it, det);
 
-        // 4. Description
+        // 4. Post date
+        const bodyLink = li.querySelector('.ruc-card-body-link');
+        if (bodyLink) syncCardDate(bodyLink, it);
+
+        // 5. Description
         const descHost = li.querySelector('.ruc-card-body-link') || li.querySelector('.ruc-card');
         if (descHost) {
             const existingDesc = descHost.querySelector('.ruc-desc');
@@ -3825,6 +3856,15 @@
 
         dd.innerHTML = `
             <div class="ruc-est-box"></div>
+            <div class="ruc-group">
+                <div class="ruc-group-head">
+                    <span>Archive Info</span>
+                    <span class="ruc-cost">already saved, no calls</span>
+                </div>
+                <div class="ruc-sub-list">
+                    <label class="ruc-check" title="When Rolimon's posted the item in Discord, in your time zone. Not Roblox's creation date."><input type="checkbox" data-opt="showDate"> Date Rolimon's posted it</label>
+                </div>
+            </div>
             <div class="ruc-group">
                 <label class="ruc-switch-row">
                     <span class="ruc-group-head">
