@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.12.1
+// @version      1.13.0
 // @description  Checkmarks on Roblox items you own across the Catalog, Fandom Wiki, and Discord. When you press Start, saves your owned items and favorites from your own Inventory, Favorites, and Avatar pages, with separate export and import. Can unfavorite several items at once from those pages, and keeps your saved favorites up to date when you use the star on an item's page. Also adds in-cart badges and a Hide Owned toggle to the Catalog.
 // @author       LeiSatan
 // @license      MIT
@@ -2031,6 +2031,10 @@
             unfavBarEl.innerHTML = `<span class="rwci-scan-info">${ICONS.starOff}<span class="rwci-scan-text" role="status"></span></span><span class="rwci-actions"></span>`;
             unfavBarEl.querySelector('.rwci-scan-text').textContent = unfav.message
                 || (count ? `${count.toLocaleString()} selected` : 'Click the items you want to unfavorite');
+            // The buttons move as the text changes, so a double-click's second click could land on another button
+            unfavBarEl.addEventListener('click', e => {
+                if (e.detail > 1) e.stopPropagation();
+            }, true);
             const actions = unfavBarEl.querySelector('.rwci-actions');
             if (unfav.running) {
                 actions.append(makeButton('Stop', 'rwci-danger', 'Items already unfavorited stay that way', () => { unfav.cancel = true; }));
@@ -2043,9 +2047,21 @@
                 });
                 goBtn.disabled = count === 0;
                 clearBtn.disabled = count === 0;
-                actions.append(goBtn, clearBtn, makeButton('Exit', '', 'Stop picking items', exitUnfavorite));
+                const loadedBtn = makeButton('Select Loaded', '', 'Select every item loaded on this page so far. Scroll down or change page for more.', selectLoaded);
+                actions.append(goBtn, loadedBtn, clearBtn, makeButton('Exit', '', 'Stop picking items', exitUnfavorite));
             }
             document.body.appendChild(unfavBarEl);
+        }
+
+        // Tiles hidden by a filter or another script are left out, so you never unfavorite something you can't see
+        function selectLoaded() {
+            const before = unfav.picked.size;
+            for (const card of getPageTiles()) {
+                const item = card.getClientRects().length ? getTileItem(card) : null;
+                if (item && !unfavorited.has(item.key)) unfav.picked.set(item.key, item);
+            }
+            unfav.message = unfav.picked.size > before ? '' : 'Nothing else to select here';
+            refreshUnfavorite();
         }
 
         function setUnfavoriteText(text, slow = false) {

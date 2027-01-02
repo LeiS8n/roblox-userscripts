@@ -212,7 +212,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
 * **Discord Web:** Green checkmarks next to links for items you own.
-* **Unfavorite Items:** Pick items on any of those three pages and unfavorite them all at once, with live progress. They're removed from your saved favorites too. Find it under **Favorites** in the same window. Requests go only to Roblox, and only after you press **Unfavorite**.
+* **Unfavorite Items:** Pick items on any of those three pages and unfavorite them all at once, with live progress. **Select Loaded** picks every item loaded on the page. They're removed from your saved favorites too. Find it under **Favorites** in the same window. Requests go only to Roblox, and only after you press **Unfavorite**.
 * **Favorite Star:** Once you have saved favorites, clicking the star on an item's page adds or removes that item there too.
 * **Clear:** Forget everything saved for either one from the same window. Items you lose, or favorites you change anywhere else, aren't updated on their own, so clear and go through your pages again when you want a fresh list.
 * **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
