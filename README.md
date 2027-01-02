@@ -256,23 +256,22 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ## Presets & Shared Archives
 
-Optional JSON presets and archives are hosted in the [**Presets & Shared Archives**](https://github.com/LeiS8n/roblox-userscripts/releases/tag/presets) release if you want to try a premade setup:
+Optional files if you want to try a premade setup. Click a file to download it, or see them all on the [release page](https://github.com/LeiS8n/roblox-userscripts/releases/tag/presets).
 
-* **Premade Block List** — [⬇️ `roblox-blocked-creators.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json)
-  * A ready-to-use block list for **Roblox Catalog Creator Blocker** if you want a head start filtering out unwanted creators.
-  * Import via **Blocked Creators → Import RoSeal / JSON Backup**. You can reset anytime via **Clear All Rules**.
-* **My Owned Item Lists** — [⬇️ `roblox-item-lists.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json)
-  * My personal organized item lists for **Roblox Avatar Item Lists**, shared if you want to browse what items I own. You don't need to own any of these items to view them or open their catalog pages.
-  * Import via **My Lists → Data → Import RoSeal / JSON Backup** (if you already have lists, you can choose **Merge** or **Replace**). Whenever you're ready to start your own lists from scratch, use **Data → Clear All Lists**.
-* **Transparent UGC Window Archive (Dec 1, 2024 – Apr 19, 2025)** — [⬇️ `rolimons-ugc-transparent-window.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)
-  * A merged Rolimon's UGC archive (~283k items, ~109 MB) for **Roblox Rolimon's UGC Archive Viewer**, covering the time period when transparent/translucent UGC accessories were possible to upload on Roblox so you can search, filter, and manually inspect `.rbxm` transparency properties on `/catalog` without scraping Discord yourself.
-  * Import via **UGC Archive → Import JSONs** (or drag and drop the file onto the Archive toolbar).
-* **Transparent UGC Pre-Fetched Cache (Optional Sidecar)** — [⬇️ `rolimons-ugc-transparent-window-fetched.json`](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window-fetched.json)
-  * Pre-fetched thumbnails and point-in-time catalog detail snapshots (~129 MB; live price/sale status, stock, favorites, description — excludes `.rbxm` model inspections) for the ~283k items in `rolimons-ugc-transparent-window.json`, so you don't have to run an overnight bulk fetch yourself.
-  * **Requires the main archive:** Import both files together via **UGC Archive → Import JSONs** (or drag and drop both).
-  * **Saving & loading note:** Importing both large files together can take a moment and briefly freeze the tab—wait for it to finish rather than closing the page. Toggle **Save imported files to browser Library** on before importing to save both files in IndexedDB, then enable **Auto** on each file in **Library** if you want them loaded automatically on future reloads without re-dragging either file.
+| Download | For | What it is |
+| --- | --- | --- |
+| [**Premade Block List**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json) | [Catalog Creator Blocker](#2-roblox-catalog-creator-blocker) | A head start on filtering out unwanted creators. |
+| [**My Owned Item Lists**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json) | [Avatar Item Lists](#1-roblox-avatar-item-lists) | My own organized lists. You don't need to own the items to browse them. |
+| **Transparent UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)&nbsp;(109&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window-fetched.json)&nbsp;(129&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~283k items from Dec 1, 2024 – Apr 19, 2025, when transparent UGC accessories could be uploaded. |
+| **In&#8209;Experience&nbsp;UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window.json)&nbsp;(182&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window-fetched.json)&nbsp;(230&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~471k items from Oct 24, 2025 – Feb 28, 2026, the in-experience UGC accessories period. Jan 4–7, 2026 is missing. |
 
-> **How to download:** Click any link above to download the `.json` file directly, or visit the [release page](https://github.com/LeiS8n/roblox-userscripts/releases/tag/presets) to view all available files.
+**How to import**
+
+* **Block list:** Open **Blocked Creators → Import RoSeal / JSON Backup**. Start over anytime with **Clear All Rules**.
+* **Item lists:** Open **My Lists → Data → Import RoSeal / JSON Backup**. If you already have lists, choose **Merge** or **Replace**. Start over anytime with **Data → Clear All Lists**.
+* **UGC archives:** Open **UGC Archive → Import JSONs**, or drag the files onto the toolbar.
+* **Fetched data (optional):** Saved thumbnails, prices, stock, favorites, and descriptions, so you can skip a very long **Fetch**. It needs its matching archive, so import both together. Model inspections aren't included.
+* **Large files:** The tab may freeze briefly while they load. To keep them for next time, turn on **Save imported files to browser Library** before importing, then turn on **Auto** for each file in **Library**.
 
 ## Privacy & Security
 
