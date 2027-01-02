@@ -176,11 +176,12 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * Remembers what you own as you browse your Avatar Editor or Inventory, with no extra requests.
+* **Auto-Scroll:** Click **Owned Items** on `/my/avatar`, then **Start Auto-Scroll** to save everything in the tab you have open. It only scrolls the page for you, and you can stop anytime.
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
 * **Discord Web:** Green checkmarks next to links for items you own.
-* **Clear Cache:** Open your userscript manager's extension panel on a Roblox page and pick **Clear Owned Items Cache** under this script.
+* **Clear Cache:** Click **Owned Items** on `/my/avatar`, then **Clear Cache**.
 * **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
