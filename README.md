@@ -1,5 +1,7 @@
 # Roblox Userscripts
 
+[![Scripts: 13](.github/badges/scripts.svg)](#scripts) [![License: MIT](.github/badges/license.svg)](LICENSE) [![Works with: Violentmonkey and Tampermonkey](.github/badges/managers.svg)](#installation) ![Platforms: desktop and mobile](.github/badges/platforms.svg)
+
 A collection of standalone, privacy-friendly userscripts for the Roblox Catalog, Avatar Editor, Profile pages, Fandom Wiki, and Discord.
 
 All scripts work independently (no external extensions required), support localized Roblox URLs (e.g., `/es/`, `/fr/`, `/zh-hans/`), work on both desktop and mobile browsers, and support automatic updates.
@@ -38,13 +40,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
-* Standalone replacement for RoSeal's Avatar Item Lists.
-* **Fast & Scalable:** Virtualized item grid and viewport-driven thumbnail caching so large lists stay smooth.
-* **Organization:** Collapsible groups, A–Z sorting, smooth scroll-wheel drag-and-drop reordering, per-list/group toggles in Organize Mode to hide lists from the **Add to List** popover, and unlisted tile highlighting on `/my/avatar`.
-* **Quick Access:** Adds a **My Lists** button under the avatar preview on `/my/avatar` and a quick-add button to `/catalog/<id>` pages.
-* **Quick Equip & Sync:** Click any item card in a list to equip or unequip it (with automatic avatar preview redraw on `/my/avatar`), and use **Sync Worn** to refresh the green "currently wearing" checkmarks if you changed outfits in another tab.
-* **Batch Unfavorite Mode:** Toggle **Unfavorite** from the My Lists header on `/my/avatar` to turn both `/my/avatar` tiles and My Lists cards into select-only mode (persisting across pages) and sequentially unfavorite selected items from a floating bottom bar with live progress and per-tile status feedback.
-* **Backup & Migration:** Export/import JSON backups (1:1 compatible with RoSeal backups). **Merge** adds the backup's items to the matching list in the same group, including any you've removed since, while **Replace** makes your lists match the backup exactly.
+* Standalone replacement for RoSeal's Avatar Item Lists that stays smooth even with huge lists.
+* **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize Mode** can hide lists from the **Add to List** menu.
+* **Quick Access:** A **My Lists** button on `/my/avatar` and a quick-add button on item pages.
+* **Quick Equip:** Click an item to equip or unequip it. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
+* **Unlisted Highlighting:** Spot the items on `/my/avatar` that aren't in any list yet.
+* **Batch Unfavorite:** Select items on `/my/avatar` or in My Lists and unfavorite them all in one go, with live progress.
+* **Backups:** Import and export JSON, compatible with RoSeal. **Merge** adds the backup's items to your matching lists (including any you've since removed), while **Replace** matches the backup exactly.
 
 <ul>
 <details>
@@ -59,15 +61,15 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
-* Hide catalog items from specific Users, Groups, or title keywords on `/catalog` and `/marketplace`.
-* **Blocked & Allowed Keywords:** Block or allow case-insensitive whole words and phrases in catalog item titles (`cat` matches "Cat Ears" but not "Location") directly from the **Blocked** and **Allowed** tabs in the Manager modal (each supporting Groups, Users, and Keywords).
-* **Auto-Pause:** Automatically pauses hiding when you intentionally filter by a specific creator's store.
-* **Allowlist Precedence:** Allowed creators and allowed keywords override both creator blocks and keyword blocks.
-* **Easy Management:** Toggle blocking from the Catalog header dropdown (desktop & mobile) or directly from the 3-dots menu on User and Group pages.
-* **Blocked & Allowed Indicators:** Displays a red shield badge (top-left) on items from blocked creators across other users' inventories (including embedded profile inventories), anyone's favorites, and Catalog tiles (including keyword matches) when blocking is toggled off, plus a purple shield-check badge (bottom-right) on tiles from allowed creators (automatically hidden when filtering Catalog by a specific creator) or allowed keywords, and **Blocked** / **Allowed** pills next to the creator's name on item and bundle pages.
-* **Auto-Remove Unseen Creators:** Optional **Auto-remove unseen blocked creators** setting in the Manager modal to automatically unblock creators that haven't been seen on the catalog for a configurable number of days (off by default).
-* **Backup & Migration:** Supports importing/exporting RoSeal and JSON backups (including blocked & allowed keywords), plus rate-limit-safe creator name lookup.
-* **Header Note:** Hides Roblox's **Buy Robux** button in the Catalog header to make room for the **Blocked Creators** button.
+* Hide catalog items by user, group, or title keyword.
+* **Whole-Word Keywords:** `cat` matches "Cat Ears" but not "Location". Capitalization doesn't matter.
+* **Allowed List:** Allowed creators and keywords always override blocked ones.
+* **Easy Management:** Block from the Catalog header dropdown or the 3-dots menu on user and group pages.
+* **Badges:** Red shields mark blocked creators in inventories and favorites, and in the Catalog while blocking is off. Purple shields mark allowed ones.
+* **Auto-Pause:** Stops hiding items while you're browsing a specific creator's store.
+* **Auto-Remove Unseen Creators:** Optionally unblock creators you haven't seen in the catalog for a set number of days (off by default).
+* **Backups:** Import and export JSON, compatible with RoSeal.
+* **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
 <details>
@@ -82,10 +84,10 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
-* Automatically detects when the same creator appears multiple times on a catalog page.
-* Assigns evenly spaced, distinct colors to each duplicate creator with a count bubble, matching colored creator name, and a tilted gradient highlight behind their tiles.
-* Right-click (or long-press on mobile) a highlighted creator name to dismiss its tile gradient highlight while keeping the count bubble and colored name intact.
-* Automatically disables itself when filtering by a single creator.
+* Spots creators who appear more than once on a catalog page.
+* Gives each one its own color, with a count bubble, colored name, and tile highlight.
+* Right-click (or long-press on mobile) a highlighted name to remove just the tile highlight.
+* Turns itself off when you filter by a single creator.
 
 ---
 
@@ -93,14 +95,14 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
-* Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
-* **Where to Find It:** Located at the **very bottom of the catalog results**, directly below the last native Roblox item card. It expands automatically once you reach Roblox's ~1,000-item cutoff, or you can scroll to the bottom and click **Open Uncapper** at any time. Once you scroll into loaded uncapped tiles, the panel docks smoothly below the Marketplace header (fading out Roblox's native filter row) and detaches naturally when you scroll back up.
-* **Auto-Pause on Creator/Group Filters:** Automatically disables and hides itself when filtering by a specific user or group store.
-* **Adaptive & Custom Price Splits:** Reads the prices of the native items on the page to build switchable price-range pills (isolating crowded price floors marked with `★` into 1-Robux splits), with a **Custom Range** builder and a **Split Further** button to halve any multi-Robux bracket that hits 1,000 items.
-* **Automatic Deduplication:** Caches every native item above the cutoff divider and silently skips duplicates inside each price range so only unseen items are shown.
-* **Lazy-Loaded & Tab-Cached:** Zero requests are made until you click a price-range pill, and loaded splits remain cached in memory while you stay on the same catalog filters so switching back and forth is instant.
-* **Manual or Auto-Load + Rate-Limit Safe:** Load batches on demand with **Load More** or toggle **Auto-Load**, with batched thumbnails, automatic HTTP 429 cooldown retries, and a **Stop** button.
-* **Native Card Compatibility:** Renders standard Roblox catalog cards synced to your live grid columns so other catalog userscripts and extensions (such as Duplicate Creator Highlighter, Creator Blocker, and Owned Indicators) continue working on uncapped tiles.
+* Gets past the 1,000-item limit by splitting your search into price ranges, each with its own 1,000-item allowance. Your other filters stay active.
+* **Where to Find It:** At the **very bottom of the catalog results**. It opens by itself near the cutoff, or click **Open Uncapper** anytime.
+* **Smart Price Ranges:** Built from the prices already on the page, with crowded prices marked `★`.
+* **Custom Ranges:** Set your own range, or use **Split Further** if one still hits 1,000 items.
+* **No Duplicates:** Skips anything already shown above the cutoff.
+* **Load Your Way:** Click **Load More** or turn on **Auto-Load**. Nothing loads until you pick a price range, and rate limits are retried automatically.
+* **Works With Other Scripts:** Creator Blocker, Duplicate Creator Highlighter, and Owned Indicators all work on the extra items.
+* **Auto-Hide:** Stays out of the way when you filter by a specific user or group.
 
 ---
 
@@ -108,9 +110,9 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
-* Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
-* **ID Copier:** One-click **Copy Asset/Bundle ID** directly from the popover menu.
-* **Channel Templates:** One-click formatting for **Ripoffs**, **Notable**, and **Addons** with emoji-free item names, clean item links, non-Plus original prices (left blank if off-sale), and a trailing blank line ready for a custom note.
+* Adds a copy button to the header of item and bundle pages.
+* **ID Copier:** Copy the asset or bundle ID in one click.
+* **Channel Templates:** Copy a ready-to-paste message for **Ripoffs**, **Notable**, or **Addons**, with a clean name, link, and the price before any Plus discount.
 
 <ul>
 <details>
@@ -123,9 +125,9 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ### 6. Roblox Embedded Profile Inventory
 
-* Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
-* Strips redundant inner navigation/headers and blocks frame-busting redirects.
-* Handles private inventories and rate-limit states cleanly, and supports SPA navigation across profiles.
+* Shows a user's inventory at the bottom of their profile page.
+* Removes the extra menus and headers so it blends in with the page.
+* Handles private inventories and rate limits cleanly.
 
 ---
 
@@ -134,9 +136,9 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
-* Collection of small Roblox quality-of-life features bundled into one lightweight script.
-* **Inventory Acquired Dates:** Displays when each asset or badge was acquired as a hover overlay on the item thumbnail across your own inventory, other users' public inventories, and embedded profile inventories.
-* **Estimated Last Active:** Adds an estimated last-active row under **Statistics** in profile **About** dialogs using live presence, latest badge awarded, and latest acquired inventory item (across all major asset types in a single request), showing the date, relative age, and source type with item details on hover.
+* Small quality-of-life extras bundled into one lightweight script.
+* **Inventory Acquired Dates:** Hover over an item or badge in any public inventory to see when it was acquired.
+* **Estimated Last Active:** Adds a last-active estimate to a profile's **About** dialog, based on live status, latest badge, and latest item. Hover to see the source.
 
 <ul>
 <details>
@@ -151,14 +153,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
-* Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
-* **In-Page Sliding Toasts:** Displays bottom-right Discord-style popups with thumbnails, titles, descriptions, direct action links, and smooth slide-in/slide-out animations.
-* **Optional OS Alerts & Sound:** Configurable directly from a **Popups** button inside Roblox's Notifications bell header (next to Settings) with reload-free toggles for In-Page Popups, native OS/desktop notifications, a built-in Web Audio chime, optional background checking with configurable rate-limit-safe intervals, and a **Test Notification** button.
-* **Background Check (Off by Default):** Notifications, tracked prices, and tracked users are checked when a page loads or you navigate. Turn on **Background Check** to keep checking on your chosen intervals while a Roblox tab stays open.
-* **Tracked Item Price Alerts:** Track normal catalog items, bundles, classic Limiteds, and UGC Limiteds by ID or URL under the **Items** tab in the **Popups** panel—using live reseller lookups for limiteds so in-experience stock never masks the real web reseller price, with configurable check intervals, automatic HTTP 429 backoff, and a **Price Drops Only** filter (on by default; turn it off to also get alerts for price increases and items going off sale).
-* **Tracked User Status Alerts:** Switch to the **Users** tab in the **Popups** panel to track any Roblox user by ID, `@username`, or profile URL with live status dots, quick **Profile** + **View Game** toast actions when a user joins an experience, configurable check intervals, automatic HTTP 429 backoff, and an **In-Game Only** toggle (on by default; turn it off to also get alerts for Online, In Studio, and Offline changes).
-* **Backup & Sync:** Export and import all tracked items and users as a single JSON backup directly from the **Popups** footer (with **Merge** or **Replace** options when syncing across devices).
-* **Cross-Tab Deduplication:** Shares seen notification IDs, price baselines, and user status baselines across tabs so each new alert only fires once, and seeds existing notifications quietly on first run to avoid backlog spam.
+* Shows Discord-style popups for your Roblox notifications without opening the bell or marking anything as read.
+* **Settings:** Click **Popups** in the Notifications bell header to manage popups, desktop alerts, sound, and **Background Check**.
+* **Background Check (Off by Default):** Alerts normally update when a page loads. Turn this on to keep checking while a Roblox tab is open.
+* **Item Price Alerts:** Track items, bundles, and Limiteds by ID or link. **Price Drops Only** is on by default; turn it off to also hear about price increases and items going off sale.
+* **User Status Alerts:** Track users by ID, `@username`, or profile link. **In-Game Only** is on by default; turn it off to also hear about Online, In Studio, and Offline changes.
+* **No Repeat Alerts:** Each alert shows once, even with several tabs open.
+* **Backups:** Import and export your tracked items and users, with **Merge** or **Replace**.
 
 <ul>
 <details>
@@ -173,12 +174,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
-* **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
-* **Roblox Catalog:** Shows green owned checkmarks on tiles and adds a **Hide Owned** toggle button in the Catalog header (desktop & mobile), which starts off on each page load. Roblox's **Buy Robux** button is hidden in the Catalog header to make room.
-* **Catalog In-Cart Indicators:** Displays a blue shopping cart badge in the bottom-left corner of Catalog item tiles currently in your cart (zero API calls, live-synced across tabs).
-* **Fandom Wiki:** Adds On-Sale (`🟢`), Off-Sale (`🔴`), and Limited (`🟡`) status emojis alongside Owned/Not Owned (`✅`/`❌`) indicators and direct catalog links on wiki category pages listing `Catalog:` items. Start at [**Category:Accessories first available by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year) and open any year/subcategory to see it in action. Buttons at the top of the list turn the status and owned indicators on or off.
-* **Discord Web:** Displays a green owned checkmark next to Roblox catalog/bundle links shared in Discord messages.
-* **Cache Management:** Syncs across tabs automatically and includes a **Clear Owned Items Cache** option under this script in your userscript manager's extension panel (open the panel while on a Roblox page).
+* Remembers what you own as you browse your Avatar Editor or Inventory, with no extra requests.
+* **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
+* **In-Cart Badges:** A blue cart badge on items already in your cart.
+* **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
+* **Discord Web:** Green checkmarks next to links for items you own.
+* **Clear Cache:** Open your userscript manager's extension panel on a Roblox page and pick **Clear Owned Items Cache** under this script.
+* **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
 <details>
@@ -191,10 +193,10 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ### 10. Roblox Performance Optimizer
 
-* Designed for deep infinite scrolling on `/catalog`, `/marketplace`, and `/my/avatar` (especially helpful on mobile devices and during large Owned Indicators caching runs).
-* **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM (while excluding open Avatar Editor popovers so menus aren't clipped).
-* **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen, late-loaded, and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
-* **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog and avatar grids.
+* Keeps long scrolling sessions smooth in the Catalog and Avatar Editor, especially on mobile.
+* **Skips Offscreen Items:** Your browser only draws the tiles near your screen.
+* **Frees Up Memory:** Unloads thumbnails far from view and brings them back as you scroll.
+* **Less GPU Use:** Turns off constant shimmer and hover animations in the grids.
 
 ---
 
@@ -202,13 +204,17 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
-* Standalone `/catalog` viewer for browsing imported Rolimon's UGC JSON archives in RAM (clears on refresh or **Unload RAM**), with an optional browser **Library** (IndexedDB) for storing and auto-loading archive and fetched-cache files.
-* **Catalog Toolbar & Sticky Dock:** Adds a **UGC Archive** toggle button directly into the `/catalog` search bar (next to **Hide Owned** and **Blocked Creators**), replaces Roblox's native sort/filter bar while open, and keeps the archive toolbar docked in place while only the item grid scrolls. Roblox's **Buy Robux** button is hidden in the Catalog header to make room.
-* **Chunked Infinite Scroll & Native-Style Cards:** Handles hundreds of thousands of imported items smoothly with instant search (Name, Creator, Exact ID), dynamic item-type chips (automatically trimmed of `"New UGC"` / `"Accessory"` wrappers for display while keeping raw types intact on export), live sale-status filtering (`On Sale`, `Off Sale`, `Hidden / Deleted`), price and date-range filters, `Sort:` options (Newest, Oldest, Price, Creator), and a transparency status filter. Entire tiles are clickable/middle-clickable to open item pages (while creator links stay separate), and cards use native catalog markup with in-place updates so **Creator Blocker**, **Duplicate Creator Highlighter**, and **Owned Indicators** stay intact without resetting your scroll position.
-* **Saved Browser Library & Auto-Load:** Enable **Save imported files to browser Library** in the empty-state drop zone or **Library** dropdown to store imported tile archives and fetched-cache sidecars in IndexedDB. View each file's `Loaded` / `Not loaded` status, load files selectively, rename display labels inline, delete stored files, or toggle **Auto** on specific files to load them automatically whenever you open **UGC Archive** after a reload.
-* **Saved Position Bookmarks:** Open **Bookmarks → Pick Tile** (or **Overwrite** on an existing bookmark) to enter tile-picker mode (links paused with a pulsing hover highlight), click any card to anchor your spot along with all active filters and sort order, and use **Jump** anytime to restore filters and scroll back to that tile.
-* **Unified Paced Fetching & Rate-Limit Safety:** Zero automatic API calls until you choose a target (**Rendered**, **Selected** — which reveals per-tile checkboxes and a **Clear Selected** button — or **All Loaded / Filtered**) and click **Fetch**. Includes **Cautious**, **Safe**, and **Faster** pacing profiles, **Pause / Stop** with a live progress bar, automatic HTTP 429 cooldown backoff, automatic skipping of already-cached items, a few spaced-out retries for thumbnails Roblox is still generating (plus an optional session-only **Re-fetch already cached items** toggle whose newer live updates automatically override older Library sidecars), and a safety guard that auto-skips `.rbxm` model inspection on targets exceeding 2,500 items.
-* **API-Grouped Fetch Options & Exports:** Toggle **Thumbnails**, **Live Catalog Details** (live price/sale status, stock, favorites, description), and **Model / `.rbxm` Inspection** (unpacks LZ4 and Zstd `.rbxm` files locally via `fzstd` to check `Transparency`, `SurfaceAppearance.AlphaMode`, `Glass`/`ForceField`/`Neon` materials, embedded FX, and texture PNG alpha transparency), plus **Save live fetches in browser (IndexedDB)** to persist API fetches separately from **Library** files. Combine archives into 1–50 pure Rolimon's JSON parts via **Export Merged**, or back up/share fetched data separately via **Export Fetched**—**Import JSONs** and drag-and-drop accept both formats together.
+* Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
+* **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files.
+* **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency.
+* **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
+* **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later.
+* **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.
+* **Model Inspection:** Checks an item's `.rbxm` model for transparency, special materials, and effects.
+* **Rate-Limit Safe:** Three speed settings, **Pause** and **Stop** buttons, and automatic cooldowns. Model inspection is skipped above 2,500 items.
+* **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately.
+* **Works With Other Scripts:** Creator Blocker, Duplicate Creator Highlighter, and Owned Indicators work on archive items too.
+* **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
 <ul>
 <details>
@@ -223,12 +229,14 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
 
-* Caches Rolimon's UGC notifier embeds directly from Discord web search (zero Roblox API calls) into JSON exports for **Roblox Rolimon's UGC Archive Viewer**.
-* **Locked to Rolimon's `in:new-ugc` Searches:** Built specifically for the Rolimon's bot embed format and activates from any channel in the [**Rolimon's Discord server**](https://discord.com/invite/rolimons) whenever your search includes `in:new-ugc` (targeting [**`#new-ugc`**](https://discord.com/channels/415246288779608064/1214363853559693372)), automatically unmounting if you clear the filter or switch servers.
-* **Date Splits, Keywords & Presets:** Automatically splits large timeframes into manageable date windows (and auto-subdivides any multi-day split on Page 1 if it hits Discord's 10,000-result / 400-page search cap, or pauses 1-day overflows before wasting pages), supports optional keyword filters in exact `in:new-ugc keyword after:date before:date` order, and includes auto-generated yearly archive presets (`2024` onward), built-in event window presets (Transparent UGC and In-Experience UGC), plus custom saved presets. Yearly presets remember the exact dates you were working through, then load only the newer days once that range is finished.
-* **Compact Toolbar, Progress Bars & Hover Details:** Starts collapsed with a single-row top bar, a unified **Data** menu (Export, Clear, and Auto-export toggle), a **Setup** drawer, dual progress bars (Overall splits + Current Split pages), and a `Details ⓘ` hover tooltip showing cache counts, exact embed types captured, live Discord result totals, date span, and active filter string.
-* **Pacing & Error Recovery:** Includes **Cautious**, **Safe**, and **Faster** pacing profiles with randomized delays and periodic rest breaks, automatic pause when the tab is hidden, a full stop if a Captcha appears (click **Run** again once it's solved), continuous filter-drift verification, and cooldown retry + auto-jump resume if Discord triggers a search error mid-split.
-* **RAM-Safe Auto-Export:** Defaults to auto-exporting and clearing cache after each split using chunked `Blob` serialization, with memory warnings if auto-export is disabled on large multi-split runs.
+* Saves the item posts from Rolimon's Discord as JSON files for the **Archive Viewer**, using Discord's own search.
+* **Where to Use It:** Search `in:new-ugc` in the [**Rolimon's Discord server**](https://discord.com/invite/rolimons) ([**`#new-ugc`**](https://discord.com/channels/415246288779608064/1214363853559693372)) and the toolbar appears.
+* **Date Splits:** Breaks long periods into smaller searches to stay under Discord's 10,000-result limit.
+* **Presets:** Pick a year, an event window, or save your own. Yearly presets remember your dates, then load only the newer days once you finish.
+* **Keywords:** Optionally narrow each search to a keyword.
+* **Pacing:** Three speed settings with random delays and rest breaks. It pauses when the tab is hidden.
+* **Captchas:** Stops completely if one appears. Solve it, then click **Run** again.
+* **Auto-Export:** Saves a file and clears memory after each split (on by default).
 
 <ul>
 <details>
@@ -243,8 +251,8 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
-* Standalone replacement for RoSeal's Search by Creator magnifying glass button on `/catalog/<id>` and `/bundles/<id>` pages.
-* Opens the creator's catalog items filtered directly to **Accessories** and sorted by **Recently Created**.
+* Standalone replacement for RoSeal's Search by Creator button on item and bundle pages.
+* Opens the creator's **Accessories**, sorted by **Recently Created**.
 
 ## Presets & Shared Archives
 
