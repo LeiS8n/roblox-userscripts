@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.6
+// @version      2.1.7
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -1022,13 +1022,24 @@
         };
     }
 
+    // Nothing can be blocked and allowed at once: Allowed wins, matching how tiles are filtered
+    function removeConflictingRules(data) {
+        const allowedKeys = new Set(data.allowed.map((c) => creatorKey(c.type, c.id)));
+        const allowedWords = new Set(data.allowedKeywords.map((kw) => kw.toLowerCase()));
+        return {
+            ...data,
+            blocked: data.blocked.filter((c) => !allowedKeys.has(creatorKey(c.type, c.id))),
+            keywords: data.keywords.filter((kw) => !allowedWords.has(kw.toLowerCase())),
+        };
+    }
+
     function loadData() {
         try {
             const raw = GM_getValue(DATA_KEY, null);
             if (!raw) return { blocked: [], allowed: [], keywords: [], allowedKeywords: [] };
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
             const { blocked, allowed, keywords, allowedKeywords } = extractRulesFromPayload(parsed);
-            return { blocked, allowed, keywords, allowedKeywords };
+            return removeConflictingRules({ blocked, allowed, keywords, allowedKeywords });
         } catch {
             return { blocked: [], allowed: [], keywords: [], allowedKeywords: [] };
         }
@@ -1162,12 +1173,12 @@
     }
 
     function saveData(next) {
-        stateData = {
+        stateData = removeConflictingRules({
             blocked: dedupeCreators(next.blocked),
             allowed: dedupeCreators(next.allowed),
             keywords: dedupeKeywords(next.keywords !== undefined ? next.keywords : stateData.keywords),
             allowedKeywords: dedupeKeywords(next.allowedKeywords !== undefined ? next.allowedKeywords : stateData.allowedKeywords),
-        };
+        });
         rebuildSets();
         syncSeenWithBlocked(stateData.blocked, true);
         GM_setValue(DATA_KEY, JSON.stringify(stateData));
@@ -1382,11 +1393,12 @@
     }
 
     function mergeImportData(incoming) {
+        // Current rules win when the backup disagrees about a creator or keyword
         saveData({
-            blocked: [...stateData.blocked, ...incoming.blocked],
-            allowed: [...stateData.allowed, ...incoming.allowed],
-            keywords: [...stateData.keywords, ...(incoming.keywords || [])],
-            allowedKeywords: [...stateData.allowedKeywords, ...(incoming.allowedKeywords || [])],
+            blocked: [...stateData.blocked, ...incoming.blocked.filter((c) => !isCreatorExplicitlyAllowed(c.type, c.id))],
+            allowed: [...stateData.allowed, ...incoming.allowed.filter((c) => !isCreatorExplicitlyBlocked(c.type, c.id))],
+            keywords: [...stateData.keywords, ...(incoming.keywords || []).filter((kw) => !hasAllowedKeyword(kw))],
+            allowedKeywords: [...stateData.allowedKeywords, ...(incoming.allowedKeywords || []).filter((kw) => !hasBlockedKeyword(kw))],
         });
     }
 
@@ -1422,14 +1434,31 @@
     // =========================================================================
     // 5. PERMANENT NAME CACHE & RATE-LIMIT-SAFE SEQUENTIAL RESOLVER
     // =========================================================================
-    let nameCache = (() => {
+    function loadNameCache() {
         try {
             const parsed = JSON.parse(GM_getValue(NAME_CACHE_KEY, '{}'));
-            return parsed && typeof parsed === 'object' ? parsed : {};
+            if (!parsed || typeof parsed !== 'object') return {};
+            // Older versions saved usernames with the "@" shown on tiles
+            for (const key in parsed) {
+                const entry = parsed[key];
+                if (key.startsWith('User_') && entry?.name?.startsWith('@')) entry.name = entry.name.slice(1);
+            }
+            return parsed;
         } catch {
             return {};
         }
-    })();
+    }
+
+    let nameCache = loadNameCache();
+
+    // Pick up names saved by other open tabs, keeping the newest entry for each creator
+    function mergeSavedNames() {
+        const saved = loadNameCache();
+        for (const key in saved) {
+            const mine = nameCache[key];
+            if (!mine || (Number(saved[key]?.ts) || 0) > (Number(mine.ts) || 0)) nameCache[key] = saved[key];
+        }
+    }
 
     let nameCacheSaveTimer = null;
     let nameCacheDirty = false;
@@ -1441,6 +1470,7 @@
         }
         if (nameCacheDirty) {
             nameCacheDirty = false;
+            mergeSavedNames();
             GM_setValue(NAME_CACHE_KEY, JSON.stringify(nameCache));
         }
     }
@@ -1485,6 +1515,29 @@
         if (!entry) return true;
         if (entry.missing) return false;
         return !entry.name;
+    }
+
+    async function lookupUserByName(username) {
+        let res;
+        try {
+            res = await fetch('https://users.roblox.com/v1/usernames/users', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usernames: [username], excludeBannedUsers: false }),
+            });
+            if (res.ok) {
+                const hit = (await res.json())?.data?.[0];
+                if (!hit?.id) return { error: `No Roblox user named "${username}"` };
+                rememberCreatorName('User', hit.id, hit.name);
+                return { id: Number(hit.id) };
+            }
+        } catch {}
+        return {
+            error: res?.status === 429
+                ? 'Roblox is rate limiting lookups — try again shortly'
+                : 'Roblox had a problem looking that up — try again',
+        };
     }
 
     function abortableSleep(ms, signal) {
@@ -1700,6 +1753,7 @@
             total: 0,
             retrySec: 0,
             isRateLimit: false,
+            errorReason: '',
             activeBatchKeys: new Set(),
             queuedKeys: new Set(),
         };
@@ -1828,7 +1882,9 @@
                 ? (isBlockedTab
                     ? 'Enter keyword or phrase to block in item titles...'
                     : 'Enter keyword or phrase to allow in item titles...')
-                : 'Paste Group/Profile URL or numeric ID...';
+                : (addTypeSelect.value === 'User'
+                    ? 'Username, profile link, or ID...'
+                    : 'Group link or ID...');
             addSubmitBtn.textContent = isBlockedTab ? '+ Block' : '+ Allow';
             addSubmitBtn.classList.remove('rcb-btn-primary');
             addSubmitBtn.classList.toggle('rcb-btn-block', isBlockedTab);
@@ -1839,6 +1895,9 @@
         const getRowStatusInfo = (c, name) => {
             const key = creatorKey(c.type, c.id);
             if (fetchState.activeBatchKeys.has(key)) {
+                if (fetchState.status === 'waiting' && !fetchState.isRateLimit) {
+                    return { code: 'retrying', html: '<span class="rcb-row-status rcb-status-waiting">Retrying...</span>' };
+                }
                 if (fetchState.status === 'waiting') {
                     return { code: 'rate_limit', html: '<span class="rcb-row-status rcb-status-waiting">Rate limited — waiting...</span>' };
                 }
@@ -2152,7 +2211,7 @@
                 barClass += ' rcb-fetch-warn';
                 text = fetchState.isRateLimit
                     ? `Rate limited — retrying in ${fetchState.retrySec}s • ${progress}`
-                    : `Network hiccup — retrying in ${fetchState.retrySec}s • ${progress}`;
+                    : `Roblox had a problem — retrying in ${fetchState.retrySec}s • ${progress}`;
             } else if (fetchState.status === 'paused') {
                 barClass += ' rcb-fetch-paused';
                 dotClass = 'rcb-dot';
@@ -2162,7 +2221,12 @@
             } else if (fetchState.status === 'error') {
                 barClass += ' rcb-fetch-error';
                 dotClass = 'rcb-dot';
-                text = `Paused after repeated rate limits • ${progress}`;
+                const problem = fetchState.errorReason === 'ratelimit'
+                    ? 'Paused after repeated rate limits'
+                    : fetchState.errorReason === 'network'
+                        ? "Couldn't reach Roblox"
+                        : "Roblox couldn't load some names";
+                text = `${problem} • ${progress}`;
                 actionLabel = 'Retry';
                 actionClass = 'rcb-fetch-resume';
             }
@@ -2196,13 +2260,14 @@
 
             stopFetchQueue('idle', false);
             if (!backdrop.isConnected) return;
+            mergeSavedNames();
 
             let targets;
             if (forceAll) {
                 targets = [...activeList];
                 userPausedFetch = false;
             } else if (resume && prevQueuedKeys && prevQueuedKeys.size > 0) {
-                targets = activeList.filter((c) => prevQueuedKeys.has(creatorKey(c.type, c.id)));
+                targets = activeList.filter((c) => prevQueuedKeys.has(creatorKey(c.type, c.id)) || needsNameFetch(c.type, c.id));
             } else {
                 targets = activeList.filter((c) => needsNameFetch(c.type, c.id));
             }
@@ -2248,6 +2313,7 @@
             renderFetchBar();
             syncMountedRowsOnly();
 
+            let skippedReason = '';
             try {
                 for (let i = 0; i < batches.length; i++) {
                     if (controller.signal.aborted || !backdrop.isConnected) return;
@@ -2275,8 +2341,17 @@
 
                     if (controller.signal.aborted || !backdrop.isConnected) return;
 
+                    if (!result.ok && /^http_4/.test(result.reason)) {
+                        // Roblox refused this batch outright, so carry on with the others
+                        skippedReason = result.reason;
+                        fetchState.activeBatchKeys.clear();
+                        if (i < batches.length - 1) await abortableSleep(BATCH_COOLDOWN_MS, controller.signal);
+                        continue;
+                    }
+
                     if (!result.ok) {
                         fetchState.status = 'error';
+                        fetchState.errorReason = result.reason;
                         fetchState.activeBatchKeys.clear();
                         flushNameCacheNow();
                         renderFetchBar();
@@ -2294,7 +2369,13 @@
                     }
                 }
 
-                if (!controller.signal.aborted && backdrop.isConnected) {
+                if (!controller.signal.aborted && backdrop.isConnected && skippedReason) {
+                    fetchState.status = 'error';
+                    fetchState.errorReason = skippedReason;
+                    flushNameCacheNow();
+                    renderFetchBar();
+                    syncMountedRowsOnly();
+                } else if (!controller.signal.aborted && backdrop.isConnected) {
                     const finishedRecache = fetchState.isRecache;
                     fetchState.status = 'idle';
                     fetchState.isRecache = false;
@@ -2308,15 +2389,35 @@
                     if (finishedRecache) {
                         showToast(`Finished recaching ${activeTab} creator names`, 'success');
                     }
+                    // Creators added while this run was busy still need their names
+                    const latestList = activeTab === 'blocked' ? stateData.blocked : stateData.allowed;
+                    if (latestList.some((c) => needsNameFetch(c.type, c.id))) startFetchQueue();
                 }
             } catch (err) {
                 if (err?.name !== 'AbortError' && backdrop.isConnected) {
                     fetchState.status = 'error';
+                    fetchState.errorReason = 'unexpected';
                     fetchState.activeBatchKeys.clear();
                     flushNameCacheNow();
                     renderFetchBar();
                     syncMountedRowsOnly();
                 }
+            }
+        };
+
+        const queueNameFetch = (type, id) => {
+            if (!needsNameFetch(type, id)) return;
+            if (fetchState.status === 'idle') {
+                startFetchQueue();
+            } else if (fetchState.status === 'paused' || fetchState.status === 'error') {
+                // Wait for Resume or Retry; a running fetch picks new creators up when it finishes
+                const key = creatorKey(type, id);
+                if (!fetchState.queuedKeys.has(key)) {
+                    fetchState.queuedKeys.add(key);
+                    fetchState.total++;
+                }
+                renderFetchBar();
+                syncMountedRowsOnly();
             }
         };
 
@@ -2426,7 +2527,8 @@
             refreshListData(true);
         });
 
-        const doManualAdd = () => {
+        const doManualAdd = async () => {
+            if (addSubmitBtn.disabled) return;
             const raw = addInput.value.trim();
             if (!raw) return;
 
@@ -2448,25 +2550,51 @@
                 return;
             }
 
+            const linkMatch = raw.match(/(?:^|\/)(groups|communities|users)\/(\d+)/i);
+            const plainId = raw.match(/^#?(\d+)$/);
+            const username = raw.match(/^@?([A-Za-z0-9_]{3,20})$/);
+            const wantsUser = addTypeSelect.value === 'User' || raw.startsWith('@');
+            const targetTab = activeTab;
             let type = addTypeSelect.value;
-            if (/\/(groups|communities)\//i.test(raw)) type = 'Group';
-            else if (/\/users\//i.test(raw)) type = 'User';
+            let id = 0;
 
-            const idMatch = raw.match(/(\d+)/);
-            if (!idMatch) {
-                showToast('Enter a Group/Profile URL or numeric ID', 'error');
+            if (linkMatch) {
+                type = linkMatch[1].toLowerCase() === 'users' ? 'User' : 'Group';
+                id = Number(linkMatch[2]);
+            } else if (plainId) {
+                id = Number(plainId[1]);
+            } else if (wantsUser && username) {
+                type = 'User';
+                addSubmitBtn.disabled = true;
+                const found = await lookupUserByName(username[1]);
+                addSubmitBtn.disabled = false;
+                if (found.error) {
+                    showToast(found.error, 'error');
+                    return;
+                }
+                id = found.id;
+            }
+
+            if (!id) {
+                showToast(
+                    type === 'Group'
+                        ? 'Groups need a group link or ID'
+                        : 'Enter a username, profile link, or ID',
+                    'error',
+                );
                 return;
             }
-            const id = Number(idMatch[1]);
-            if (activeTab === 'blocked') {
+
+            const label = getCachedCreatorName(type, id) || `${type} #${id}`;
+            if (targetTab === 'blocked') {
                 setCreatorBlocked(type, id, true);
-                showToast(`Blocked ${type} #${id}`, 'block');
+                showToast(`Blocked ${label}`, 'block');
             } else {
                 setCreatorAllowed(type, id, true);
-                showToast(`Allowed ${type} #${id}`, 'allow');
+                showToast(`Allowed ${label}`, 'allow');
             }
             addInput.value = '';
-            if (fetchState.status === 'idle') startFetchQueue();
+            if (backdrop.isConnected && targetTab === activeTab) queueNameFetch(type, id);
         };
         addSubmitBtn.addEventListener('click', doManualAdd);
         addInput.addEventListener('keydown', (e) => {
@@ -2688,7 +2816,7 @@
         }
         const userMatch = href.match(/\/(?:users|ugc-creator-store)\/(\d+)/i);
         if (userMatch) {
-            return { type: 'User', id: Number(userMatch[1]), name };
+            return { type: 'User', id: Number(userMatch[1]), name: name.replace(/^@/, '') };
         }
         if (name.toLowerCase() === 'roblox') {
             return { type: 'User', id: 1, name: 'Roblox' };
@@ -2699,6 +2827,13 @@
     function parseTileCreator(cardEl) {
         const link = cardEl.querySelector(SELECTORS.anyCreatorLink);
         return parseCreatorFromLink(link);
+    }
+
+    // Roblox leaves the creator line off catalog tiles for its own items only
+    function isRobloxMadeTile(cardEl) {
+        return Boolean(cardEl.querySelector('.item-card-price'))
+            && !cardEl.matches('[data-rcu-uncapped="1"], .ruc-card-wrap')
+            && !cardEl.querySelector(SELECTORS.anyCreatorLink);
     }
 
     function parseTileTitle(cardEl) {
@@ -2948,8 +3083,15 @@
     function processCatalogCard(card, active, creatorFiltered) {
         if (!card || !card.isConnected) return;
         const target = getHideTarget(card);
-        const info = parseTileCreator(card);
+        let info = parseTileCreator(card);
         const title = parseTileTitle(card);
+        if (
+            !info && title &&
+            (isCreatorExplicitlyBlocked('User', 1) || isCreatorExplicitlyAllowed('User', 1)) &&
+            isRobloxMadeTile(card)
+        ) {
+            info = { type: 'User', id: 1, name: 'Roblox' };
+        }
 
         if (!info && !title) {
             target.classList.remove('rcb-hidden-tile');
@@ -3173,13 +3315,14 @@
 
         const userMatch = path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(\d+)(?:\/profile)?\/?$/i);
         if (userMatch) {
+            // Only the username works in store links, so never fall back to the display name
             const nameEl =
-                document.querySelector('.profile-header-username') ||
-                document.querySelector('.profile-name') ||
-                document.querySelector('h1');
-            const name = nameEl?.textContent?.trim()?.replace(/^@/, '') || '';
+                document.querySelector('.profile-platform-container .stylistic-alts-username') ||
+                document.querySelector('.profile-header-username');
+            const pageName = nameEl?.textContent?.trim()?.replace(/^@/, '') || '';
             const id = Number(userMatch[1]);
-            if (name) rememberCreatorName('User', id, name);
+            if (pageName) rememberCreatorName('User', id, pageName);
+            const name = pageName || getCachedCreatorName('User', id);
             if (isCreatorExplicitlyBlocked('User', id)) markCreatorSeen('User', id);
             return { type: 'User', id, name };
         }

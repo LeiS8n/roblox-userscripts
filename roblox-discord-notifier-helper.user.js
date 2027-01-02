@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      2.0.3
+// @version      2.0.4
 // @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
@@ -337,6 +337,9 @@
             if (mainText) return mainText;
         }
 
+        // 3. Free items show a translated word with no Robux amount
+        if (priceRoot.querySelector(':scope > .text') && !priceRoot.querySelector('[class*="icon-robux"]')) return 'Free';
+
         return '';
     }
 
@@ -481,7 +484,7 @@
                 <h4 class="rdnh-popover-title">Copy Item</h4>
                 <button type="button" class="rdnh-close-btn" title="Close">${ICONS.close}</button>
             </div>
-            <p class="rdnh-meta-preview" title="${safeName}">${safeName} • ${price ? `R$ ${escapeHtml(price)}` : 'No price'}</p>
+            <p class="rdnh-meta-preview" title="${safeName}">${safeName} • ${price === 'Free' ? 'Free' : (price ? `R$ ${escapeHtml(price)}` : 'No price')}</p>
             <div class="rdnh-option-list">
                 <button type="button" class="rdnh-option-btn" data-rdnh-copy-id="1">
                     <span class="rdnh-option-label">Copy ${identity.type} ID</span>

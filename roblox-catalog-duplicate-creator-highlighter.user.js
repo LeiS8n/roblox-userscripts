@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Duplicate Creator Highlighter
 // @namespace    roblox-duplicate-creator-highlighter
-// @version      1.4.5
+// @version      1.4.6
 // @description  Highlights duplicate creators on the catalog with tilted gradient tile highlights, color-coded count bubbles, and right-click/long-press dismissal.
 // @author       LeiSatan
 // @license      MIT
@@ -362,7 +362,7 @@
 
         // Prune detached or hidden nodes so counts reflect visible cards only
         const existing = (creatorRegistry.get(cleanName) || []).filter(
-            (entry) => entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl, visCache),
+            (entry) => entry.creatorEl !== creatorEl && entry.creatorEl.isConnected && !isHiddenTile(entry.tileEl, visCache),
         );
         existing.push({ creatorEl, tileEl, wrapEl });
         creatorRegistry.set(cleanName, existing);
@@ -428,13 +428,43 @@
         entries.forEach(clearTileHighlight);
     });
 
-    // Recalculate visible duplicate counts when Hide Blocked, Hide Owned, or Uncapper splits change
+    // Recalculate visible duplicate counts when the Uncapper split changes
     document.addEventListener('click', (e) => {
         if (isDisabledRoute) return;
-        if (e.target.closest?.('.rcb-toggle-enabled, .rwci-hide-owned-btn, .rcb-clr-confirm, .rcu-pill')) {
+        if (e.target.closest?.('.rcu-pill')) {
             setTimeout(resetStateAndRescan, 50);
         }
     }, true);
+
+    // Recount whenever Creator Blocker or Owned Indicators hides or reveals a tile, whatever triggered it
+    const HIDDEN_TILE_CLASS_REGEX = /(?:^|\s)(?:rcb-hidden-tile|rwci-hidden-owned-tile)(?:\s|$)/;
+    const hiddenTileObserver = new MutationObserver((mutations) => {
+        if (isDisabledRoute) return;
+        let queued = false;
+        for (const m of mutations) {
+            const isHidden = HIDDEN_TILE_CLASS_REGEX.test(m.target.getAttribute('class') || '');
+            if (HIDDEN_TILE_CLASS_REGEX.test(m.oldValue || '') === isHidden) continue;
+
+            queued = true;
+            if (isHidden) {
+                needsPrune = true;
+                continue;
+            }
+            const cards = m.target.matches(CARD_SELECTOR) ? [m.target] : m.target.querySelectorAll(CARD_SELECTOR);
+            cards.forEach((card) => {
+                const creatorEl = findCreatorElement(card);
+                if (creatorEl) countedElements.delete(creatorEl);
+                pendingCards.add(card);
+            });
+        }
+        if (queued) scheduleBatch();
+    });
+    hiddenTileObserver.observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class'],
+        attributeOldValue: true,
+    });
 
     // ==========================================
     // 4. DOM OBSERVERS (INFINITE SCROLL)

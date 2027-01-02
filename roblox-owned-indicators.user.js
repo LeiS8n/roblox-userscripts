@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Owned Indicators
 // @namespace    roblox-wiki-catalog-indicators
-// @version      1.7.3
+// @version      1.7.4
 // @description  Shows Roblox owned item indicators across Roblox Catalog, Fandom Wiki, and Discord messages, plus bottom-left Catalog in-cart badges, native inventory caching, Catalog Hide Owned toggle (desktop + mobile), and cross-tab syncing.
 // @author       LeiSatan
 // @license      MIT
@@ -141,6 +141,23 @@
         const allTitles = Array.from(titleMap.keys());
         const chunkSize = 50;
 
+        // "available until" only means off sale once that date has passed
+        function hasSaleEnded(wikitext) {
+            const match = wikitext.match(/\|\s*available until\s*=[ \t]*((?:\{\{[^}\n]*\}\}|[^\n|}])*)/i);
+            const value = (match?.[1] || '')
+                .replace(/<!--.*?-->|<ref[^>]*\/>|<ref.*?<\/ref>/gi, '')
+                .replace(/\{\{[^|}]*\|?([^}]*)\}\}/g, (_m, args) => args.replace(/\|/g, ' '))
+                .replace(/<[^>]+>|[[\]']/g, ' ')
+                .replace(/(\d)(?:st|nd|rd|th)\b/gi, '$1')
+                .trim();
+            if (!value || /^(?:n\/?a|none|never|tba|tbd|unknown|present|ongoing|-+|\?+)$/i.test(value)) return false;
+
+            const endsAt = Date.parse(value);
+            if (Number.isNaN(endsAt)) return true;
+            const hasTime = /\d:\d/.test(value);
+            return endsAt + (hasTime ? 0 : 24 * 60 * 60 * 1000) <= Date.now();
+        }
+
         async function processChunks() {
             for (let i = 0; i < allTitles.length; i += chunkSize) {
                 const chunk = allTitles.slice(i, i + chunkSize);
@@ -161,7 +178,7 @@
                         const assetId = idMatch ? idMatch[1] : null;
 
                         const isLimited = categories.some(c => c.includes('limited')) || /\|\s*limited[^=]*=\s*(yes|true|1)/i.test(wikitext);
-                        const isOffsale = /\|\s*offsale\s*=\s*(yes|true|1)/i.test(wikitext) || !/\|\s*(price|minimum price|free)\s*=/i.test(wikitext) || /available until\s*=[^\n|}]+/i.test(wikitext);
+                        const isOffsale = /\|\s*offsale\s*=\s*(yes|true|1)/i.test(wikitext) || !/\|\s*(price|minimum price|free)\s*=/i.test(wikitext) || hasSaleEnded(wikitext);
 
                         let status = 'offsale';
                         if (isLimited) status = 'limited';
@@ -398,14 +415,28 @@
 
         let permanentOwnedCache = JSON.parse(GM_getValue(CACHE_KEY, '{}'));
         let hideOwnedEnabled = false; // Defaults to OFF
+        const pendingOwnedChanges = new Map(); // "Asset_123" -> owned (true) or not (false)
         let saveTimeout = null;
         let lastUrl = window.location.href;
         let headerSyncRaf = null;
         let countUpdateRaf = null;
 
-        function saveCacheDebounced() {
+        function applyPendingOwnedChanges() {
+            for (const [key, owned] of pendingOwnedChanges) {
+                if (owned) permanentOwnedCache[key] = true;
+                else delete permanentOwnedCache[key];
+            }
+        }
+
+        function setOwnedDebounced(key, owned) {
+            pendingOwnedChanges.set(key, owned);
+            applyPendingOwnedChanges();
             if (saveTimeout) clearTimeout(saveTimeout);
             saveTimeout = setTimeout(() => {
+                // Start from what is saved right now so another open tab's additions are kept
+                permanentOwnedCache = JSON.parse(GM_getValue(CACHE_KEY, '{}'));
+                applyPendingOwnedChanges();
+                pendingOwnedChanges.clear();
                 GM_setValue(CACHE_KEY, JSON.stringify(permanentOwnedCache));
             }, 300);
         }
@@ -761,10 +792,14 @@
 
             if (autoCache && !isExcludedStrip) {
                 if (card.querySelector('.item-card-price .text-robux, .item-card-price .text-robux-tile, .item-card-price .icon-robux-16x16')) return;
+                // Rented items show a countdown and stop being owned when it runs out
+                if (card.querySelector('.expiration-time-badge')) {
+                    if (isOwned) setOwnedDebounced(cacheKey, false);
+                    return;
+                }
                 if (isOwned) return;
 
-                permanentOwnedCache[cacheKey] = true;
-                saveCacheDebounced();
+                setOwnedDebounced(cacheKey, true);
                 setBadgeState(card, 'added');
                 setTimeout(() => {
                     if (card.dataset.evaluatedKey === cacheKey) setBadgeState(card, 'none');
@@ -867,6 +902,7 @@
         if (typeof GM_addValueChangeListener === 'function') {
             GM_addValueChangeListener(CACHE_KEY, (_name, _oldVal, newVal) => {
                 permanentOwnedCache = JSON.parse(newVal || '{}');
+                applyPendingOwnedChanges();
                 if (!isAutoCacheRoute()) {
                     rescanAllCards();
                 }
@@ -922,6 +958,8 @@
             GM_registerMenuCommand('Clear Owned Items Cache', () => {
                 const count = Object.keys(permanentOwnedCache).length;
                 if (!confirm(`Clear ${count.toLocaleString()} cached owned item(s)? Visit your Avatar or Inventory page to rebuild the cache.`)) return;
+                if (saveTimeout) clearTimeout(saveTimeout);
+                pendingOwnedChanges.clear();
                 permanentOwnedCache = {};
                 GM_setValue(CACHE_KEY, '{}');
                 rescanAllCards();

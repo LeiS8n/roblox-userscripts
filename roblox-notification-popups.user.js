@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Notification Popups
 // @namespace    roblox-notification-popups
-// @version      1.4.9
+// @version      1.4.10
 // @description  Discord-style sliding notification popups (and optional OS desktop notifications + sound) for Roblox notifications, tracked catalog/limited item price changes, and tracked user online/in-game status, configurable from the Roblox Notifications bell header.
 // @author       LeiSatan
 // @license      MIT
@@ -39,6 +39,7 @@
     const MANUAL_PRICE_CHECK_GAP_MS = 10000;
     const MANUAL_USER_CHECK_GAP_MS = 10000;
     const RATE_LIMIT_BACKOFF_MS = 120000;
+    const ROBLOX_ERROR_MESSAGE = 'Roblox had a problem — try again in a moment.';
 
     const MIN_BG_POLL_SEC = 30;
     const MAX_BG_POLL_SEC = 3600;
@@ -1336,6 +1337,7 @@
     async function fetchCatalogDetailsBatch(entries) {
         const map = new Map();
         let rateLimited = false;
+        let failed = false;
         let retryAfterMs = 0;
 
         for (let i = 0; i < entries.length; i += 120) {
@@ -1352,16 +1354,21 @@
                     retryAfterMs = parseRetryAfterMs(res);
                     break;
                 }
-                if (!res.ok) continue;
+                if (!res.ok) {
+                    failed = true;
+                    continue;
+                }
                 const json = await res.json();
                 for (const d of json?.data || []) {
                     if (!d || !Number.isFinite(Number(d.id))) continue;
                     const type = String(d.itemType || '').toLowerCase() === 'bundle' ? 'Bundle' : 'Asset';
                     map.set(`${type}_${Number(d.id)}`, d);
                 }
-            } catch {}
+            } catch {
+                failed = true;
+            }
         }
-        return { map, rateLimited, retryAfterMs };
+        return { map, rateLimited, failed, retryAfterMs };
     }
 
     async function fetchLiveResellerMinPrice(detail, item) {
@@ -1563,7 +1570,7 @@
         }
         let detail = detailRes.map.get(`${itemType}_${parsed.id}`);
 
-        if (!detail && !parsed.explicitType) {
+        if (!detail && !detailRes.failed && !parsed.explicitType) {
             itemType = 'Bundle';
             detailRes = await fetchCatalogDetailsBatch([{ itemType, id: parsed.id }]);
             if (detailRes.rateLimited) {
@@ -1573,7 +1580,7 @@
         }
 
         if (!detail) {
-            return { ok: false, message: 'Item not found on Roblox catalog.' };
+            return { ok: false, message: detailRes.failed ? ROBLOX_ERROR_MESSAGE : 'Item not found on Roblox catalog.' };
         }
 
         let liveResale = null;
@@ -1674,8 +1681,14 @@
             let hitRateLimit = false;
             let backoffWaitSec = 0;
 
-            for (let i = 0; i < trackedItems.length; i++) {
-                const item = trackedItems[i];
+            // Longest-unchecked first, so a rate limit partway through never skips the same items every time
+            const triedKeys = new Set();
+            const checkOrder = [...trackedItems].sort(
+                (a, b) => (Number(a.lastTriedAt) || 0) - (Number(b.lastTriedAt) || 0),
+            );
+
+            for (let i = 0; i < checkOrder.length; i++) {
+                const item = checkOrder[i];
                 const detail = detailRes.map.get(`${item.itemType}_${item.id}`);
                 if (!detail) continue;
 
@@ -1689,7 +1702,8 @@
                         backoffWaitSec = Math.ceil(retryMs / 1000);
                         break;
                     }
-                    if (i < trackedItems.length - 1) {
+                    triedKeys.add(`${item.itemType}_${item.id}`);
+                    if (i < checkOrder.length - 1) {
                         await new Promise((r) => setTimeout(r, 150));
                     }
                 }
@@ -1704,8 +1718,13 @@
             let changed = false;
 
             const updatedList = freshList.map((item) => {
-                const snap = snapshots.get(`${item.itemType}_${item.id}`);
-                if (!snap) return item;
+                const key = `${item.itemType}_${item.id}`;
+                const snap = snapshots.get(key);
+                if (!snap) {
+                    if (!triedKeys.has(key)) return item;
+                    changed = true;
+                    return { ...item, lastTriedAt: Date.now() };
+                }
 
                 const alert = buildPriceChangeAlert(item, item.lastPrice ?? null, item.lastStatus || '', snap);
                 if (alert) alerts.push(alert);
@@ -1719,6 +1738,7 @@
                     lastPrice: snap.price,
                     lastStatus: snap.status,
                     lastCheckedAt: Date.now(),
+                    lastTriedAt: Date.now(),
                 };
             });
 
@@ -1733,11 +1753,12 @@
             return {
                 checked: snapshots.size,
                 alerts: alerts.length,
+                failed: detailRes.failed,
                 rateLimited: hitRateLimit,
                 waitSec: backoffWaitSec,
             };
         } catch {
-            return { checked: 0, alerts: 0 };
+            return { checked: 0, alerts: 0, failed: true };
         } finally {
             priceCheckInProgress = false;
         }
@@ -1788,6 +1809,9 @@
     }
 
     function formatUserStatusDisplay(user) {
+        if (user.lastPresenceType === null) {
+            return { text: 'Unknown', textCls: 'rnp-st-offline', dotCls: '' };
+        }
         const type = normalizePresenceType(user.lastPresenceType);
         const loc = isMeaningfulLocation(user.lastLocation) ? String(user.lastLocation).trim() : '';
         if (type === 2) {
@@ -1814,6 +1838,7 @@
         if (parsed.id) {
             const res = await rbxFetch(`https://users.roblox.com/v1/users/${parsed.id}`);
             if (res.status === 429) return { rateLimited: true };
+            if (!res.ok && res.status !== 400 && res.status !== 404) return { failed: true };
             if (!res.ok) return null;
             const d = await res.json();
             if (!d?.id) return null;
@@ -1829,7 +1854,7 @@
             body: JSON.stringify({ usernames: [parsed.username], excludeBannedUsers: false }),
         });
         if (res.status === 429) return { rateLimited: true };
-        if (!res.ok) return null;
+        if (!res.ok) return { failed: true };
         const json = await res.json();
         const hit = Array.isArray(json?.data) ? json.data[0] : null;
         if (!hit?.id) return null;
@@ -1843,6 +1868,7 @@
     async function fetchUserPresencesBatch(userIds) {
         const map = new Map();
         let rateLimited = false;
+        let failed = false;
         let retryAfterMs = 0;
 
         for (let i = 0; i < userIds.length; i += 100) {
@@ -1857,7 +1883,10 @@
                     retryAfterMs = parseRetryAfterMs(res);
                     break;
                 }
-                if (!res.ok) continue;
+                if (!res.ok) {
+                    failed = true;
+                    continue;
+                }
                 const json = await res.json();
                 for (const p of json?.userPresences || []) {
                     const uid = Number(p?.userId);
@@ -1871,23 +1900,30 @@
                         universeId: Number.isFinite(universeId) && universeId > 0 ? universeId : null,
                     });
                 }
-            } catch {}
+            } catch {
+                failed = true;
+            }
         }
-        return { map, rateLimited, retryAfterMs };
+        return { map, rateLimited, failed, retryAfterMs };
     }
 
     function buildUserStatusAlert(user, prev, next) {
+        if (prev.presenceType === null) return null;
         const prevType = normalizePresenceType(prev.presenceType);
         const nextType = normalizePresenceType(next.presenceType);
         const loc = isMeaningfulLocation(next.lastLocation) ? next.lastLocation : '';
 
-        const switchedGame = Boolean(
-            prevType === 2 && nextType === 2 && (
-                (next.placeId && prev.placeId && next.placeId !== prev.placeId)
-                || (next.universeId && prev.universeId && next.universeId !== prev.universeId)
-                || (loc && isMeaningfulLocation(prev.lastLocation) && loc !== prev.lastLocation)
-            ),
-        );
+        // A game can move players between its own places, so the universe (the game itself) decides when known
+        let switchedGame = false;
+        if (prevType === 2 && nextType === 2) {
+            if (next.universeId && prev.universeId) {
+                switchedGame = next.universeId !== prev.universeId;
+            } else if (next.placeId && prev.placeId) {
+                switchedGame = next.placeId !== prev.placeId;
+            } else {
+                switchedGame = Boolean(loc && isMeaningfulLocation(prev.lastLocation) && loc !== prev.lastLocation);
+            }
+        }
 
         if (prevType === nextType && !switchedGame) return null;
 
@@ -1959,9 +1995,12 @@
             return { ok: false, message: 'Enter a valid User ID, @username, or profile URL.' };
         }
 
-        const identity = await fetchUserIdentity(parsed);
+        const identity = await fetchUserIdentity(parsed).catch(() => ({ failed: true }));
         if (identity?.rateLimited) {
             return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
+        }
+        if (identity?.failed) {
+            return { ok: false, message: ROBLOX_ERROR_MESSAGE };
         }
         if (!identity) {
             return { ok: false, message: 'Roblox user not found.' };
@@ -1976,8 +2015,9 @@
         if (presRes.rateLimited) {
             return { ok: false, message: 'Rate limited by Roblox — try again shortly.' };
         }
+        // A null presence type means "not known yet": the next successful check fills it in without an alert
         const snap = presRes.map.get(identity.id) || {
-            presenceType: 0,
+            presenceType: null,
             lastLocation: '',
             placeId: null,
             universeId: null,
@@ -2099,9 +2139,9 @@
                 await dispatchNotifications(alerts);
             }
 
-            return { checked: presRes.map.size, alerts: alerts.length };
+            return { checked: presRes.map.size, alerts: alerts.length, failed: presRes.failed };
         } catch {
-            return { checked: 0, alerts: 0 };
+            return { checked: 0, alerts: 0, failed: true };
         } finally {
             userCheckInProgress = false;
         }
@@ -2149,7 +2189,7 @@
             username: String(raw.username || ''),
             displayName: String(raw.displayName || raw.username || ''),
             thumbUrl: typeof raw.thumbUrl === 'string' ? raw.thumbUrl : '',
-            lastPresenceType: normalizePresenceType(raw.lastPresenceType),
+            lastPresenceType: raw.lastPresenceType === null ? null : normalizePresenceType(raw.lastPresenceType),
             lastLocation: String(raw.lastLocation || ''),
             lastPlaceId: Number.isFinite(placeId) && placeId > 0 ? placeId : null,
             lastUniverseId: Number.isFinite(universeId) && universeId > 0 ? universeId : null,
@@ -3311,6 +3351,10 @@
                     showStatus(`Rate limited by Roblox — try again in ${res.waitSec || 60}s.`, true);
                 } else if (res.throttled) {
                     showStatus(`Please wait ${res.waitSec}s before checking again.`, true);
+                } else if (res.failed && res.checked === 0) {
+                    showStatus(ROBLOX_ERROR_MESSAGE, true);
+                } else if (res.failed) {
+                    showStatus(`Only ${res.checked} could be checked — Roblox had a problem with the rest.`, true);
                 } else if (checkingUsers) {
                     showStatus(
                         res.alerts > 0

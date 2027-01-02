@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Embedded Profile Inventory
 // @namespace    roblox-profile-inventory-embed
-// @version      1.2.2
+// @version      1.2.3
 // @description  Embeds a user's inventory natively onto their profile page, removes redundant inner page headers, blocks frame-busting redirects, and handles SPA navigation.
 // @author       LeiSatan
 // @license      MIT
@@ -64,7 +64,7 @@
         `;
         document.documentElement.appendChild(style);
 
-        // Route item/creator left-clicks to parent window via postMessage (middle-click/ctrl-click opens new tab natively)
+        // Route every link that leaves the inventory to the parent window via postMessage (middle-click/ctrl-click opens new tab natively)
         document.addEventListener('click', (e) => {
             if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 
@@ -74,10 +74,20 @@
             const href = link.getAttribute('href') || '';
             if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
 
-            const isExternalTarget = /\/(catalog|bundles|users|groups|communities)\//i.test(href)
-                && !/\/users\/\d+\/inventory/i.test(href);
+            if (link.target === '_blank') return;
 
-            if (isExternalTarget) {
+            let url;
+            try {
+                url = new URL(link.href);
+            } catch {
+                return;
+            }
+            const isRobloxPage = /^https?:$/.test(url.protocol)
+                && (url.hostname === 'roblox.com' || url.hostname.endsWith('.roblox.com'));
+            const staysInInventory = url.pathname === window.location.pathname
+                || /\/users\/(?:\d+\/)?inventory(?:\/|$)/i.test(url.pathname);
+
+            if (isRobloxPage && !staysInInventory) {
                 e.preventDefault();
                 e.stopPropagation();
                 window.parent.postMessage({ type: 'embedded-inventory-navigate', url: link.href }, window.location.origin);
@@ -208,8 +218,11 @@
                 contentHTML = `<iframe id="injected-inventory-iframe" src="/users/${targetUserId}/inventory" scrolling="no" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" style="width: 100%; border: none; height: 420px; overflow: hidden; background: transparent;"></iframe>`;
             } else if (status === 'private') {
                 contentHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted, #b8b8b8); font-size: 16px;"><b>This user's inventory is private.</b></div>`;
-            } else if (status === 'rate_limited') {
-                contentHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted, #b8b8b8); font-size: 16px;"><b>Inventory failed to load (Rate Limited). Please reload later.</b></div>`;
+            } else {
+                const message = status === 'rate_limited'
+                    ? 'Roblox is rate limiting requests. Wait a moment, then try again.'
+                    : 'Roblox had a problem loading this inventory.';
+                contentHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted, #b8b8b8); font-size: 16px;"><b>${message}</b><div style="margin-top: 14px;"><button type="button" class="repi-retry-btn btn-secondary-md">Try Again</button></div></div>`;
             }
 
             wrapper.innerHTML = `
@@ -222,6 +235,12 @@
                     ${contentHTML}
                 </div>
             `;
+
+            wrapper.querySelector('.repi-retry-btn')?.addEventListener('click', (e) => {
+                e.currentTarget.disabled = true;
+                e.currentTarget.textContent = 'Loading...';
+                initProfile(targetUserId);
+            });
 
             profileContainer.appendChild(wrapper);
         }, 100);
@@ -246,12 +265,12 @@
                 const data = await res.json();
                 sessionStorage.setItem(cacheKey, data.canView ? 'true' : 'false');
                 injectBox(targetUserId, data.canView ? 'public' : 'private');
-            } else if (res.status === 429) {
-                injectBox(targetUserId, 'rate_limited');
+            } else {
+                injectBox(targetUserId, res.status === 429 ? 'rate_limited' : 'error');
             }
         } catch (err) {
             console.error('Error checking inventory privacy', err);
-            if (activeUserId === targetUserId) injectBox(targetUserId, 'rate_limited');
+            if (activeUserId === targetUserId) injectBox(targetUserId, 'error');
         }
     }
 

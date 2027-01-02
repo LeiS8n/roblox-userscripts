@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.4
+// @version      1.0.5
 // @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
 // @author       LeiSatan
 // @license      MIT
@@ -265,7 +265,17 @@
             return null;
         }
 
-        function renderCardDate(card, isoStr, latestIsoStr = null) {
+        function getCardDateKey(info) {
+            return info ? `${info.kind}_${info.id}` : '';
+        }
+
+        // Roblox reuses the same tiles for different items when flipping pages or categories
+        function clearStaleCardDate(card) {
+            const el = card.querySelector('.rmisc-acquired-date');
+            if (el && el.dataset.rmiscItem !== getCardDateKey(extractInventoryCardInfo(card))) el.remove();
+        }
+
+        function renderCardDate(card, info, isoStr, latestIsoStr = null) {
             const formatted = formatDateLabel(isoStr, latestIsoStr);
             if (!formatted) return;
 
@@ -288,6 +298,7 @@
                 host.appendChild(el);
             }
 
+            el.dataset.rmiscItem = getCardDateKey(info);
             const sig = `${formatted.label}|${formatted.dateText}`;
             if (el.dataset.rmiscDate !== sig) {
                 el.dataset.rmiscDate = sig;
@@ -358,14 +369,12 @@
                 st = { cursor: '', done: false, blocked: false, running: null };
                 typePageState.set(stateKey, st);
             }
-            if (st.done || st.blocked) return;
-            if (st.running) {
-                await st.running;
-                return;
-            }
-
             if (!assetDateCache.has(userId)) assetDateCache.set(userId, new Map());
             const userMap = assetDateCache.get(userId);
+
+            // Another scan may already be paging this type for different items, so keep going for ours afterwards
+            while (st.running) await st.running;
+            if (st.done || st.blocked || neededIds.every((id) => userMap.has(id))) return;
 
             st.running = (async () => {
                 let pagesFetched = 0;
@@ -462,11 +471,13 @@
 
             for (const { card, info } of cardsWithInfo) {
                 if (!card.isConnected) continue;
+                // The tile may have switched to another item while dates were loading
+                if (getCardDateKey(extractInventoryCardInfo(card)) !== getCardDateKey(info)) continue;
                 if (info.kind === 'Asset' && aMap?.has(info.id)) {
                     const rec = aMap.get(info.id);
-                    renderCardDate(card, rec.earliest, rec.latest);
+                    renderCardDate(card, info, rec.earliest, rec.latest);
                 } else if (info.kind === 'Badge' && bMap?.has(info.id)) {
-                    renderCardDate(card, bMap.get(info.id));
+                    renderCardDate(card, info, bMap.get(info.id));
                 }
             }
         }
@@ -483,6 +494,7 @@
                 const card = normalizeCard(raw);
                 if (seenCards.has(card)) continue;
                 seenCards.add(card);
+                clearStaleCardDate(card);
                 const info = extractInventoryCardInfo(card);
                 if (info && (info.kind === 'Asset' || info.kind === 'Badge')) {
                     cardsWithInfo.push({ card, info });
@@ -555,18 +567,34 @@
 
             observer = new MutationObserver((mutations) => {
                 if (!isInventoryPage()) return;
+                let needsScan = false;
                 for (const m of mutations) {
                     if (m.target?.closest?.('.rmisc-acquired-date')) continue;
+                    if (m.type === 'attributes') {
+                        const raw = m.target.closest?.(CARD_SELECTOR);
+                        if (raw) {
+                            clearStaleCardDate(normalizeCard(raw));
+                            needsScan = true;
+                        }
+                        continue;
+                    }
+                    if (needsScan) continue;
                     for (const node of m.addedNodes) {
                         if (node.nodeType !== 1 || node.closest?.('.rmisc-acquired-date')) continue;
                         if (node.matches?.(CARD_SELECTOR) || node.querySelector?.(CARD_SELECTOR)) {
-                            scheduleScan(180);
-                            return;
+                            needsScan = true;
+                            break;
                         }
                     }
                 }
+                if (needsScan) scheduleScan(180);
             });
-            observer.observe(document.body, { childList: true, subtree: true });
+            observer.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['href', 'data-thumbnail-target-id'],
+            });
 
             window.addEventListener('hashchange', onHashChange);
             window.addEventListener('popstate', onPopState);
