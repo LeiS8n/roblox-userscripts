@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Discord Cacher
 // @namespace    roblox-rolimons-ugc-cacher
-// @version      1.4.13
+// @version      1.4.14
 // @description  Safely caches Rolimon's #new-ugc notifier search embeds from Discord with preset splits, keywords, visual progress bars, hover details, filter-order verification, auto-jump resume, and RAM-safe JSON export.
 // @author       LeiSatan
 // @license      MIT
@@ -23,7 +23,7 @@
     // =========================================================================
     // 1. CONSTANTS, STORAGE KEYS & BUILT-IN PRESETS
     // =========================================================================
-    const SCRIPT_VERSION = '1.4.13';
+    const SCRIPT_VERSION = '1.4.14';
     const BAR_ID = 'rruc-toolbar';
     const TARGET_GUILD_ID = '415246288779608064';
     const TARGET_GUILD_PATH = `/channels/${TARGET_GUILD_ID}`;
@@ -128,24 +128,6 @@
             startDate: '2024-12-20',
             endDate: '2025-03-21',
             stepDays: 3,
-            builtin: true,
-        },
-        {
-            id: 'builtin_iec_accessories_full',
-            name: 'In-Experience UGC Accessories — Full (Oct 24, 2025 – Feb 28, 2026)',
-            keywords: '',
-            startDate: '2025-10-24',
-            endDate: '2026-02-28',
-            stepDays: 2,
-            builtin: true,
-        },
-        {
-            id: 'builtin_iec_accessories_peak',
-            name: 'In-Experience UGC Accessories — Peak (Oct 31, 2025 – Jan 15, 2026)',
-            keywords: '',
-            startDate: '2025-10-31',
-            endDate: '2026-01-15',
-            stepDays: 2,
             builtin: true,
         },
     ];
@@ -3073,6 +3055,14 @@
             updateToolbarUI();
         }
     });
+
+    // The last-used preset may have been removed in an update. Keep its dates, but as a plain custom range.
+    if (session.activePresetId && !getAllPresets().some((p) => p.id === session.activePresetId)) {
+        delete presetProgress[session.activePresetId];
+        savePresetProgress();
+        session.activePresetId = '';
+        saveSession();
+    }
 
     // Progress saved by older versions has no dates, so take them from the session it belongs to
     const startupYearly = getActiveYearlyPreset();
