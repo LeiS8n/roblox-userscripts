@@ -106,12 +106,17 @@
             if (styleInjected) return;
             styleInjected = true;
             GM_addStyle(`
+                /* The button takes the place of Roblox's "Get More" wherever it shows */
+                .header-content:has(> .rmisc-dates-btn) .btn-more,
+                .header-content:has(> .rmisc-dates-btn) .get-more {
+                    display: none !important;
+                }
                 .rmisc-dates-btn {
                     float: right !important;
                     display: inline-flex !important;
                     align-items: center !important;
                     height: 38px !important;
-                    margin: 0 8px 8px 0 !important;
+                    margin: 0 !important;
                     padding: 0 14px !important;
                     border-radius: 8px !important;
                     border: 1px solid rgba(128, 128, 128, 0.45) !important;
@@ -124,6 +129,9 @@
                     white-space: nowrap !important;
                     cursor: pointer !important;
                     box-sizing: border-box !important;
+                }
+                .rwci-owned-btn + .rmisc-dates-btn {
+                    margin-right: 8px !important;
                 }
                 @media (max-width: 600px) {
                     .rwci-owned-btn + .rmisc-dates-btn {
