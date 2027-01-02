@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.29
+// @version      1.0.30
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.29';
+    const SCRIPT_VERSION = '1.0.30';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -158,6 +158,7 @@
         bookmarksOpen: false,
         bookmarkPickMode: null,      // null | { kind: 'new', name } | { kind: 'overwrite', id }
         confirmBookmarkDeleteId: null,
+        pendingBookmarkImport: null, // validated bookmarks waiting for Merge / Replace
         libraryOpen: false,
         confirmDeleteLibId: null,
         renamingLibId: null,
@@ -1075,6 +1076,17 @@
             margin-top: 2px;
         }
         .ruc-bm-actions .ruc-btn {
+            height: 26px;
+            font-size: 11.5px;
+            padding: 0 9px;
+        }
+        .ruc-bm-tools {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ruc-bm-tools .ruc-group-title { margin-right: auto; }
+        .ruc-bm-tools .ruc-btn {
             height: 26px;
             font-size: 11.5px;
             padding: 0 9px;
@@ -2845,6 +2857,7 @@
         let cacheEntriesImported = 0;
         let savedToLibraryCount = 0;
         let librarySaveErr = '';
+        let bookmarkBackup = null;
 
         try {
             await idbLoadLibraryMeta();
@@ -2857,6 +2870,12 @@
                 await sleep(15);
                 const txt = await f.text();
                 const parsed = JSON.parse(txt);
+
+                const bookmarks = parseBookmarkBackup(parsed);
+                if (bookmarks) {
+                    bookmarkBackup = mergeBookmarks(bookmarkBackup || [], bookmarks);
+                    continue;
+                }
 
                 if (parsed && !Array.isArray(parsed) && parsed.format === 'ruc-fetched-cache' && parsed.entries && typeof parsed.entries === 'object') {
                     const libId = makeLibraryId('fetched', f.name);
@@ -2930,7 +2949,8 @@
                 notes.push(`could not save to Library (${librarySaveErr})`);
             }
 
-            setBusy(`${notes.join(' · ')}.`, librarySaveErr ? 'warn' : 'ok');
+            if (notes.length) setBusy(`${notes.join(' · ')}.`, librarySaveErr ? 'warn' : 'ok');
+            if (bookmarkBackup) stageBookmarkImport(bookmarkBackup);
             renderArchiveView();
             syncSlotButtons();
         } catch (err) {
@@ -4277,6 +4297,154 @@
         }
     }
 
+    const BOOKMARK_SCOPES = ['all', 'name', 'creator', 'id'];
+    const BOOKMARK_PRICE_MODES = ['all', 'free', 'max'];
+    const BOOKMARK_TRANSPARENCY = ['all', 'transparent', 'texture-alpha', 'opaque', 'inspected'];
+    let bookmarkFileInputEl = null;
+
+    // Bookmark files can come from anyone, so only known fields with expected values are kept
+    function sanitizeImportedBookmark(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+        const oneOf = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+        const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+        const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+
+        const tileKey = text(raw.tileKey, 100);
+        const index = count(raw.index);
+        if (!tileKey && index === null) return null;
+
+        const f = raw.filters && typeof raw.filters === 'object' ? raw.filters : {};
+        const maxPrice = f.maxPrice === '' || f.maxPrice == null ? NaN : Number(f.maxPrice);
+        const tileName = text(raw.tileName, 200);
+        return {
+            id: typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id) ? raw.id : `bm_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+            name: text(raw.name, 200) || tileName || 'Imported bookmark',
+            tileKey,
+            tileName,
+            index: index ?? 0,
+            total: count(raw.total) ?? 0,
+            filters: {
+                search: text(f.search, 200),
+                scope: oneOf(f.scope, BOOKMARK_SCOPES, 'all'),
+                types: Array.isArray(f.types) ? f.types.filter((t) => typeof t === 'string' && t).slice(0, 200) : [],
+                saleFilter: oneOf(f.saleFilter, Object.keys(SALE_FILTER_LABELS), 'all'),
+                priceMode: oneOf(f.priceMode, BOOKMARK_PRICE_MODES, 'all'),
+                maxPrice: maxPrice >= 0 && Number.isFinite(maxPrice) ? String(maxPrice) : '',
+                dateStart: day(f.dateStart),
+                dateEnd: day(f.dateEnd),
+                transparencyFilter: oneOf(f.transparencyFilter, BOOKMARK_TRANSPARENCY, 'all'),
+                sort: oneOf(f.sort, Object.keys(SORT_LABELS), 'newest'),
+            },
+            updatedAt: Math.min(count(raw.updatedAt) ?? 0, Date.now()),
+        };
+    }
+
+    // Returns null when the file isn't a bookmarks backup. A repeated bookmark keeps its newest copy.
+    function parseBookmarkBackup(parsed) {
+        if (parsed?.format !== 'ruc-bookmarks' || !Array.isArray(parsed.bookmarks)) return null;
+        return mergeBookmarks([], parsed.bookmarks.map(sanitizeImportedBookmark).filter(Boolean));
+    }
+
+    function mergeBookmarks(current, incoming) {
+        const byId = new Map(current.map((b) => [b.id, b]));
+        for (const bm of incoming) {
+            const existing = byId.get(bm.id);
+            if (!existing || (bm.updatedAt || 0) > (existing.updatedAt || 0)) byId.set(bm.id, bm);
+        }
+        return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+
+    function formatBookmarkCount(n) {
+        return `${n.toLocaleString()} bookmark${n === 1 ? '' : 's'}`;
+    }
+
+    function exportBookmarksJSON() {
+        if (!state.bookmarks.length) return;
+        const payload = {
+            format: 'ruc-bookmarks',
+            version: SCRIPT_VERSION,
+            exportedAt: new Date().toISOString(),
+            count: state.bookmarks.length,
+            bookmarks: state.bookmarks,
+        };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rolimons-ugc-bookmarks_${payload.exportedAt.slice(0, 10)}_${payload.count}.json`;
+        a.click(); // not added to the page, so this click doesn't close the open dropdown
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setBusy(`Exported ${formatBookmarkCount(payload.count)}.`, 'ok');
+    }
+
+    function applyBookmarkImport(incoming, replace) {
+        const before = new Map(state.bookmarks.map((b) => [b.id, b]));
+        state.pendingBookmarkImport = null;
+        state.confirmBookmarkDeleteId = null;
+        state.bookmarks = replace ? incoming : mergeBookmarks(state.bookmarks, incoming);
+        saveBookmarks();
+        syncBookmarksButton();
+        if (replace) {
+            setBusy(`Replaced your bookmarks with ${formatBookmarkCount(incoming.length)} from the file.`, 'ok');
+            return;
+        }
+        const added = state.bookmarks.filter((b) => !before.has(b.id)).length;
+        const updated = state.bookmarks.filter((b) => before.has(b.id) && before.get(b.id) !== b).length;
+        setBusy(
+            added || updated
+                ? `Imported bookmarks: ${added.toLocaleString()} added${updated ? `, ${updated.toLocaleString()} updated` : ''}.`
+                : 'You already have every bookmark in that file.',
+            'ok',
+        );
+    }
+
+    // With no bookmarks yet there is nothing to overwrite, so import right away; otherwise ask Merge or Replace
+    function stageBookmarkImport(incoming) {
+        if (!incoming.length) {
+            setBusy('That bookmarks file has no usable bookmarks.', 'warn');
+        } else if (!state.bookmarks.length) {
+            applyBookmarkImport(incoming, false);
+        } else {
+            state.pendingBookmarkImport = incoming;
+            state.bookmarksOpen = true;
+            state.dropdownOpen = false;
+            state.libraryOpen = false;
+            setBusy(`Found ${formatBookmarkCount(incoming.length)} — choose Merge or Replace in Bookmarks.`, 'normal');
+        }
+    }
+
+    function refreshBookmarksDropdown() {
+        document.querySelector(`#${BAR_ID} .ruc-bm-dropdown`)?.remove();
+        if (state.bookmarksOpen) {
+            document.querySelector(`#${BAR_ID} .ruc-bm-wrap`)?.appendChild(buildBookmarksDropdown());
+        }
+    }
+
+    function pickBookmarkFile() {
+        if (!bookmarkFileInputEl) {
+            // Kept out of the page so its click doesn't close the open dropdown
+            bookmarkFileInputEl = document.createElement('input');
+            bookmarkFileInputEl.type = 'file';
+            bookmarkFileInputEl.accept = '.json,application/json';
+            bookmarkFileInputEl.addEventListener('change', async () => {
+                const file = bookmarkFileInputEl.files?.[0];
+                bookmarkFileInputEl.value = '';
+                if (!file) return;
+                let incoming = null;
+                try {
+                    incoming = parseBookmarkBackup(JSON.parse(await file.text()));
+                } catch {}
+                if (incoming) {
+                    stageBookmarkImport(incoming);
+                } else {
+                    setBusy(`"${file.name}" isn't a bookmarks file. Use Import JSONs for archives and fetched data.`, 'error');
+                }
+                refreshBookmarksDropdown();
+            });
+        }
+        bookmarkFileInputEl.click();
+    }
+
     function buildBookmarksDropdown() {
         const dd = document.createElement('div');
         dd.className = 'ruc-dropdown ruc-bm-dropdown';
@@ -4332,6 +4500,17 @@
                     `;
                 }).join('');
 
+            const pendingHtml = state.pendingBookmarkImport
+                ? `
+                    <div class="ruc-confirm-box">
+                        <span>Import ${formatBookmarkCount(state.pendingBookmarkImport.length)}? <b>Replace</b> deletes your current ones.</span>
+                        <button type="button" class="ruc-btn ruc-bm-import-cancel">Cancel</button>
+                        <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-import-merge" title="Keep your bookmarks and add the ones from the file">Merge</button>
+                        <button type="button" class="ruc-btn ruc-btn-danger-solid ruc-bm-import-replace" title="Delete your current bookmarks and use the ones from the file">Replace</button>
+                    </div>
+                `
+                : '';
+
             dd.innerHTML = `
                 <div class="ruc-group">
                     <div class="ruc-group-title"><span>Save Position Bookmark</span></div>
@@ -4341,8 +4520,30 @@
                         <button type="button" class="ruc-btn ruc-btn-primary ruc-bm-pick-btn" ${hasTiles ? '' : 'disabled'}>Pick Tile</button>
                     </div>
                 </div>
+                ${pendingHtml}
+                <div class="ruc-bm-tools">
+                    <div class="ruc-group-title"><span>Saved Bookmarks</span></div>
+                    <button type="button" class="ruc-btn ruc-bm-import" title="Import bookmarks from a bookmarks JSON file">Import</button>
+                    <button type="button" class="ruc-btn ruc-bm-export" ${state.bookmarks.length ? '' : 'disabled'} title="Save all bookmarks to a JSON file">Export</button>
+                </div>
                 <div class="ruc-bm-list">${listHtml}</div>
             `;
+
+            dd.querySelector('.ruc-bm-import').addEventListener('click', pickBookmarkFile);
+            dd.querySelector('.ruc-bm-export').addEventListener('click', exportBookmarksJSON);
+            dd.querySelector('.ruc-bm-import-cancel')?.addEventListener('click', () => {
+                state.pendingBookmarkImport = null;
+                setBusy('Bookmark import canceled.', 'normal');
+                renderContent();
+            });
+            dd.querySelector('.ruc-bm-import-merge')?.addEventListener('click', () => {
+                applyBookmarkImport(state.pendingBookmarkImport, false);
+                renderContent();
+            });
+            dd.querySelector('.ruc-bm-import-replace')?.addEventListener('click', () => {
+                applyBookmarkImport(state.pendingBookmarkImport, true);
+                renderContent();
+            });
 
             const nameInput = dd.querySelector('.ruc-bm-name');
             const startNewPick = () => {
@@ -4680,6 +4881,46 @@
         return dd;
     }
 
+    // Days between the first and last item that have no items at all, as readable ranges.
+    // Uses local days because Discord date filters (and so the Cacher's splits) do too.
+    function findEmptyDayRanges(items) {
+        const daysWithItems = new Set();
+        let minTs = Infinity;
+        let maxTs = 0;
+        for (const it of items) {
+            if (!(it.ts > 0)) continue;
+            daysWithItems.add(new Date(it.ts).toDateString());
+            if (it.ts < minTs) minTs = it.ts;
+            if (it.ts > maxTs) maxTs = it.ts;
+        }
+
+        const ranges = [];
+        let open = null;
+        const day = new Date(minTs);
+        day.setHours(12, 0, 0, 0); // noon, so daylight saving changes can't skip or repeat a day
+        for (; day.getTime() < maxTs; day.setDate(day.getDate() + 1)) {
+            if (daysWithItems.has(day.toDateString())) {
+                open = null;
+            } else if (open) {
+                open.end = new Date(day);
+            } else {
+                open = { start: new Date(day), end: new Date(day) };
+                ranges.push(open);
+            }
+        }
+
+        const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return ranges.map((r) => fmt.formatRange(r.start, r.end));
+    }
+
+    function describeEmptyDays(items) {
+        const ranges = findEmptyDayRanges(items);
+        if (!ranges.length) return '';
+        const shown = ranges.slice(0, 3).join('; ');
+        const more = ranges.length > 3 ? `; and ${(ranges.length - 3).toLocaleString()} more` : '';
+        return ` No items for ${shown}${more}. Check that you imported every file.`;
+    }
+
     let isExportingMerged = false;
 
     async function exportMergedArchiveJSON() {
@@ -4773,11 +5014,13 @@
             }
 
             const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
+            const emptyDays = describeEmptyDays(sorted);
             setBusy(
-                partCount === 1
+                (partCount === 1
                     ? `Exported ${sorted.length.toLocaleString()} items (${totalMb} MB) into 1 merged JSON.`
-                    : `Exported ${sorted.length.toLocaleString()} items into ${partCount} parts (${partSizes.join(' + ')} = ${totalMb} MB).`,
-                'ok',
+                    : `Exported ${sorted.length.toLocaleString()} items into ${partCount} parts (${partSizes.join(' + ')} = ${totalMb} MB).`
+                ) + emptyDays,
+                emptyDays ? 'warn' : 'ok',
             );
         } finally {
             isExportingMerged = false;

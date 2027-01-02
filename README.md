@@ -208,11 +208,11 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files.
 * **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency.
 * **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
-* **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later.
+* **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.
 * **Live Data:** Fetch current thumbnails, prices, stock, favorites, and descriptions. Nothing is fetched until you click **Fetch**.
 * **Model Inspection:** Checks an item's `.rbxm` model for transparency, special materials, and effects.
 * **Rate-Limit Safe:** Three speed settings, **Pause** and **Stop** buttons, and automatic cooldowns. Model inspection is skipped above 2,500 items.
-* **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately.
+* **Exports:** **Export Merged** combines archives into 1–50 files, and **Export Fetched** saves your fetched data separately. If a merge has days with no items, it tells you which ones so you can spot a missing file.
 * **Works With Other Scripts:** Creator Blocker, Duplicate Creator Highlighter, and Owned Indicators work on archive items too.
 * **Note:** Hides the **Buy Robux** button in the Catalog header to make room.
 
@@ -263,7 +263,7 @@ Optional files if you want to try a premade setup. Click a file to download it, 
 | [**Premade Block List**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-blocked-creators.json) | [Catalog Creator Blocker](#2-roblox-catalog-creator-blocker) | A head start on filtering out unwanted creators. |
 | [**My Owned Item Lists**](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/roblox-item-lists.json) | [Avatar Item Lists](#1-roblox-avatar-item-lists) | My own organized lists. You don't need to own the items to browse them. |
 | **Transparent UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window.json)&nbsp;(109&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-transparent-window-fetched.json)&nbsp;(129&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~283k items from Dec 1, 2024 – Apr 19, 2025, when transparent UGC accessories could be uploaded. |
-| **In&#8209;Experience&nbsp;UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window.json)&nbsp;(189&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window-fetched.json)&nbsp;(238&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~488k items from Oct 24, 2025 – Feb 28, 2026, the in-experience UGC accessories period. |
+| **In&#8209;Experience&nbsp;UGC**<br>[Archive](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window.json)&nbsp;(189&nbsp;MB)<br>[Fetched&nbsp;data](https://github.com/LeiS8n/roblox-userscripts/releases/download/presets/rolimons-ugc-in-experience-window-fetched.json)&nbsp;(238&nbsp;MB) | [Rolimon's UGC Archive Viewer](#11-roblox-rolimons-ugc-archive-viewer) | ~488k items from Oct 24, 2025 – Feb 28, 2026, around when Roblox rolled out creating UGC accessories inside experiences. |
 
 **How to import**
 
