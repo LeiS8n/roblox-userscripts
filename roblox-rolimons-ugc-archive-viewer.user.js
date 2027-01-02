@@ -382,6 +382,56 @@
             background-color: #111215;
             border-color: rgba(255, 255, 255, 0.13);
         }
+        .ruc-field {
+            position: relative;
+            display: flex;
+            flex: 1;
+            min-width: 190px;
+        }
+        .ruc-field > .ruc-input {
+            width: 100%;
+            padding-right: 36px;
+        }
+        .ruc-whole-words {
+            position: absolute;
+            top: 50%;
+            right: 5px;
+            transform: translateY(-50%);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 22px;
+            margin: 0;
+            padding: 0;
+            border: 0;
+            border-radius: 5px;
+            background: transparent;
+            color: #9ca3af;
+            cursor: pointer;
+        }
+        .ruc-whole-words[hidden] {
+            display: none;
+        }
+        .ruc-whole-words svg {
+            width: 17px;
+            height: 17px;
+        }
+        .ruc-whole-words:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #f2f4f7;
+        }
+        .ruc-whole-words[aria-checked="true"] {
+            background: #335fff;
+            color: #ffffff;
+        }
+        body.light-theme .ruc-whole-words:not([aria-checked="true"]) {
+            color: #64748b;
+        }
+        body.light-theme .ruc-whole-words:not([aria-checked="true"]):hover {
+            background: rgba(0, 0, 0, 0.08);
+            color: #111214;
+        }
         .ruc-input:focus {
             outline: none;
             border-color: #335fff;
@@ -5258,8 +5308,10 @@
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
-                <label class="ruc-check" title="On: &quot;sign&quot; finds Stop Sign, but not Signs or Designer.&#10;Off: it finds all three."><input type="checkbox" class="ruc-whole-words"> Whole words</label>
+                <div class="ruc-field">
+                    <input type="search" class="ruc-input ruc-search" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
+                    <button type="button" class="ruc-whole-words" role="switch" aria-label="Whole words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="10.5" r="3"/><path d="M10 7.5v6"/><path d="M14 4.5v9"/><circle cx="17" cy="10.5" r="3"/><path d="M3 17v2.5h18V17"/></svg></button>
+                </div>
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
@@ -5317,7 +5369,12 @@
         syncStickyOffset();
 
         bar.querySelector('.ruc-scope').value = state.scope;
-        bar.querySelector('.ruc-whole-words').checked = state.wholeWords;
+        const wholeWordsBtn = bar.querySelector('.ruc-whole-words');
+        const syncWholeWordsBtn = () => {
+            wholeWordsBtn.setAttribute('aria-checked', String(state.wholeWords));
+            wholeWordsBtn.title = `Whole words: ${state.wholeWords ? 'On' : 'Off'}\nOn: "sign" finds Stop Sign, but not Signs or Designer.\nOff: it finds all three.`;
+        };
+        syncWholeWordsBtn();
         bar.querySelector('.ruc-trans').value = state.transparencyFilter;
         bar.querySelector('.ruc-sort').value = state.sort;
         bar.querySelector('.ruc-sale-filter').value = state.saleFilter;
@@ -5474,8 +5531,10 @@
 
         bar.querySelector('.ruc-search').addEventListener('input', (e) => { state.search = e.target.value; triggerFilter(); });
         bar.querySelector('.ruc-scope').addEventListener('change', (e) => { state.scope = e.target.value; renderChunks(getFilteredSortedItems(), true); });
-        bar.querySelector('.ruc-whole-words').addEventListener('change', (e) => {
-            state.wholeWords = e.target.checked;
+        wholeWordsBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the search box
+        wholeWordsBtn.addEventListener('click', () => {
+            state.wholeWords = !state.wholeWords;
+            syncWholeWordsBtn();
             savedPrefs.wholeWords = state.wholeWords;
             savePrefs();
             renderChunks(getFilteredSortedItems(), true);

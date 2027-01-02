@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.18
+// @version      2.8.19
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -63,6 +63,7 @@
     // 2. INLINE SVG ICONS (No external font/asset dependencies)
     // =========================================================================
     const ICONS = {
+        wholeWords: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="10.5" r="3"/><path d="M10 7.5v6"/><path d="M14 4.5v9"/><circle cx="17" cy="10.5" r="3"/><path d="M3 17v2.5h18V17"/></svg>',
         listAdd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10"/><path d="M4 12h10"/><path d="M4 18h6"/><path d="M18 14v6"/><path d="M15 17h6"/></svg>',
         listCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11"/><path d="M4 12h11"/><path d="M4 18h7"/><path d="M15 17l2 2 4-4"/></svg>',
         lists: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10"/><path d="M7 13h10"/><path d="M7 17h6"/></svg>',
@@ -329,22 +330,6 @@
         .rail-sidebar-search-wrap .rail-input {
             width: 100% !important;
         }
-        .rail-whole-words {
-            display: inline-flex !important;
-            align-items: center !important;
-            gap: 5px !important;
-            margin: 6px 0 0 2px !important;
-            font-size: 11.5px !important;
-            font-weight: 500 !important;
-            color: var(--rail-muted) !important;
-            cursor: pointer !important;
-            user-select: none !important;
-        }
-        .rail-whole-words input {
-            margin: 0 !important;
-            cursor: pointer !important;
-            accent-color: var(--rail-accent) !important;
-        }
         .rail-sidebar-recent-label {
             font-size: 10.5px !important;
             font-weight: 700 !important;
@@ -499,6 +484,52 @@
             font-size: 13px !important;
             outline: none !important;
             box-sizing: border-box !important;
+        }
+        .rail-field {
+            position: relative !important;
+            display: flex !important;
+            min-width: 0 !important;
+        }
+        .rail-field > .rail-input {
+            width: 100% !important;
+            padding-right: 36px !important;
+        }
+        .rail-whole-words {
+            position: absolute !important;
+            top: 50% !important;
+            right: 5px !important;
+            transform: translateY(-50%) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 24px !important;
+            height: 22px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 5px !important;
+            background: transparent !important;
+            color: var(--rail-muted) !important;
+            cursor: pointer !important;
+        }
+        .rail-whole-words[hidden] {
+            display: none !important;
+        }
+        .rail-whole-words svg {
+            width: 17px !important;
+            height: 17px !important;
+        }
+        .rail-whole-words:hover {
+            background: var(--rail-surface-hover) !important;
+            color: var(--rail-text) !important;
+        }
+        .rail-whole-words[aria-checked="true"] {
+            background: var(--rail-accent) !important;
+            color: #ffffff !important;
+        }
+        .rail-search-field {
+            flex: 1 1 210px !important;
+            max-width: 210px !important;
         }
         .rail-input:focus {
             border-color: var(--rail-accent) !important;
@@ -1528,7 +1559,7 @@
                 padding: 6px 8px !important;
                 font-size: 12px !important;
             }
-            .rail-search-input {
+            .rail-search-field {
                 flex: 1 1 100px !important;
                 max-width: none !important;
                 order: 1 !important;
@@ -1661,6 +1692,24 @@
     function textMatchesSearch(text, lowerQuery) {
         const lowerText = String(text || '').toLowerCase();
         return settings.wholeWords ? textHasWholeWord(lowerText, lowerQuery) : lowerText.includes(lowerQuery);
+    }
+
+    function syncWholeWordsButtons(root) {
+        root.querySelectorAll('.rail-whole-words').forEach((btn) => {
+            btn.setAttribute('aria-checked', String(settings.wholeWords));
+            btn.title = `Whole words: ${settings.wholeWords ? 'On' : 'Off'}\nOn: "hat" finds My Hat List, but not Hats or Chat.\nOff: it finds all three.\nApplies to every search box in Item Lists.`;
+        });
+    }
+
+    function bindWholeWordsButtons(root, onToggle) {
+        syncWholeWordsButtons(root);
+        root.querySelectorAll('.rail-whole-words').forEach((btn) => {
+            btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the search box
+            btn.addEventListener('click', () => {
+                saveSettings({ wholeWords: !settings.wholeWords });
+                onToggle?.();
+            });
+        });
     }
 
     function getCacheTtlMs() {
@@ -2918,8 +2967,10 @@
             </div>
             <p class="rail-popover-sub">${itemType === 'UserOutfit' ? 'Outfit' : 'Asset'} #${numId}</p>
             <div class="rail-popover-search-wrap">
-                <input type="search" class="rail-input rail-popover-search" placeholder="Search lists...">
-                <label class="rail-whole-words" title="On: &quot;hat&quot; finds My Hat List, but not Hats or Chat. Off: it finds all three.&#10;Applies to every search box in Item Lists."><input type="checkbox" ${settings.wholeWords ? 'checked' : ''}> Whole words</label>
+                <div class="rail-field">
+                    <input type="search" class="rail-input rail-popover-search" placeholder="Search lists...">
+                    <button type="button" class="rail-whole-words" role="switch" aria-label="Whole words">${ICONS.wholeWords}</button>
+                </div>
             </div>
             <div class="rail-popover-body"></div>
             <div class="rail-popover-create">
@@ -3170,8 +3221,8 @@
             listSearch = e.target.value;
             renderPopoverBody(true);
         });
-        pop.querySelector('.rail-whole-words input').addEventListener('change', (e) => {
-            saveSettings({ wholeWords: e.target.checked });
+        bindWholeWordsButtons(pop, () => {
+            syncWholeWordsButtons(pop);
             renderPopoverBody(true);
         });
 
@@ -3438,7 +3489,10 @@
         modal.innerHTML = `
             <div class="rail-modal-header">
                 <div class="rail-modal-title">${ICONS.lists} Avatar Item Lists</div>
-                <input type="search" class="rail-input rail-search-input" style="max-width:210px;" placeholder="Filter items or ID...">
+                <div class="rail-field rail-search-field">
+                    <input type="search" class="rail-input rail-search-input" placeholder="Filter items or ID...">
+                    <button type="button" class="rail-whole-words" role="switch" aria-label="Whole words">${ICONS.wholeWords}</button>
+                </div>
                 <button type="button" class="rail-btn rail-toggle-org">${ICONS.edit} Organize</button>
                 ${isAvatarPage() ? `<button type="button" class="rail-btn rail-toggle-unlisted ${unlistedMode ? 'rail-btn-warn-active' : ''}" title="Highlight tiles on /my/avatar that aren't in any list">${ICONS.highlight} Unlisted</button>` : ''}
                 ${isAvatarPage() ? `<button type="button" class="rail-btn rail-toggle-unfav ${unfavoriteMode ? 'rail-btn-danger' : ''}" title="Select tiles on /my/avatar or in My Lists to batch unfavorite">${ICONS.starOff} Unfavorite</button>` : ''}
@@ -3450,8 +3504,10 @@
             <div class="rail-modal-body">
                 <aside class="rail-sidebar">
                     <div class="rail-sidebar-search-wrap">
-                        <input type="search" class="rail-input rail-sidebar-search" placeholder="Search lists...">
-                        <label class="rail-whole-words" title="On: &quot;hat&quot; finds My Hat List, but not Hats or Chat. Off: it finds all three.&#10;Applies to every search box in Item Lists."><input type="checkbox" ${settings.wholeWords ? 'checked' : ''}> Whole words</label>
+                        <div class="rail-field">
+                            <input type="search" class="rail-input rail-sidebar-search" placeholder="Search lists...">
+                            <button type="button" class="rail-whole-words" role="switch" aria-label="Whole words">${ICONS.wholeWords}</button>
+                        </div>
                     </div>
                     <div class="rail-sidebar-toolbar-slot"></div>
                     <div class="rail-sidebar-body">
@@ -3486,9 +3542,8 @@
             sidebarSearch = e.target.value;
             renderSidebar();
         });
-        const wholeWordsInput = modal.querySelector('.rail-whole-words input');
         let lastWholeWords = settings.wholeWords;
-        wholeWordsInput.addEventListener('change', () => saveSettings({ wholeWords: wholeWordsInput.checked }));
+        bindWholeWordsButtons(modal);
         const sidebarScroll = modal.querySelector('.rail-sidebar-scroll');
         const sidebarTrack = modal.querySelector('.rail-sidebar-track');
         const sidebarThumb = modal.querySelector('.rail-sidebar-thumb');
@@ -4559,7 +4614,7 @@
         const onSettingsChanged = () => {
             if (settings.wholeWords !== lastWholeWords) {
                 lastWholeWords = settings.wholeWords;
-                wholeWordsInput.checked = lastWholeWords;
+                syncWholeWordsButtons(modal);
                 renderSidebar();
                 if (searchQuery.trim()) refreshGridData('reset');
             }

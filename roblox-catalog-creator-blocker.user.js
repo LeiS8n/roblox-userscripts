@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.9
+// @version      2.1.10
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -61,6 +61,7 @@
     // 2. INLINE SVG ICONS
     // =========================================================================
     const ICONS = {
+        wholeWords: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="10.5" r="3"/><path d="M10 7.5v6"/><path d="M14 4.5v9"/><circle cx="17" cy="10.5" r="3"/><path d="M3 17v2.5h18V17"/></svg>',
         shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>',
         shieldCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/><polyline points="9 12 11 14 15 10"/></svg>',
         chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
@@ -608,20 +609,54 @@
             gap: 4px !important;
             flex-wrap: wrap !important;
         }
+        .rcb-field {
+            position: relative !important;
+            display: flex !important;
+            min-width: 0 !important;
+        }
+        .rcb-field > .rcb-input {
+            width: 100% !important;
+            padding-right: 36px !important;
+        }
         .rcb-whole-words {
+            position: absolute !important;
+            top: 50% !important;
+            right: 5px !important;
+            transform: translateY(-50%) !important;
             display: inline-flex !important;
             align-items: center !important;
-            gap: 5px !important;
+            justify-content: center !important;
+            width: 24px !important;
+            height: 22px !important;
             margin: 0 !important;
-            font-size: 12px !important;
-            font-weight: 500 !important;
-            color: var(--rcb-text) !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 5px !important;
+            background: transparent !important;
+            color: var(--rcb-muted) !important;
             cursor: pointer !important;
-            user-select: none !important;
         }
-        .rcb-whole-words input {
-            margin: 0 !important;
-            cursor: pointer !important;
+        .rcb-whole-words[hidden] {
+            display: none !important;
+        }
+        .rcb-whole-words svg {
+            width: 17px !important;
+            height: 17px !important;
+        }
+        .rcb-whole-words:hover {
+            background: var(--rcb-surface-hover) !important;
+            color: var(--rcb-text) !important;
+        }
+        .rcb-whole-words[aria-checked="true"] {
+            background: var(--rcb-accent) !important;
+            color: #ffffff !important;
+        }
+        .rcb-search-field {
+            flex: 1 1 150px !important;
+            min-width: 150px !important;
+        }
+        .rcb-add-field {
+            flex: 1 !important;
         }
         .rcb-add-bar {
             display: flex !important;
@@ -1906,8 +1941,10 @@
                     <option value="User">Users Only</option>
                     <option value="Keyword">Keywords Only</option>
                 </select>
-                <input type="search" class="rcb-input rcb-search-input" style="flex:1;min-width:150px;" placeholder="Filter by name, ID, or keyword...">
-                <label class="rcb-whole-words" title="On: &quot;cat&quot; finds Cat Ears, but not Cats or Location. Off: it finds all three.&#10;Applies to this filter and to keywords you add next. Keywords you already have don't change."><input type="checkbox" class="rcb-whole-words-input"> Whole words</label>
+                <div class="rcb-field rcb-search-field">
+                    <input type="search" class="rcb-input rcb-search-input" placeholder="Filter by name, ID, or keyword...">
+                    <button type="button" class="rcb-whole-words" role="switch" aria-label="Whole words">${ICONS.wholeWords}</button>
+                </div>
             </div>
             <div class="rcb-add-bar">
                 <select class="rcb-select rcb-add-type">
@@ -1915,7 +1952,10 @@
                     <option value="User">User</option>
                     <option value="Keyword">Keyword</option>
                 </select>
-                <input type="text" class="rcb-input rcb-add-input" style="flex:1;" placeholder="Paste Group/Profile URL or numeric ID...">
+                <div class="rcb-field rcb-add-field">
+                    <input type="text" class="rcb-input rcb-add-input" placeholder="Paste Group/Profile URL or numeric ID...">
+                    <button type="button" class="rcb-whole-words rcb-whole-words-add" role="switch" aria-label="Whole words">${ICONS.wholeWords}</button>
+                </div>
                 <button type="button" class="rcb-btn rcb-btn-primary rcb-add-submit">+ Add</button>
             </div>
             <div class="rcb-prune-bar">
@@ -1940,7 +1980,7 @@
         const tabAllowedBtn = modal.querySelector('.rcb-tab-allowed');
         const typeFilterSelect = modal.querySelector('.rcb-type-filter');
         const searchInput = modal.querySelector('.rcb-search-input');
-        const wholeWordsInput = modal.querySelector('.rcb-whole-words-input');
+        const wholeWordsBtns = modal.querySelectorAll('.rcb-whole-words');
         const addTypeSelect = modal.querySelector('.rcb-add-type');
         const addInput = modal.querySelector('.rcb-add-input');
         const addSubmitBtn = modal.querySelector('.rcb-add-submit');
@@ -2003,6 +2043,13 @@
         const syncAddControls = () => {
             const isBlockedTab = activeTab === 'blocked';
             const addingKeyword = addTypeSelect.value === 'Keyword';
+            wholeWordsBtns.forEach((btn) => {
+                const forAdding = btn.classList.contains('rcb-whole-words-add');
+                const verb = !forAdding ? 'finds' : (isBlockedTab ? 'blocks' : 'allows');
+                btn.hidden = forAdding && !addingKeyword;
+                btn.setAttribute('aria-checked', String(settings.wholeWords));
+                btn.title = `Whole words: ${settings.wholeWords ? 'On' : 'Off'}\nOn: "cat" ${verb} Cat Ears, but not Cats or Location.\nOff: it ${verb} all three.\nApplies to the filter and to keywords you add next. Keywords you already have don't change.`;
+            });
             addInput.placeholder = addingKeyword
                 ? (isBlockedTab
                     ? `Enter ${settings.wholeWords ? 'whole word' : 'keyword'} or phrase to block in item titles...`
@@ -2265,7 +2312,6 @@
             tabAllowedBtn.classList.toggle('rcb-btn-allow', !isBlockedTab);
 
             recacheBtn.disabled = creatorSource.length === 0;
-            wholeWordsInput.checked = settings.wholeWords;
             syncAddControls();
             syncPruneControls();
 
@@ -2656,7 +2702,10 @@
             refreshListData(true);
         });
         addTypeSelect.addEventListener('change', syncAddControls);
-        wholeWordsInput.addEventListener('change', () => saveSettings({ wholeWords: wholeWordsInput.checked }));
+        wholeWordsBtns.forEach((btn) => {
+            btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep typing in the box
+            btn.addEventListener('click', () => saveSettings({ wholeWords: !settings.wholeWords }));
+        });
         searchInput.addEventListener('input', () => {
             searchQuery = searchInput.value;
             refreshListData(true);
