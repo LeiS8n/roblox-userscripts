@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Misc Features
 // @namespace    roblox-misc-features
-// @version      1.0.5
-// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates and Estimated Last Active in profile About dialogs.
+// @version      1.1.0
+// @description  Collection of small quality-of-life features for Roblox: Inventory Acquired Dates (loaded with a button) and Estimated Last Active in profile About dialogs.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js
@@ -45,67 +45,34 @@
     // =========================================================================
     const InventoryAcquiredDatesFeature = (() => {
         const CARD_SELECTOR = '.item-card-container, .item-card';
-        const MAX_PAGES_PER_SWEEP = 15;
+        const MAX_REQUESTS_PER_CLICK = 15;
+        const REQUEST_GAP_MS = 500;
 
-        // Maps Roblox inventory URL hash / active category labels -> AssetTypeId
-        const HASH_TO_ASSET_TYPE = new Map([
-            // Accessories
-            ['accessories', 8],
-            ['hat', 8],
-            ['hats', 8],
-            ['hair', 41],
-            ['hair-accessory', 41],
-            ['face', 42],
-            ['face-accessory', 42],
-            ['neck', 43],
-            ['neck-accessory', 43],
-            ['shoulder', 44],
-            ['shoulder-accessory', 44],
-            ['front', 45],
-            ['front-accessory', 45],
-            ['back', 46],
-            ['back-accessory', 46],
-            ['waist', 47],
-            ['waist-accessory', 47],
-            // Classic Clothing
-            ['classic-t-shirts', 2],
-            ['t-shirts', 2],
-            ['classic-shirts', 11],
-            ['shirts', 11],
-            ['classic-pants', 12],
-            ['pants', 12],
-            // Layered Clothing
-            ['t-shirt-accessories', 64],
-            ['shirt-accessories', 65],
-            ['pants-accessories', 66],
-            ['jackets', 67],
-            ['sweaters', 68],
-            ['shorts', 69],
-            ['left-shoes', 70],
-            ['right-shoes', 71],
-            ['dresses-and-skirts', 72],
-            ['dresses-skirts', 72],
-            // Body & Animations
-            ['heads', 17],
-            ['dynamic-heads', 79],
-            ['faces', 18],
-            ['gear', 19],
-            ['gears', 19],
-            ['animations', 24],
-            ['avatar-animations', 24],
-            ['emotes', 61],
-            ['eyebrows', 76],
-            ['eyelashes', 77],
-            ['moods', 78],
-            // Creator / Library Assets
-            ['audio', 3],
-            ['models', 10],
-            ['decals', 13],
-            ['plugins', 38],
-            ['meshes', 40],
-            ['video', 62],
-            ['videos', 62],
+        // Inventory category -> Roblox's AssetType number. Categories that mix several types
+        // (Heads, Animations, Faces...) are left out and looked up by item instead.
+        const CATEGORY_ASSET_TYPES = new Map([
+            ['accessories/head', 8], ['accessories/face', 42], ['accessories/neck', 43], ['accessories/shoulder', 44],
+            ['accessories/front', 45], ['accessories/back', 46], ['accessories/waist', 47], ['accessories/gear', 19],
+            ['hair-accessories', 41],
+            ['classic-clothing/classic-t-shirts', 2], ['classic-clothing/classic-shirts', 11], ['classic-clothing/classic-pants', 12],
+            ['tops/t-shirts', 64], ['tops/shirts', 65], ['tops/sweaters', 68], ['tops/jackets', 67],
+            ['bottoms/pants', 66], ['bottoms/shorts', 69], ['bottoms/skirts', 72],
+            ['shoes/left-shoe', 70], ['shoes/right-shoe', 71],
+            ['makeup/eyebrow-accessory', 76], ['makeup/eyelash-accessory', 77],
+            ['avatar-animations/climb', 48], ['avatar-animations/fall', 50], ['avatar-animations/idle', 51], ['avatar-animations/jump', 52],
+            ['avatar-animations/run', 53], ['avatar-animations/swim', 54], ['avatar-animations/walk', 55], ['emote-animations', 61],
+            ['audio', 3], ['models', 10], ['decals', 13], ['plugins', 38], ['meshparts', 40], ['video', 62],
         ]);
+
+        const BUTTON_STATES = {
+            idle: ['Load Acquired Dates', 'Ask Roblox when the items on this page were acquired. Nothing is requested until you click.'],
+            loading: ['Stop Loading Dates', 'Dates found so far stay on the tiles'],
+            done: ['Dates Loaded', 'Hover over a tile to see its date'],
+            more: ['Keep Looking for Dates', 'Roblox lists the newest items first, so older ones take more requests. Click to keep going.'],
+            busy: ['Too Many Requests', 'Roblox is limiting requests right now. Wait a minute, then click to try again.'],
+            failed: ["Couldn't Load Dates", 'Click to try again'],
+            hidden: ['Dates Not Available', "Roblox doesn't share the dates for these items"],
+        };
 
         const shortDateFmt = new Intl.DateTimeFormat(undefined, {
             month: 'short',
@@ -125,16 +92,52 @@
         const assetDateCache = new Map();
         // userId -> Map<badgeId, string>
         const badgeDateCache = new Map();
-        // `${userId}_${assetTypeId}` -> { cursor: string|null, done: boolean, blocked: boolean, running: Promise|null }
+        // `${userId}_${assetTypeId}` -> { cursor: string, done: boolean }
         const typePageState = new Map();
-        // assetId -> assetTypeId (discovered via catalog details fallback)
-        const assetTypeCache = new Map();
-        const inFlightBadges = new Set();
+        // `${userId}_${Asset or Badge}_${id}` Roblox has no date for
+        const undatedItems = new Set();
+
+        // The one click being worked on, or null. Nothing is requested outside of it.
+        let currentLoad = null;
+        let buttonState = 'idle';
+        let shownTiles = '';
 
         function ensureStyles() {
             if (styleInjected) return;
             styleInjected = true;
             GM_addStyle(`
+                .rmisc-dates-btn {
+                    float: right !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    height: 38px !important;
+                    margin: 0 8px 8px 0 !important;
+                    padding: 0 14px !important;
+                    border-radius: 8px !important;
+                    border: 1px solid rgba(128, 128, 128, 0.45) !important;
+                    background: rgba(128, 128, 128, 0.18) !important;
+                    color: inherit !important;
+                    font-family: inherit !important;
+                    font-size: 13.5px !important;
+                    font-weight: 700 !important;
+                    line-height: 1 !important;
+                    white-space: nowrap !important;
+                    cursor: pointer !important;
+                    box-sizing: border-box !important;
+                }
+                @media (max-width: 600px) {
+                    .rwci-owned-btn + .rmisc-dates-btn {
+                        clear: right !important;
+                        margin: 8px 0 !important;
+                    }
+                }
+                .rmisc-dates-btn:hover:not(:disabled) {
+                    background: rgba(128, 128, 128, 0.32) !important;
+                }
+                .rmisc-dates-btn:disabled {
+                    opacity: 0.6 !important;
+                    cursor: default !important;
+                }
                 .rmisc-thumb-host {
                     position: relative !important;
                 }
@@ -186,7 +189,8 @@
             return /^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?users\/(?:\d+\/)?inventory(?:\/|$)/i.test(window.location.pathname);
         }
 
-        async function resolveTargetUserId() {
+        // Whose inventory this is, from the address or the page itself
+        function getKnownUserId() {
             const pathMatch = window.location.pathname.match(/\/users\/(\d+)\/inventory(?:\/|$)/i);
             if (pathMatch) return pathMatch[1];
 
@@ -199,11 +203,13 @@
             }
 
             const navProfile = document.querySelector('#navigation a[href*="/users/"][href*="/profile"], .navbar a[href*="/users/"][href*="/profile"]');
-            const navMatch = navProfile?.getAttribute('href')?.match(/\/users\/(\d+)\/profile/i);
-            if (navMatch) {
-                cachedLoggedInUserId = navMatch[1];
-                return cachedLoggedInUserId;
-            }
+            cachedLoggedInUserId = navProfile?.getAttribute('href')?.match(/\/users\/(\d+)\/profile/i)?.[1] || null;
+            return cachedLoggedInUserId;
+        }
+
+        async function resolveTargetUserId() {
+            const known = getKnownUserId();
+            if (known) return known;
 
             try {
                 const res = await rbxFetch('https://users.roblox.com/v1/users/authenticated');
@@ -312,156 +318,91 @@
             document.querySelectorAll('.rmisc-thumb-host').forEach((el) => el.classList.remove('rmisc-thumb-host'));
         }
 
-        function guessAssetTypeIdFromPage() {
-            const rawHash = decodeURIComponent(window.location.hash || '').replace(/^#!?\/?/, '').toLowerCase().trim();
-            if (rawHash) {
-                const parts = rawHash.split(/[/?&]+/).filter(Boolean);
-                // Prefer most specific segment (e.g. accessories/hair -> hair)
-                for (let i = parts.length - 1; i >= 0; i--) {
-                    const hit = HASH_TO_ASSET_TYPE.get(parts[i]);
-                    if (hit) return hit;
-                }
-            }
+        // The category highlighted in Roblox's own menu, or the one in the address
+        function getCategoryPath() {
+            const option = document.querySelector('#vertical-menu .menu-option.active');
+            const link = option?.querySelector('.menu-secondary-option.active a') || option?.querySelector('.menu-option-content');
+            return (link?.getAttribute('href') || window.location.hash).replace(/^.*#!?\/?/, '').toLowerCase();
+        }
 
-            // Fallback: check active subcategory or category label in the DOM
-            const activeSub = document.querySelector('.inventory-menu .active a, .menu-vertical .active a, .subcategories-container .active, .dropdown-menu .active')?.textContent?.trim().toLowerCase();
-            if (activeSub) {
-                const slug = activeSub.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-                const hit = HASH_TO_ASSET_TYPE.get(slug);
-                if (hit) return hit;
+        // Every request goes through here, so Stop, page changes and limits apply to all of them
+        async function requestJson(load, url, options) {
+            if (load.requests > 0) await new Promise((r) => setTimeout(r, REQUEST_GAP_MS));
+            if (load.stopped) return null;
+            if (load.requests >= MAX_REQUESTS_PER_CLICK) {
+                load.result = 'more';
+                return null;
+            }
+            load.requests++;
+            try {
+                const res = await rbxFetch(url, options);
+                if (res.ok) return await res.json();
+                if (res.status === 429) load.result = 'busy';
+                else load.result = [400, 403, 404].includes(res.status) ? 'hidden' : 'failed';
+            } catch {
+                load.result = 'failed';
             }
             return null;
         }
 
-        async function discoverAssetTypesForIds(assetIds) {
-            const unknown = assetIds.filter((id) => !assetTypeCache.has(id));
-            if (unknown.length > 0) {
-                try {
-                    const res = await rbxFetch('https://catalog.roblox.com/v1/catalog/items/details', {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            items: unknown.slice(0, 50).map((id) => ({ itemType: 'Asset', id })),
-                        }),
-                    });
-                    if (res.ok) {
-                        const json = await res.json();
-                        for (const d of json.data || []) {
-                            if (d?.id && Number.isFinite(Number(d.assetType))) {
-                                assetTypeCache.set(Number(d.id), Number(d.assetType));
-                            }
-                        }
-                    }
-                } catch {}
+        // For mixed categories: asks the Catalog what type each item is. Returns type -> item ids.
+        async function groupByAssetType(load, assetIds) {
+            const json = await requestJson(load, 'https://catalog.roblox.com/v1/catalog/items/details', {
+                method: 'POST',
+                body: JSON.stringify({ items: assetIds.slice(0, 50).map((id) => ({ itemType: 'Asset', id })) }),
+            });
+            const groups = new Map();
+            for (const d of json?.data || []) {
+                const type = Number(d?.assetType);
+                if (type > 0) groups.set(type, [...(groups.get(type) || []), Number(d.id)]);
             }
-
-            const types = new Set();
-            for (const id of assetIds) {
-                const t = assetTypeCache.get(id);
-                if (t) types.add(t);
-            }
-            return Array.from(types);
+            return groups;
         }
 
-        async function fetchAssetTypeUntilFound(userId, assetTypeId, neededIds) {
+        // Roblox only lists dates newest first, so this reads down the list until every needed item has turned up
+        async function fetchAssetDates(load, userId, assetTypeId, neededIds) {
             const stateKey = `${userId}_${assetTypeId}`;
-            let st = typePageState.get(stateKey);
-            if (!st) {
-                st = { cursor: '', done: false, blocked: false, running: null };
-                typePageState.set(stateKey, st);
-            }
+            if (!typePageState.has(stateKey)) typePageState.set(stateKey, { cursor: '', done: false });
+            const st = typePageState.get(stateKey);
             if (!assetDateCache.has(userId)) assetDateCache.set(userId, new Map());
             const userMap = assetDateCache.get(userId);
 
-            // Another scan may already be paging this type for different items, so keep going for ours afterwards
-            while (st.running) await st.running;
-            if (st.done || st.blocked || neededIds.every((id) => userMap.has(id))) return;
+            let missing = neededIds.filter((id) => !userMap.has(id));
+            let foundSome = false;
+            while (!st.done && missing.length > 0) {
+                const cursorParam = st.cursor ? `&cursor=${encodeURIComponent(st.cursor)}` : '';
+                const json = await requestJson(load, `https://inventory.roblox.com/v2/users/${userId}/inventory/${assetTypeId}?limit=100&sortOrder=Desc${cursorParam}`);
+                if (!json) return;
 
-            st.running = (async () => {
-                let pagesFetched = 0;
-
-                while (!st.done && !st.blocked && pagesFetched < MAX_PAGES_PER_SWEEP) {
-                    if (!active || !isInventoryPage()) break;
-                    if (neededIds.every((id) => userMap.has(id))) break;
-
-                    const cursorParam = st.cursor ? `&cursor=${encodeURIComponent(st.cursor)}` : '';
-                    const url = `https://inventory.roblox.com/v2/users/${userId}/inventory/${assetTypeId}?limit=100&sortOrder=Desc${cursorParam}`;
-
-                    try {
-                        const res = await rbxFetch(url);
-                        if (res.status === 403 || res.status === 400 || res.status === 404) {
-                            st.blocked = true;
-                            break;
-                        }
-                        if (res.status === 429) {
-                            await new Promise((r) => setTimeout(r, 2000));
-                            break;
-                        }
-                        if (!res.ok) break;
-
-                        const json = await res.json();
-                        for (const item of json.data || []) {
-                            const aid = Number(item.assetId);
-                            if (!Number.isFinite(aid) || !item.created) continue;
-                            assetTypeCache.set(aid, assetTypeId);
-
-                            const prev = userMap.get(aid);
-                            if (!prev) {
-                                userMap.set(aid, { earliest: item.created, latest: item.created });
-                            } else {
-                                // Since sortOrder=Desc returns newest first, later hits are older (first acquired)
-                                const prevEarliestMs = Date.parse(prev.earliest);
-                                const curMs = Date.parse(item.created);
-                                if (Number.isFinite(curMs) && (!Number.isFinite(prevEarliestMs) || curMs < prevEarliestMs)) {
-                                    prev.earliest = item.created;
-                                }
-                            }
-                        }
-
-                        pagesFetched++;
-                        if (json.nextPageCursor) {
-                            st.cursor = json.nextPageCursor;
-                        } else {
-                            st.done = true;
-                            break;
-                        }
-
-                        if (!neededIds.every((id) => userMap.has(id))) {
-                            await new Promise((r) => setTimeout(r, 150));
-                        }
-                    } catch {
-                        break;
+                for (const item of json.data || []) {
+                    const aid = Number(item.assetId);
+                    if (!Number.isFinite(aid) || !item.created) continue;
+                    const prev = userMap.get(aid);
+                    if (!prev) {
+                        userMap.set(aid, { earliest: item.created, latest: item.created });
+                    } else if (Date.parse(item.created) < Date.parse(prev.earliest)) {
+                        // Owned more than once: later hits are older (first acquired)
+                        prev.earliest = item.created;
                     }
                 }
-            })();
+                st.cursor = json.nextPageCursor || '';
+                st.done = !st.cursor;
+                syncInventoryPage();
 
-            try {
-                await st.running;
-            } finally {
-                st.running = null;
+                // The page is in the same order, so once its items stop turning up, the rest have no date
+                const stillMissing = missing.filter((id) => !userMap.has(id));
+                if (foundSome && stillMissing.length === missing.length) return;
+                foundSome = foundSome || stillMissing.length < missing.length;
+                missing = stillMissing;
             }
         }
 
-        async function fetchBadgeDates(userId, badgeIds) {
+        async function fetchBadgeDates(load, userId, badgeIds) {
             if (!badgeDateCache.has(userId)) badgeDateCache.set(userId, new Map());
             const bMap = badgeDateCache.get(userId);
-            const missing = badgeIds.filter((id) => !bMap.has(id) && !inFlightBadges.has(`${userId}_${id}`));
-            if (missing.length === 0) return;
-
-            const batch = missing.slice(0, 100);
-            batch.forEach((id) => inFlightBadges.add(`${userId}_${id}`));
-            try {
-                const url = `https://badges.roblox.com/v1/users/${userId}/badges/awarded-dates?badgeIds=${batch.join(',')}`;
-                const res = await rbxFetch(url);
-                if (res.ok) {
-                    const json = await res.json();
-                    for (const entry of json.data || []) {
-                        if (entry?.badgeId && entry?.awardedDate) {
-                            bMap.set(Number(entry.badgeId), entry.awardedDate);
-                        }
-                    }
-                }
-            } catch {} finally {
-                batch.forEach((id) => inFlightBadges.delete(`${userId}_${id}`));
+            const json = await requestJson(load, `https://badges.roblox.com/v1/users/${userId}/badges/awarded-dates?badgeIds=${badgeIds.slice(0, 100).join(',')}`);
+            for (const entry of json?.data || []) {
+                if (entry?.badgeId && entry?.awardedDate) bMap.set(Number(entry.badgeId), entry.awardedDate);
             }
         }
 
@@ -482,12 +423,7 @@
             }
         }
 
-        async function scanVisibleInventory() {
-            if (!active || !isInventoryPage()) return;
-
-            const userId = await resolveTargetUserId();
-            if (!userId || !active) return;
-
+        function readCards() {
             const seenCards = new Set();
             const cardsWithInfo = [];
             for (const raw of document.querySelectorAll(CARD_SELECTOR)) {
@@ -496,50 +432,108 @@
                 seenCards.add(card);
                 clearStaleCardDate(card);
                 const info = extractInventoryCardInfo(card);
-                if (info && (info.kind === 'Asset' || info.kind === 'Badge')) {
-                    cardsWithInfo.push({ card, info });
+                if (info && (info.kind === 'Asset' || info.kind === 'Badge')) cardsWithInfo.push({ card, info });
+            }
+            return cardsWithInfo;
+        }
+
+        function getMissingIds(userId, cardsWithInfo, kind) {
+            const known = (kind === 'Asset' ? assetDateCache : badgeDateCache).get(userId);
+            const ids = cardsWithInfo.filter((x) => x.info.kind === kind).map((x) => x.info.id);
+            return [...new Set(ids)].filter((id) => !known?.has(id) && !undatedItems.has(`${userId}_${kind}_${id}`));
+        }
+
+        // Runs only from a click on the button
+        async function loadDates() {
+            if (currentLoad) {
+                currentLoad.stopped = true;
+                return;
+            }
+            const load = { stopped: false, requests: 0, result: null };
+            currentLoad = load;
+            syncInventoryPage();
+
+            const userId = await resolveTargetUserId();
+            if (!userId) load.result = 'failed';
+            const cards = readCards();
+
+            const badgeIds = userId ? getMissingIds(userId, cards, 'Badge') : [];
+            if (badgeIds.length > 0) {
+                await fetchBadgeDates(load, userId, badgeIds);
+                if (!load.result && !load.stopped) getMissingIds(userId, cards, 'Badge').forEach((id) => undatedItems.add(`${userId}_Badge_${id}`));
+            }
+
+            const assetIds = userId ? getMissingIds(userId, cards, 'Asset') : [];
+            if (assetIds.length > 0 && !load.result && !load.stopped) {
+                const knownType = CATEGORY_ASSET_TYPES.get(getCategoryPath());
+                const groups = knownType ? new Map([[knownType, assetIds]]) : await groupByAssetType(load, assetIds);
+                for (const [type, ids] of groups) {
+                    if (load.result || load.stopped) break;
+                    await fetchAssetDates(load, userId, type, ids);
+                }
+                // Nothing cut it short, so whatever is left has no date
+                if (!load.result && !load.stopped) getMissingIds(userId, cards, 'Asset').forEach((id) => undatedItems.add(`${userId}_Asset_${id}`));
+            }
+
+            currentLoad = null;
+            buttonState = load.stopped || !load.result ? 'idle' : load.result;
+            syncInventoryPage();
+        }
+
+        // Shows dates that are already loaded and keeps the button up to date. Sends no requests.
+        function syncInventoryPage() {
+            if (!active) return;
+            if (!isInventoryPage()) {
+                if (currentLoad) currentLoad.stopped = true;
+                document.querySelector('.rmisc-dates-btn')?.remove();
+                return;
+            }
+            const cards = readCards();
+            const tiles = cards.map((x) => getCardDateKey(x.info)).join();
+            if (tiles !== shownTiles) {
+                // Another page or category: a load only ever covers the page it was clicked on
+                shownTiles = tiles;
+                buttonState = 'idle';
+                if (currentLoad) currentLoad.stopped = true;
+            }
+
+            const userId = getKnownUserId();
+            let state = buttonState;
+            if (userId && cards.length > 0) {
+                paintVisibleCards(userId, cards);
+                if (!getMissingIds(userId, cards, 'Asset').length && !getMissingIds(userId, cards, 'Badge').length) {
+                    state = cards.some((x) => x.card.querySelector('.rmisc-acquired-date')) ? 'done' : 'hidden';
                 }
             }
-            if (cardsWithInfo.length === 0) return;
-
-            // Paint anything already cached immediately
-            paintVisibleCards(userId, cardsWithInfo);
-
-            const aMap = assetDateCache.get(userId) || new Map();
-            const bMap = badgeDateCache.get(userId) || new Map();
-
-            const missingAssetIds = [...new Set(
-                cardsWithInfo.filter((x) => x.info.kind === 'Asset' && !aMap.has(x.info.id)).map((x) => x.info.id),
-            )];
-            const missingBadgeIds = [...new Set(
-                cardsWithInfo.filter((x) => x.info.kind === 'Badge' && !bMap.has(x.info.id)).map((x) => x.info.id),
-            )];
-
-            if (missingBadgeIds.length > 0) {
-                await fetchBadgeDates(userId, missingBadgeIds);
-                if (active) paintVisibleCards(userId, cardsWithInfo);
+            // Bundles, passes and the like have no dates to load
+            if (cards.length === 0 && document.querySelector('#assetsItems .item-card-container')) {
+                document.querySelector('.rmisc-dates-btn')?.remove();
+                return;
             }
+            syncButton(cards.length > 0, currentLoad ? 'loading' : state);
+        }
 
-            if (missingAssetIds.length > 0) {
-                const guessedType = guessAssetTypeIdFromPage();
-                if (guessedType) {
-                    await fetchAssetTypeUntilFound(userId, guessedType, missingAssetIds);
-                    if (active) paintVisibleCards(userId, cardsWithInfo);
-                }
-
-                // If any assets are still unmatched (e.g., new/unmapped category hash or mixed subcategory),
-                // resolve their exact assetType IDs via Catalog Details and fetch those types
-                const updatedMap = assetDateCache.get(userId) || new Map();
-                const stillMissing = missingAssetIds.filter((id) => !updatedMap.has(id));
-                if (stillMissing.length > 0 && active) {
-                    const discoveredTypes = await discoverAssetTypesForIds(stillMissing);
-                    for (const tId of discoveredTypes) {
-                        if (tId === guessedType) continue;
-                        await fetchAssetTypeUntilFound(userId, tId, stillMissing);
-                        if (active) paintVisibleCards(userId, cardsWithInfo);
-                    }
-                }
+        function syncButton(hasDatedTiles, state) {
+            let btn = document.querySelector('.rmisc-dates-btn');
+            if (!btn) {
+                const header = document.querySelector('.header-content');
+                const list = document.querySelector('#assetsItems');
+                if (!hasDatedTiles || (!header && !list)) return;
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'rmisc-dates-btn';
+                btn.addEventListener('click', loadDates);
+                if (header) header.appendChild(btn);
+                else list.insertAdjacentElement('beforebegin', btn);
             }
+            // Sit to the left of Owned Indicators' "Cached Inventory" button, whichever script loads first
+            const cachedBtn = btn.parentElement.querySelector(':scope > .rwci-owned-btn');
+            if (cachedBtn && cachedBtn.previousElementSibling === btn) cachedBtn.after(btn);
+
+            const [label, title] = BUTTON_STATES[state];
+            if (btn.textContent !== label) btn.textContent = label;
+            if (btn.title !== title) btn.title = title;
+            btn.disabled = state === 'done' || state === 'hidden' || !hasDatedTiles;
         }
 
         function scheduleScan(delayMs = 150) {
@@ -547,14 +541,14 @@
             if (scanTimer) clearTimeout(scanTimer);
             scanTimer = setTimeout(() => {
                 scanTimer = null;
-                scanVisibleInventory();
+                syncInventoryPage();
             }, delayMs);
         }
 
         function onNavigation() {
             if (window.location.href === lastUrl) return;
             lastUrl = window.location.href;
-            if (isInventoryPage()) scheduleScan(200);
+            scheduleScan(200);
         }
 
         const onHashChange = () => scheduleScan(200);
@@ -581,7 +575,8 @@
                     if (needsScan) continue;
                     for (const node of m.addedNodes) {
                         if (node.nodeType !== 1 || node.closest?.('.rmisc-acquired-date')) continue;
-                        if (node.matches?.(CARD_SELECTOR) || node.querySelector?.(CARD_SELECTOR)) {
+                        // .header-content is where the button goes, .rwci-owned-btn is the button it sits next to
+                        if (node.matches?.(`${CARD_SELECTOR}, .header-content, .rwci-owned-btn`) || node.querySelector?.(`${CARD_SELECTOR}, .header-content`)) {
                             needsScan = true;
                             break;
                         }
@@ -615,6 +610,8 @@
             }
             window.removeEventListener('hashchange', onHashChange);
             window.removeEventListener('popstate', onPopState);
+            if (currentLoad) currentLoad.stopped = true;
+            document.querySelector('.rmisc-dates-btn')?.remove();
             removeAllRenderedDates();
         }
 

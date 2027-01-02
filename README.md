@@ -165,7 +165,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
 * Small quality-of-life extras bundled into one lightweight script.
-* **Inventory Acquired Dates:** Hover over an item or badge in any public inventory to see when it was acquired.
+* **Inventory Acquired Dates:** Click **Load Acquired Dates** on any public inventory, then hover over an item or badge to see when it was acquired. It only looks up the page you're on, and requests nothing until you click. Older items take more requests, because Roblox lists the newest first.
 * **Estimated Last Active:** Adds a last-active estimate to a profile's **About** dialog, based on live status, latest badge, and latest item. Hover to see the source.
 
 <ul>

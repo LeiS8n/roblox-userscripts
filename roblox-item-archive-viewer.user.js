@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Item Archive Viewer
 // @namespace    roblox-item-archive-viewer
-// @version      1.1.1
+// @version      1.1.2
 // @description  /catalog & /marketplace viewer for Rolimon's UGC archives and your own Inventory & Favorites exports, mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.1.1';
+    const SCRIPT_VERSION = '1.1.2';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -1952,8 +1952,8 @@
     const ASSET_TYPE_NAMES = {
         8: 'Hat Accessory', 18: 'Face', 19: 'Gear', 41: 'Hair Accessory', 42: 'Face Accessory',
         43: 'Neck Accessory', 44: 'Shoulder Accessory', 45: 'Front Accessory', 46: 'Back Accessory',
-        47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Sweater Accessory',
-        67: 'Jacket Accessory', 68: 'Pants Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
+        47: 'Waist Accessory', 64: 'T-Shirt Accessory', 65: 'Shirt Accessory', 66: 'Pants Accessory',
+        67: 'Jacket Accessory', 68: 'Sweater Accessory', 69: 'Shorts Accessory', 70: 'Left Shoe',
         71: 'Right Shoe', 72: 'Dress / Skirt Accessory', 76: 'Eyebrow Accessory', 77: 'Eyelash Accessory',
         79: 'Dynamic Head',
     };
