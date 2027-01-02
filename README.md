@@ -32,7 +32,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 | 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord, plus owned and favorites exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
 | 11 | ⚡ [**Roblox Performance Optimizer**](#11-roblox-performance-optimizer) | Smoother deep scrolling in the Catalog and Avatar Editor. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
 | 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
-| 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Open a creator's newest Accessories from any item page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
+| 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Open a creator's newest Accessories from any item page or group store. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
 
 ## Feature Details
 
@@ -263,6 +263,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 * Standalone replacement for RoSeal's Search by Creator button on item and bundle pages.
 * Opens the creator's **Accessories**, sorted by **Recently Created**.
+* **Group Stores:** **See All** on a group's **Store** tab opens the same page for that group.
 
 ## Presets & Shared Archives
 

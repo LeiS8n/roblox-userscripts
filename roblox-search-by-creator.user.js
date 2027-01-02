@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Search by Creator
 // @namespace    roblox-search-by-creator
-// @version      1.2.2
-// @description  Standalone replacement for RoSeal's Search by Creator magnifying glass button, opening directly to Accessories sorted by Recently Created.
+// @version      1.3.0
+// @description  Standalone replacement for RoSeal's Search by Creator magnifying glass button, opening directly to Accessories sorted by Recently Created. The See All button on a group's Store tab opens the same page.
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js
@@ -281,7 +281,29 @@
     }
 
     // =========================================================================
-    // 5. ROUTE & DOM WATCHER
+    // 5. "SEE ALL" ON A GROUP'S STORE TAB
+    // =========================================================================
+    const SEE_ALL_SELECTOR = '.container-header a.see-all-link-icon[href*="/catalog?"]';
+
+    function updateSeeAllLink() {
+        if (!/^\/(?:[a-z]{2}(?:-[a-z]{2,4})?\/)?(?:groups|communities)\/\d+/i.test(window.location.pathname)) return;
+        for (const link of document.querySelectorAll(SEE_ALL_SELECTOR)) {
+            // Roblox's own link already has the group's name in it
+            const params = new URL(link.href).searchParams;
+            const creatorName = params.get('CreatorName');
+            if (!creatorName || params.get('CreatorType') !== 'Group') continue;
+            const url = buildMarketplaceUrl({ creatorName, creatorType: 'Group' });
+            if (link.getAttribute('href') !== url) link.setAttribute('href', url);
+        }
+    }
+
+    // Roblox adds the button when you open the Store tab, and sets its link again for another group
+    new MutationObserver(updateSeeAllLink)
+        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    updateSeeAllLink();
+
+    // =========================================================================
+    // 6. ROUTE & DOM WATCHER
     // =========================================================================
     let lastHref = window.location.href;
     let rafId = null;
