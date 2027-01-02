@@ -17,13 +17,13 @@ All scripts work independently (no external extensions required), support locali
 | 1 | 🗂️ [**Roblox Avatar Item Lists**](#1-roblox-avatar-item-lists) | Organize avatar items & outfits into custom lists and collapsible groups with virtual scrolling, drag-and-drop, and RoSeal backup import. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-avatar-item-lists.user.js) |
 | 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items from blocked users, groups, or title keywords, allowlist creators or keywords with thumbnail badges, import RoSeal backups, and toggle blocks from Catalog headers or 3-dots menus. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
 | 3 | 🎨 [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Highlights duplicate creators on the catalog with color-coded count bubbles and tilted gradient tile highlights. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
-| 4 | ⚡ [**Roblox Catalog Performance Optimizer**](#4-roblox-catalog-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-performance-optimizer.user.js) |
-| 5 | 🔓 [**Roblox Catalog Uncapper**](#5-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
-| 6 | 📋 [**Roblox Discord Notifier Helper**](#6-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
-| 7 | 🎒 [**Roblox Embedded Profile Inventory**](#7-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
-| 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
-| 9 | 🔔 [**Roblox Notification Popups**](#9-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications, tracked item price changes, and tracked user online/in-game status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
-| 10 | ✅ [**Roblox Owned Indicators**](#10-roblox-owned-indicators) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 4 | 🔓 [**Roblox Catalog Uncapper**](#4-roblox-catalog-uncapper) | Bypass Roblox's 1,000-item catalog limit from the bottom of the results by querying separate price ranges with automatic duplicate skipping. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
+| 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Adds a header Copy button on item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons). | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
+| 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Embeds a user's public inventory directly onto their Roblox profile page without frame-busting redirects. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
+| 7 | 🧩 [**Roblox Misc Features**](#7-roblox-misc-features) | Collection of small Roblox quality-of-life tweaks, including Inventory Acquired Dates and Estimated Last Active on profile About dialogs. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
+| 8 | 🔔 [**Roblox Notification Popups**](#8-roblox-notification-popups) | Displays Discord-style sliding notification popups (plus optional OS desktop notifications and sound) for new Roblox notifications, tracked item price changes, and tracked user online/in-game status. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-notification-popups.user.js) |
+| 9 | ✅ [**Roblox Owned Indicators**](#9-roblox-owned-indicators) | Displays owned-item checkmarks across the Roblox Catalog, Roblox Fandom Wiki, and Discord messages, plus a Hide Owned toggle on Catalog. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-owned-indicators.user.js) |
+| 10 | ⚡ [**Roblox Performance Optimizer**](#10-roblox-performance-optimizer) | Reduces CPU, GPU, and memory usage during deep Catalog and Avatar Editor scrolling using offscreen virtualization and buffered thumbnail hibernation. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-performance-optimizer.user.js) |
 | 11 | 📦 [**Roblox Rolimon's UGC Archive Viewer**](#11-roblox-rolimons-ugc-archive-viewer) | `/catalog` viewer for Rolimon's UGC JSON archives with sticky filters, saved browser Library & auto-load, tile-anchored bookmarks, split merged exports, paced bulk fetching, and local `.rbxm` transparency inspection. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-archive-viewer.user.js) |
 | 12 | 💬 [**Roblox Rolimon's UGC Discord Cacher**](#12-roblox-rolimons-ugc-discord-cacher) | Caches Rolimon's `#new-ugc` notifier embeds from Discord search with date splits, keyword filters, progress bars, error recovery, and chunked JSON exports. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-rolimons-ugc-cacher.user.js) |
 | 13 | 🔍 [**Roblox Search by Creator**](#13-roblox-search-by-creator) | Adds a magnifying glass button to the item page header to open the creator's Accessories sorted by Recently Created. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-search-by-creator.user.js) |
@@ -81,16 +81,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 4. Roblox Catalog Performance Optimizer
-
-* Designed for deep infinite scrolling on `/catalog` and `/marketplace` (especially helpful on mobile devices).
-* **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM.
-* **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
-* **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog grid.
-
----
-
-### 5. Roblox Catalog Uncapper
+### 4. Roblox Catalog Uncapper
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
 * Bypass Roblox's 1,000-item catalog limit by splitting your active catalog filters (Category, Sort By, Price bounds, Sales Type, and Unavailable Items) into separate price-range queries, giving each price bracket its own 1,000-item allowance.
@@ -104,7 +95,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 6. Roblox Discord Notifier Helper
+### 5. Roblox Discord Notifier Helper
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
 * Adds a native-styled Copy icon button to the header on `/catalog/<id>` and `/bundles/<id>` pages with instant checkmark & toast confirmation.
@@ -120,7 +111,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 7. Roblox Embedded Profile Inventory
+### 6. Roblox Embedded Profile Inventory
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
@@ -128,7 +119,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 8. Roblox Misc Features
+### 7. Roblox Misc Features
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
@@ -145,7 +136,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 9. Roblox Notification Popups
+### 8. Roblox Notification Popups
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
 * Reads Roblox's notification stream directly on page load and navigation without requiring you to open the bell dropdown or marking notifications as read.
@@ -165,7 +156,7 @@ All scripts work independently (no external extensions required), support locali
 
 ---
 
-### 10. Roblox Owned Indicators
+### 9. Roblox Owned Indicators
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * **Native Caching:** Automatically caches items you own as you browse your Avatar Editor or Inventory pages—no extra API spam.
@@ -181,6 +172,15 @@ All scripts work independently (no external extensions required), support locali
 <img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
 
 </details>
+
+---
+
+### 10. Roblox Performance Optimizer
+
+* Designed for deep infinite scrolling on `/catalog`, `/marketplace`, and `/my/avatar` (especially helpful on mobile devices and during large Owned Indicators caching runs).
+* **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM (while excluding open Avatar Editor popovers so menus aren't clipped).
+* **Buffered Thumbnail Hibernation:** Temporarily unloads far-offscreen, late-loaded, and hidden tile thumbnails to free GPU/RAM while keeping a generous scroll buffer above and below the viewport.
+* **Idle GPU Savings:** Applies lazy/async image decoding and disables continuous shimmer/hover animations on the catalog and avatar grids.
 
 ---
 
