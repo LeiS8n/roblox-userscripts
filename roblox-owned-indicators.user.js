@@ -1272,7 +1272,9 @@
                 .filter(li => !li.querySelector('button'))
                 .map(li => li.textContent.trim())
                 .filter(Boolean);
-            const isRecent = pane?.id === 'recent' || /^recent\b/i.test(main);
+            // Covers everything in the Recent menu: Recently Added, Recently Worn, Accessories, Clothing, Expired...
+            const isRecent = pane?.id === 'recent' || /^recent\b/i.test(main)
+                || Boolean(document.querySelector('#horizontal-tabs > .active [id*="recent" i]'));
             const path = (group) => `${group}/${sub}`.toLowerCase().replace(/\s+/g, '-');
             const type = CATEGORY_TYPES[path(main)]
                 || (/^clothing$/i.test(main) && (CATEGORY_TYPES[path('tops')] || CATEGORY_TYPES[path('bottoms')]))
