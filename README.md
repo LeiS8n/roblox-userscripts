@@ -38,8 +38,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ### 1. Roblox Avatar Item Lists
 
-<img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
-
 * Standalone replacement for RoSeal's Avatar Item Lists that stays smooth even with huge lists.
 * **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize** can hide lists from the **Add to List** menu.
 * **Search:** Find items and lists by typing any part of a name. Turn on **Whole words** (the icon inside the search box) for exact words only.
@@ -51,15 +49,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="2655" height="2350" alt="ResizedImage_2026-12-13_01-17-40_7735" src="https://github.com/user-attachments/assets/7bcf24de-96cf-46ba-a743-c2e5375fcad6" />
+
 </details>
 </ul>
 
 ---
 
 ### 2. Roblox Catalog Creator Blocker
-
-<img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
 * Hide catalog items by user, group, or title keyword.
 * **Keyword Matching:** `cat` also matches "Cats" and "Location". Turn on **Whole words** (the icon inside the box) before adding a keyword to match only the exact word, or switch a keyword any time with the button next to it. Capitalization doesn't matter.
@@ -74,15 +70,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="3700" height="2816" alt="ResizedImage_2026-12-23_02-12-40_1096" src="https://github.com/user-attachments/assets/e0e5cae6-c989-4449-aa9f-29f139f8163c" />
+
 </details>
 </ul>
 
 ---
 
 ### 3. Roblox Catalog Duplicate Creator Highlighter
-
-<img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
 * Spots creators who appear more than once on a catalog page.
 * Gives each one its own color, with a count bubble, colored name, and tile highlight.
@@ -92,8 +86,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 ---
 
 ### 4. Roblox Catalog Uncapper
-
-<img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
 * Gets past the 1,000-item limit by splitting your search into price ranges, each with its own 1,000-item allowance. Your other filters stay active.
 * **Where to Find It:** At the **very bottom of the catalog results**. It opens by itself near the cutoff, or click **Open Uncapper** anytime.
@@ -108,8 +100,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ### 5. Roblox Discord Notifier Helper
 
-<img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
-
 * Adds two buttons to the header of item and bundle pages.
 * **Copy ID:** The copy icon copies the asset or bundle ID in one click.
 * **Channel Templates:** The Discord icon opens a menu to copy a ready-to-paste message for **Ripoffs**, **Notable**, or **Addons**, with a clean name, link, and the price before any Plus discount.
@@ -117,7 +107,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="873" height="437" alt="Screenshot 2026-12-13 015652" src="https://github.com/user-attachments/assets/28a4d3d4-82be-45b2-83c8-43163558c38f" />
+
 </details>
 </ul>
 
@@ -132,8 +122,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 ---
 
 ### 7. Roblox Item Archive Viewer
-
-<img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
 * Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
 * **Your Own Items:** Also opens the **Inventory** and **Favorites** exports from [**Owned Indicators**](#10-roblox-owned-indicators).
@@ -152,16 +140,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="1238" height="796" alt="ResizedImage_2026-12-25_03-18-47_1992" src="https://github.com/user-attachments/assets/03db7d18-b6cb-4519-a399-732a822e7d28" />
+
 </details>
 </ul>
 
 ---
 
 ### 8. Roblox Misc Features
-
-<img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
-<img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
 
 * Small quality-of-life extras bundled into one lightweight script.
 * **Inventory Acquired Dates:** Click **Load Acquired Dates** on any public inventory (where **Get More** used to be), then hover over an item or badge to see when it was acquired. It only looks up the page you're on, and requests nothing until you click. Older items take more requests, because Roblox lists the newest first.
@@ -172,15 +157,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="1307" height="364" alt="ResizedImage_2026-12-13_17-22-37_0363" src="https://github.com/user-attachments/assets/6116a85c-06bd-4664-a429-3d4f5ec9e68b" />
+
 </details>
 </ul>
 
 ---
 
 ### 9. Roblox Notification Popups
-
-<img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
 * Shows Discord-style popups for your Roblox notifications without opening the bell or marking anything as read.
 * **Settings:** Click **Popups** in the Notifications bell header to manage popups, desktop alerts, sound, and **Background Check**.
@@ -193,15 +176,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="4620" height="3201" alt="ResizedImage_2026-12-26_21-21-32_9438" src="https://github.com/user-attachments/assets/0306e7d8-67ff-41d9-85cc-f9234b71ed62" />
+
 </details>
 </ul>
 
 ---
 
 ### 10. Roblox Owned Indicators
-
-<img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * Saves the items on your own **Inventory**, **Favorites**, and `/my/avatar` pages. Nothing is saved until you press **Start** or import a file, saving sends no requests, and other people's pages are never saved.
 * **Start Saving:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be, or below your avatar), then **Start**. A bar at the bottom shows what has been saved, and each page you open is added until you press **Stop**. Press **Start** on the bar to continue. New items show **Added!** on their tile for 3 seconds.
@@ -220,7 +201,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="3787" height="2556" alt="ResizedImage_2026-12-13_02-38-52_9398" src="https://github.com/user-attachments/assets/0ba1cbab-2cac-444d-96f7-68357c0bb110" />
+
 </details>
 </ul>
 
@@ -237,8 +218,6 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ### 12. Roblox Rolimon's UGC Discord Cacher
 
-<img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
-
 * Saves the item posts from Rolimon's Discord as JSON files for the **Archive Viewer**, using Discord's own search.
 * **Where to Use It:** Search `in:new-ugc` in the [**Rolimon's Discord server**](https://discord.com/invite/rolimons) ([**`#new-ugc`**](https://discord.com/channels/415246288779608064/1214363853559693372)) and the toolbar appears.
 * **Language:** Keep Discord set to English while it runs, so it can read the result counts.
@@ -252,15 +231,13 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <ul>
 <details>
 <summary>📷 <b>More screenshots</b></summary>
-<img width="293" height="184" alt="Screenshot 2026-12-23 210923" src="https://github.com/user-attachments/assets/228b9dd6-ac96-4712-8273-ecc28c3e13aa" />
+
 </details>
 </ul>
 
 ---
 
 ### 13. Roblox Search by Creator
-
-<img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
 * Standalone replacement for RoSeal's Search by Creator button on item and bundle pages.
 * Opens the creator's **Accessories**, sorted by **Recently Created**.
