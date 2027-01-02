@@ -111,9 +111,9 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
-* Adds a copy button to the header of item and bundle pages.
-* **ID Copier:** Copy the asset or bundle ID in one click.
-* **Channel Templates:** Copy a ready-to-paste message for **Ripoffs**, **Notable**, or **Addons**, with a clean name, link, and the price before any Plus discount.
+* Adds two buttons to the header of item and bundle pages.
+* **Copy ID:** The copy icon copies the asset or bundle ID in one click.
+* **Channel Templates:** The Discord icon opens a menu to copy a ready-to-paste message for **Ripoffs**, **Notable**, or **Addons**, with a clean name, link, and the price before any Plus discount.
 
 <ul>
 <details>

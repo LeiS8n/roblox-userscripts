@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Search by Creator
 // @namespace    roblox-search-by-creator
-// @version      1.2.1
+// @version      1.2.2
 // @description  Standalone replacement for RoSeal's Search by Creator magnifying glass button, opening directly to Accessories sorted by Recently Created.
 // @author       LeiSatan
 // @license      MIT
@@ -44,13 +44,15 @@
     // =========================================================================
     GM_addStyle(`
         #${BTN_ID} {
+            position: relative !important;
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
             padding: 0 !important;
-            margin: 12px 4px 0 6px !important;
-            width: 30px !important;
-            height: 30px !important;
+            margin: 13px 0 0 4px !important;
+            width: 36px !important;
+            min-width: 36px !important;
+            height: 36px !important;
             border-radius: 8px !important;
             flex-shrink: 0 !important;
             text-decoration: none !important;
@@ -58,9 +60,10 @@
             cursor: pointer !important;
             transition: color 0.15s ease, opacity 0.15s ease !important;
         }
+        /* Drawn size, so the icon looks as tall as Roblox's cart */
         #${BTN_ID} svg {
-            width: 20px !important;
-            height: 20px !important;
+            width: 26px !important;
+            height: 26px !important;
             display: block !important;
             pointer-events: none !important;
         }
@@ -189,6 +192,22 @@
         }
     }
 
+    // Roblox's cart icon decides the height, so the buttons stay level with it wherever the page puts it
+    function alignWithCart(header, buttons) {
+        const cart = header.querySelector('.shopping-cart-icon')?.getBoundingClientRect();
+        for (const btn of buttons) {
+            const rect = btn.getBoundingClientRect();
+            const now = parseFloat(btn.style.top) || 0;
+            let top = 0;
+            if (cart?.height && rect.height) {
+                const gap = (cart.top + cart.height / 2) - (rect.top + rect.height / 2 - now);
+                // Further apart than this means the cart is on another row
+                if (Math.abs(gap) <= 24) top = Math.round(gap * 2) / 2;
+            }
+            if (top !== now) btn.style.top = `${top}px`;
+        }
+    }
+
     function placeInHeader(header, btn) {
         const rightContainer = header.querySelector(':scope > .right');
         const isPlacedBeforeRight =
@@ -226,6 +245,7 @@
                 needsLayoutCheck = false;
                 syncHeaderLayoutMode(header, existing);
             }
+            alignWithCart(header, [existing]);
             return;
         }
 
@@ -251,6 +271,8 @@
         placeInHeader(header, btn);
         needsLayoutCheck = false;
         syncHeaderLayoutMode(header, btn);
+        alignWithCart(header, [btn]);
+        watchHeaderSize(header);
 
         resolveSearchInfo(info.itemType, info.itemId, domFallback).then((resolved) => {
             if (!btn.isConnected || btn.dataset.rsbcKey !== itemKey) return;
@@ -263,6 +285,13 @@
     // =========================================================================
     let lastHref = window.location.href;
     let rafId = null;
+
+    // Fonts, badges, and other scripts can change the header after the button is in
+    const headerSizeObserver = new ResizeObserver(() => scheduleCheck());
+    function watchHeaderSize(header) {
+        headerSizeObserver.disconnect();
+        headerSizeObserver.observe(header);
+    }
 
     function scheduleCheck(recheckLayout = false) {
         if (recheckLayout) needsLayoutCheck = true;

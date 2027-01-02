@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Roblox Discord Notifier Helper
 // @namespace    roblox-discord-notifier-helper
-// @version      2.0.4
-// @description  Adds a header Copy button on Roblox item & bundle pages to copy the Asset/Bundle ID or formatted Discord notifier templates (Ripoffs, Notable, Addons).
+// @version      2.1.0
+// @description  Adds two header buttons on Roblox item & bundle pages: one copies the Asset/Bundle ID, the other copies formatted Discord notifier templates (Ripoffs, Notable, Addons).
 // @author       LeiSatan
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js
@@ -20,10 +20,13 @@
     // =========================================================================
     // 1. CONFIG & ICONS
     // =========================================================================
-    const BTN_ID = 'rdnh-header-copy-btn';
+    const COPY_BTN_ID = 'rdnh-header-copy-btn';
+    const DISCORD_BTN_ID = 'rdnh-header-discord-btn';
 
     const ICONS = {
         copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
+        // Discord icon from Tabler Icons (MIT License, Copyright (c) 2020-2026 Paweł Kuna)
+        discord: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"></path><path d="M14 12a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"></path><path d="M15.5 17c0 1 1.5 3 2 3c1.5 0 2.833 -1.667 3.5 -3c.667 -1.667 .5 -5.833 -1.5 -11.5c-1.457 -1.015 -3 -1.34 -4.5 -1.5l-.972 1.923a11.913 11.913 0 0 0 -4.053 0l-.975 -1.923c-1.5 .16 -3.043 .485 -4.5 1.5c-2 5.667 -2.167 9.833 -1.5 11.5c.667 1.333 2 3 3.5 3c.5 0 2 -2 2 -3"></path><path d="M7 16.5c3.5 1 6.5 1 10 0"></path></svg>',
         check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
         close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
     };
@@ -78,27 +81,34 @@
             --rdnh-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
         }
 
-        #${BTN_ID} {
+        .rdnh-header-btn {
+            position: relative !important;
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
             padding: 0 !important;
-            margin: 12px 6px 0 6px !important;
-            width: 30px !important;
-            height: 30px !important;
+            margin: 13px 0 0 4px !important;
+            width: 36px !important;
+            min-width: 36px !important;
+            height: 36px !important;
             border-radius: 8px !important;
             flex-shrink: 0 !important;
             vertical-align: middle !important;
             cursor: pointer !important;
             transition: color 0.15s ease, opacity 0.15s ease !important;
         }
-        #${BTN_ID} svg {
-            width: 20px !important;
-            height: 20px !important;
+        /* Drawn sizes, so the icons look as tall as Roblox's cart */
+        .rdnh-header-btn svg {
+            width: 24px !important;
+            height: 24px !important;
             display: block !important;
             pointer-events: none !important;
         }
-        #${BTN_ID}.rdnh-copied {
+        #${DISCORD_BTN_ID} svg {
+            width: 26px !important;
+            height: 26px !important;
+        }
+        .rdnh-header-btn.rdnh-copied {
             color: var(--rdnh-success) !important;
         }
 
@@ -127,7 +137,7 @@
         .item-details-info-header.rdnh-mobile-row > .right {
             margin-left: auto !important;
         }
-        .item-details-info-header.rdnh-mobile-row #${BTN_ID} {
+        .item-details-info-header.rdnh-mobile-row .rdnh-header-btn {
             margin: 0 !important;
         }
 
@@ -221,19 +231,6 @@
         .rdnh-option-sub {
             font-size: 11px !important;
             color: var(--rdnh-muted) !important;
-        }
-        .rdnh-divider {
-            height: 1px !important;
-            background: var(--rdnh-border) !important;
-            margin: 7px 2px !important;
-        }
-        .rdnh-section-label {
-            font-size: 10.5px !important;
-            font-weight: 700 !important;
-            text-transform: uppercase !important;
-            letter-spacing: 0.04em !important;
-            color: var(--rdnh-muted) !important;
-            margin: 0 2px 5px 2px !important;
         }
 
         .rdnh-toast {
@@ -373,18 +370,26 @@
         return ok;
     }
 
-    let copiedResetTimer = null;
+    const copiedTimers = new Map(); // button -> timer that turns its checkmark back into the icon
+
+    function getButtonLook(btn) {
+        if (btn.id === DISCORD_BTN_ID) return { icon: ICONS.discord, label: 'Copy for Discord' };
+        return { icon: ICONS.copy, label: `Copy ${getPageItemIdentity()?.type || 'Item'} ID` };
+    }
+
+    function setButtonLabel(btn) {
+        const { label } = getButtonLook(btn);
+        if (btn.title !== label) btn.title = label;
+        if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
+    }
 
     function resetButtonVisual(btn) {
-        if (copiedResetTimer) {
-            clearTimeout(copiedResetTimer);
-            copiedResetTimer = null;
-        }
-        if (!btn || !btn.isConnected) return;
+        if (!btn) return;
+        clearTimeout(copiedTimers.get(btn));
+        copiedTimers.delete(btn);
         btn.classList.remove('rdnh-copied');
-        btn.innerHTML = ICONS.copy;
-        btn.title = 'Notify Tools';
-        btn.setAttribute('aria-label', 'Notify Tools');
+        btn.innerHTML = getButtonLook(btn).icon;
+        setButtonLabel(btn);
     }
 
     function flashButtonCopied(btn, statusText) {
@@ -393,8 +398,8 @@
         btn.innerHTML = ICONS.check;
         btn.title = statusText;
 
-        if (copiedResetTimer) clearTimeout(copiedResetTimer);
-        copiedResetTimer = setTimeout(() => resetButtonVisual(btn), 1500);
+        clearTimeout(copiedTimers.get(btn));
+        copiedTimers.set(btn, setTimeout(() => resetButtonVisual(btn), 1500));
     }
 
     async function runIdCopy(anchorEl) {
@@ -430,7 +435,7 @@
     }
 
     // =========================================================================
-    // 5. POPOVER & HEADER COPY BUTTON
+    // 5. POPOVER & HEADER BUTTONS
     // =========================================================================
     let activePopover = null;
 
@@ -464,7 +469,7 @@
         pop.style.top = `${Math.round(top)}px`;
     }
 
-    function openCopyPopover(anchorEl) {
+    function openDiscordPopover(anchorEl) {
         if (activePopover) {
             closePopover();
             return;
@@ -481,18 +486,10 @@
         pop.className = 'rdnh-popover';
         pop.innerHTML = `
             <div class="rdnh-popover-header">
-                <h4 class="rdnh-popover-title">Copy Item</h4>
+                <h4 class="rdnh-popover-title">Copy for Discord</h4>
                 <button type="button" class="rdnh-close-btn" title="Close">${ICONS.close}</button>
             </div>
             <p class="rdnh-meta-preview" title="${safeName}">${safeName} • ${price === 'Free' ? 'Free' : (price ? `R$ ${escapeHtml(price)}` : 'No price')}</p>
-            <div class="rdnh-option-list">
-                <button type="button" class="rdnh-option-btn" data-rdnh-copy-id="1">
-                    <span class="rdnh-option-label">Copy ${identity.type} ID</span>
-                    <span class="rdnh-option-sub">${identity.id}</span>
-                </button>
-            </div>
-            <div class="rdnh-divider"></div>
-            <div class="rdnh-section-label">Discord Notify</div>
             <div class="rdnh-option-list">
                 ${TEMPLATES.map((t) => `
                     <button type="button" class="rdnh-option-btn" data-rdnh-tpl="${t.id}">
@@ -504,15 +501,6 @@
         `;
 
         pop.querySelector('.rdnh-close-btn').addEventListener('click', closePopover);
-
-        pop.querySelector('[data-rdnh-copy-id]').addEventListener('click', async () => {
-            pop.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-            try {
-                await runIdCopy(anchorEl);
-            } finally {
-                closePopover();
-            }
-        });
 
         pop.querySelectorAll('[data-rdnh-tpl]').forEach((btn) => {
             btn.addEventListener('click', async () => {
@@ -547,26 +535,56 @@
         activePopover = pop;
     }
 
-    function createHeaderButton() {
+    function createHeaderButton(id, onClick) {
         const btn = document.createElement('button');
-        btn.id = BTN_ID;
+        btn.id = id;
         btn.type = 'button';
-        btn.className = 'rbx-menu-item btn-generic-more-sm';
-        btn.innerHTML = ICONS.copy;
+        btn.className = 'rdnh-header-btn rbx-menu-item btn-generic-more-sm';
+        resetButtonVisual(btn);
 
         btn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            openCopyPopover(btn);
+            onClick(btn);
         });
 
         return btn;
+    }
+
+    function copyIdFromButton(btn) {
+        closePopover();
+        runIdCopy(btn);
+    }
+
+    // Roblox's cart icon decides the height, so the buttons stay level with it wherever the page puts it
+    function alignWithCart(header, buttons) {
+        const cart = header.querySelector('.shopping-cart-icon')?.getBoundingClientRect();
+        for (const btn of buttons) {
+            const rect = btn.getBoundingClientRect();
+            const now = parseFloat(btn.style.top) || 0;
+            let top = 0;
+            if (cart?.height && rect.height) {
+                const gap = (cart.top + cart.height / 2) - (rect.top + rect.height / 2 - now);
+                // Further apart than this means the cart is on another row
+                if (Math.abs(gap) <= 24) top = Math.round(gap * 2) / 2;
+            }
+            if (top !== now) btn.style.top = `${top}px`;
+        }
     }
 
     let needsLayoutCheck = true;
 
     function syncHeaderLayoutMode(header, btn) {
         if (!header || !btn || !btn.isConnected) return;
+
+        // Stacked means the item's details sit below its picture
+        const thumbRect = document.getElementById('item-thumbnail-container-frontend')?.getBoundingClientRect();
+        const infoRect = document.getElementById('item-info-container-frontend')?.getBoundingClientRect();
+        if (thumbRect?.height > 0 && infoRect?.height > 0) {
+            header.classList.toggle('rdnh-mobile-row', infoRect.top >= thumbRect.bottom - 20);
+            return;
+        }
+
         header.classList.remove('rdnh-mobile-row');
 
         const leftEl = header.querySelector(':scope > .left');
@@ -580,12 +598,14 @@
         header.classList.toggle('rdnh-mobile-row', isStackedBelowLeft);
     }
 
-    function syncHeaderButton() {
+    function syncHeaderButtons() {
         const identity = getPageItemIdentity();
-        let btn = document.getElementById(BTN_ID);
+        let copyBtn = document.getElementById(COPY_BTN_ID);
+        let discordBtn = document.getElementById(DISCORD_BTN_ID);
 
         if (!identity) {
-            if (btn) btn.remove();
+            copyBtn?.remove();
+            discordBtn?.remove();
             document.querySelectorAll('.item-details-info-header.rdnh-mobile-row')
                 .forEach((el) => el.classList.remove('rdnh-mobile-row'));
             return;
@@ -594,33 +614,30 @@
         const header = document.querySelector('.item-details-info-header');
         if (!header) return;
 
-        let mountedNow = false;
-        if (!btn) {
-            btn = createHeaderButton();
-            mountedNow = true;
+        copyBtn = copyBtn || createHeaderButton(COPY_BTN_ID, copyIdFromButton);
+        discordBtn = discordBtn || createHeaderButton(DISCORD_BTN_ID, openDiscordPopover);
+        for (const btn of [copyBtn, discordBtn]) {
+            if (!btn.classList.contains('rdnh-copied')) setButtonLabel(btn);
         }
 
-        if (!btn.classList.contains('rdnh-copied')) {
-            btn.title = 'Notify Tools';
-            btn.setAttribute('aria-label', 'Notify Tools');
-        }
-
-        // Place directly before Roblox's native .right actions container
+        // Place both directly before Roblox's native .right actions container
+        let moved = false;
         const rightContainer = header.querySelector(':scope > .right');
-        if (rightContainer) {
-            if (btn.nextElementSibling !== rightContainer) {
-                rightContainer.insertAdjacentElement('beforebegin', btn);
-                mountedNow = true;
-            }
-        } else if (btn.parentElement !== header) {
-            header.appendChild(btn);
-            mountedNow = true;
+        if (discordBtn.parentElement !== header || discordBtn.nextElementSibling !== rightContainer) {
+            header.insertBefore(discordBtn, rightContainer);
+            moved = true;
+        }
+        if (copyBtn.nextElementSibling !== discordBtn) {
+            header.insertBefore(copyBtn, discordBtn);
+            moved = true;
         }
 
-        if (mountedNow || needsLayoutCheck) {
+        if (moved || needsLayoutCheck) {
             needsLayoutCheck = false;
-            syncHeaderLayoutMode(header, btn);
+            syncHeaderLayoutMode(header, copyBtn);
         }
+        alignWithCart(header, [copyBtn, discordBtn]);
+        watchHeaderSize(header);
     }
 
     // =========================================================================
@@ -628,6 +645,16 @@
     // =========================================================================
     let lastHref = window.location.href;
     let rafId = null;
+
+    // Fonts, badges, and other scripts can change the header after the buttons are in
+    let watchedHeader = null;
+    const headerSizeObserver = new ResizeObserver(() => scheduleSync());
+    function watchHeaderSize(header) {
+        if (watchedHeader === header) return;
+        headerSizeObserver.disconnect();
+        headerSizeObserver.observe(header);
+        watchedHeader = header;
+    }
 
     function scheduleSync(recheckLayout = false) {
         if (recheckLayout) needsLayoutCheck = true;
@@ -638,9 +665,9 @@
                 lastHref = window.location.href;
                 needsLayoutCheck = true;
                 closePopover();
-                resetButtonVisual(document.getElementById(BTN_ID));
+                [COPY_BTN_ID, DISCORD_BTN_ID].forEach((id) => resetButtonVisual(document.getElementById(id)));
             }
-            syncHeaderButton();
+            syncHeaderButtons();
         });
     }
 
@@ -662,12 +689,7 @@
     const observer = new MutationObserver((mutations) => {
         if (!getPageItemIdentity()) return;
         for (const m of mutations) {
-            if (
-                m.target?.id === BTN_ID ||
-                m.target?.closest?.(`#${BTN_ID}, .rdnh-popover, .rdnh-toast`)
-            ) {
-                continue;
-            }
+            if (m.target?.closest?.('.rdnh-header-btn, .rdnh-popover, .rdnh-toast')) continue;
             if (m.addedNodes.length > 0 || m.removedNodes.length > 0) {
                 scheduleSync();
                 return;
