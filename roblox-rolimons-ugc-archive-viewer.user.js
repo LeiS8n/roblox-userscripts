@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.36
+// @version      1.0.37
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.36';
+    const SCRIPT_VERSION = '1.0.37';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -305,6 +305,24 @@
         body.ruc-archive-open .catalog-results-container > ul.organic-items-wrapper:not(#${GRID_ID}),
         body.ruc-archive-open .results-container > ul.organic-items-wrapper:not(#${GRID_ID}) {
             display: none !important;
+        }
+        /* Roblox's own search, cart and title don't work with the archive, so only the UGC Archive button stays.
+           Hidden with visibility so the button keeps its place. */
+        body.ruc-archive-open .catalog-header .search-bars * {
+            visibility: hidden !important;
+        }
+        body.ruc-archive-open .catalog-header .search-bars .ruc-catalog-btn,
+        body.ruc-archive-open .catalog-header .search-bars .ruc-catalog-btn * {
+            visibility: visible !important;
+        }
+        body.ruc-archive-open .catalog-header .mobile-search-container > *,
+        body.ruc-archive-open.rcx-mobile-header .catalog-header .heading-container > :not(.rcx-catalog-slot),
+        body.ruc-archive-open .rcx-slot-mobile > :not(.ruc-catalog-btn) {
+            display: none !important;
+        }
+        /* The Hide Owned button (Owned Indicators script) is hidden here too, so it must not hide archive tiles */
+        body.ruc-archive-open #${GRID_ID} > li.ruc-card-wrap.rwci-hidden-owned-tile {
+            display: block !important;
         }
         body.ruc-archive-open .catalog-container,
         body.ruc-archive-open .catalog-content,
@@ -3121,7 +3139,6 @@
         btn.type = 'button';
         btn.className = `ruc-catalog-btn ${isMobile ? 'ruc-mobile-btn' : 'ruc-desktop-btn'}`;
         btn.setAttribute('aria-pressed', String(state.open));
-        btn.title = "Open Rolimon's UGC JSON Archive Viewer";
         btn.innerHTML = `
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 8v13H3V8"></path>
@@ -3142,6 +3159,7 @@
         document.querySelectorAll('.ruc-catalog-btn').forEach((btn) => {
             btn.classList.toggle('is-active', state.open);
             btn.setAttribute('aria-pressed', String(state.open));
+            btn.title = state.open ? 'Close the archive and go back to the Marketplace' : "Open Rolimon's UGC JSON Archive Viewer";
             const countEl = btn.querySelector('.ruc-btn-count');
             if (countEl) countEl.textContent = countText;
         });
