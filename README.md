@@ -42,6 +42,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 * Standalone replacement for RoSeal's Avatar Item Lists that stays smooth even with huge lists.
 * **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize Mode** can hide lists from the **Add to List** menu.
+* **Search:** Find items and lists by typing any part of a name. Turn on **Whole words** for exact words only.
 * **Quick Access:** A **My Lists** button on `/my/avatar` and a quick-add button on item pages.
 * **Quick Equip:** Click an item to equip or unequip it. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
 * **Unlisted Highlighting:** Spot the items on `/my/avatar` that aren't in any list yet.
@@ -62,7 +63,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
 * Hide catalog items by user, group, or title keyword.
-* **Whole-Word Keywords:** `cat` matches "Cat Ears" but not "Location". Capitalization doesn't matter.
+* **Keyword Matching:** `cat` also matches "Cats" and "Location". Turn on **Whole words** before adding a keyword to match only the exact word, or switch a keyword any time with the button next to it. Capitalization doesn't matter.
 * **Allowed List:** Allowed creators and keywords always override blocked ones.
 * **Easy Management:** Block from the Catalog header dropdown or the 3-dots menu on user and group pages.
 * **Badges:** Red shields mark blocked creators in inventories and favorites, and in the Catalog while blocking is off. Purple shields mark allowed ones.
@@ -206,7 +207,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 * Browse imported Rolimon's UGC archives right on `/catalog`, even with hundreds of thousands of items.
 * **Where to Find It:** Click **UGC Archive** next to the Catalog search bar, then import or drag in your JSON files.
-* **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Searches match whole words, so "sign" finds "Stop Sign" but not "Signs" or "Designer".
+* **Search & Filters:** Search by name, creator, or exact ID, then filter by type, price, date, sale status, or transparency. Turn on **Whole words** so "sign" finds "Stop Sign" but not "Signs" or "Designer".
 * **Post Dates:** Each tile shows the day Rolimon's posted the item, in your time zone. Turn it off under **Fetch Options**.
 * **Library:** Optionally save imported files in your browser, and set any of them to load automatically.
 * **Bookmarks:** Save your spot along with your filters, then **Jump** back to it later. **Export** and **Import** them to back them up or move them to another browser.

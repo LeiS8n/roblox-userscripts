@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Creator Blocker
 // @namespace    roblox-catalog-creator-blocker
-// @version      2.1.8
+// @version      2.1.9
 // @description  Hide catalog items from blocked creators, groups, or keywords, allowlist creators or keywords with thumbnail indicators, and toggle blocking from Catalog headers and User/Group 3-dots menus.
 // @author       LeiSatan
 // @license      MIT
@@ -608,6 +608,21 @@
             gap: 4px !important;
             flex-wrap: wrap !important;
         }
+        .rcb-whole-words {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            margin: 0 !important;
+            font-size: 12px !important;
+            font-weight: 500 !important;
+            color: var(--rcb-text) !important;
+            cursor: pointer !important;
+            user-select: none !important;
+        }
+        .rcb-whole-words input {
+            margin: 0 !important;
+            cursor: pointer !important;
+        }
         .rcb-add-bar {
             display: flex !important;
             gap: 6px !important;
@@ -1027,7 +1042,7 @@
 
     function extractRulesFromPayload(raw) {
         if (!raw || typeof raw !== 'object') {
-            return { blocked: [], allowed: [], keywords: [], allowedKeywords: [], foundAnyKey: false };
+            return { blocked: [], allowed: [], keywords: [], allowedKeywords: [], partialKeywords: [], foundAnyKey: false };
         }
 
         const blockedContainer =
@@ -1084,6 +1099,8 @@
             allowed: dedupeCreators(allowedList || []),
             keywords: dedupeKeywords(keywordList || []),
             allowedKeywords: dedupeKeywords(allowedKeywordList || []),
+            // Keywords that also match inside longer words. Any keyword not listed here matches whole words.
+            partialKeywords: dedupeKeywords(Array.isArray(raw.partialKeywords) ? raw.partialKeywords : []),
             foundAnyKey:
                 blockedList !== null ||
                 allowedList !== null ||
@@ -1096,22 +1113,25 @@
     function removeConflictingRules(data) {
         const allowedKeys = new Set(data.allowed.map((c) => creatorKey(c.type, c.id)));
         const allowedWords = new Set(data.allowedKeywords.map((kw) => kw.toLowerCase()));
+        const keywords = data.keywords.filter((kw) => !allowedWords.has(kw.toLowerCase()));
+        const usedWords = new Set([...keywords, ...data.allowedKeywords].map((kw) => kw.toLowerCase()));
         return {
             ...data,
             blocked: data.blocked.filter((c) => !allowedKeys.has(creatorKey(c.type, c.id))),
-            keywords: data.keywords.filter((kw) => !allowedWords.has(kw.toLowerCase())),
+            keywords,
+            partialKeywords: (data.partialKeywords || []).map((kw) => kw.toLowerCase()).filter((kw) => usedWords.has(kw)),
         };
     }
 
     function loadData() {
         try {
             const raw = GM_getValue(DATA_KEY, null);
-            if (!raw) return { blocked: [], allowed: [], keywords: [], allowedKeywords: [] };
+            if (!raw) return { blocked: [], allowed: [], keywords: [], allowedKeywords: [], partialKeywords: [] };
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            const { blocked, allowed, keywords, allowedKeywords } = extractRulesFromPayload(parsed);
-            return removeConflictingRules({ blocked, allowed, keywords, allowedKeywords });
+            const { blocked, allowed, keywords, allowedKeywords, partialKeywords } = extractRulesFromPayload(parsed);
+            return removeConflictingRules({ blocked, allowed, keywords, allowedKeywords, partialKeywords });
         } catch {
-            return { blocked: [], allowed: [], keywords: [], allowedKeywords: [] };
+            return { blocked: [], allowed: [], keywords: [], allowedKeywords: [], partialKeywords: [] };
         }
     }
 
@@ -1129,12 +1149,14 @@
                 enabled: parsed.enabled !== false, // default true
                 autoPruneEnabled: Boolean(parsed.autoPruneEnabled),
                 autoPruneDays: clampPruneDays(parsed.autoPruneDays),
+                wholeWords: parsed.wholeWords === true,
             };
         } catch {
             return {
                 enabled: true,
                 autoPruneEnabled: false,
                 autoPruneDays: DEFAULT_AUTO_PRUNE_DAYS,
+                wholeWords: false,
             };
         }
     }
@@ -1232,8 +1254,10 @@
     function rebuildSets() {
         blockedSet = new Set(stateData.blocked.map((c) => creatorKey(c.type, c.id)));
         allowedSet = new Set(stateData.allowed.map((c) => creatorKey(c.type, c.id)));
-        normalizedBlockedKeywords = stateData.keywords.map((kw) => ({ raw: kw, lower: kw.toLowerCase() }));
-        normalizedAllowedKeywords = stateData.allowedKeywords.map((kw) => ({ raw: kw, lower: kw.toLowerCase() }));
+        const partial = new Set(stateData.partialKeywords);
+        const toRule = (kw) => ({ raw: kw, lower: kw.toLowerCase(), whole: !partial.has(kw.toLowerCase()) });
+        normalizedBlockedKeywords = stateData.keywords.map(toRule);
+        normalizedAllowedKeywords = stateData.allowedKeywords.map(toRule);
     }
     rebuildSets();
     syncSeenWithBlocked(stateData.blocked, true);
@@ -1248,6 +1272,7 @@
             allowed: dedupeCreators(next.allowed),
             keywords: dedupeKeywords(next.keywords !== undefined ? next.keywords : stateData.keywords),
             allowedKeywords: dedupeKeywords(next.allowedKeywords !== undefined ? next.allowedKeywords : stateData.allowedKeywords),
+            partialKeywords: dedupeKeywords(next.partialKeywords !== undefined ? next.partialKeywords : stateData.partialKeywords),
         });
         rebuildSets();
         syncSeenWithBlocked(stateData.blocked, true);
@@ -1266,6 +1291,7 @@
             autoPruneDays: partial.autoPruneDays !== undefined
                 ? clampPruneDays(partial.autoPruneDays)
                 : settings.autoPruneDays,
+            wholeWords: partial.wholeWords !== undefined ? Boolean(partial.wholeWords) : settings.wholeWords,
         };
         GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
         notifyStateListeners();
@@ -1365,11 +1391,33 @@
         return false;
     }
 
+    function textMatches(lowerText, lowerQuery, wholeWords) {
+        return wholeWords ? titleHasWholeKeyword(lowerText, lowerQuery) : lowerText.includes(lowerQuery);
+    }
+
+    function isPartialKeyword(keyword) {
+        return stateData.partialKeywords.includes(String(keyword).toLowerCase());
+    }
+
+    function withKeywordMode(keyword, wholeWords) {
+        const lower = keyword.toLowerCase();
+        const others = stateData.partialKeywords.filter((kw) => kw !== lower);
+        return wholeWords ? others : [...others, lower];
+    }
+
+    function setKeywordMode(keyword, wholeWords) {
+        saveData({
+            blocked: stateData.blocked,
+            allowed: stateData.allowed,
+            partialKeywords: withKeywordMode(keyword, wholeWords),
+        });
+    }
+
     function findMatchedKeywordInList(title, list) {
         if (list.length === 0 || !title) return null;
         const lowerTitle = title.toLowerCase();
         for (let i = 0; i < list.length; i++) {
-            if (titleHasWholeKeyword(lowerTitle, list[i].lower)) {
+            if (textMatches(lowerTitle, list[i].lower, list[i].whole)) {
                 return list[i].raw;
             }
         }
@@ -1384,7 +1432,7 @@
         return findMatchedKeywordInList(title, normalizedAllowedKeywords);
     }
 
-    function addBlockedKeyword(keyword) {
+    function addBlockedKeyword(keyword, wholeWords) {
         const cleaned = String(keyword || '').trim();
         if (!cleaned || hasBlockedKeyword(cleaned)) return false;
         const lower = cleaned.toLowerCase();
@@ -1393,6 +1441,7 @@
             allowed: stateData.allowed,
             keywords: [...stateData.keywords, cleaned],
             allowedKeywords: stateData.allowedKeywords.filter((k) => k.toLowerCase() !== lower),
+            partialKeywords: withKeywordMode(cleaned, wholeWords),
         });
         return true;
     }
@@ -1407,7 +1456,7 @@
         });
     }
 
-    function addAllowedKeyword(keyword) {
+    function addAllowedKeyword(keyword, wholeWords) {
         const cleaned = String(keyword || '').trim();
         if (!cleaned || hasAllowedKeyword(cleaned)) return false;
         const lower = cleaned.toLowerCase();
@@ -1416,6 +1465,7 @@
             allowed: stateData.allowed,
             keywords: stateData.keywords.filter((k) => k.toLowerCase() !== lower),
             allowedKeywords: [...stateData.allowedKeywords, cleaned],
+            partialKeywords: withKeywordMode(cleaned, wholeWords),
         });
         return true;
     }
@@ -1463,12 +1513,14 @@
     }
 
     function mergeImportData(incoming) {
+        const isNewKeyword = (kw) => !hasBlockedKeyword(kw) && !hasAllowedKeyword(kw);
         // Current rules win when the backup disagrees about a creator or keyword
         saveData({
             blocked: [...stateData.blocked, ...incoming.blocked.filter((c) => !isCreatorExplicitlyAllowed(c.type, c.id))],
             allowed: [...stateData.allowed, ...incoming.allowed.filter((c) => !isCreatorExplicitlyBlocked(c.type, c.id))],
             keywords: [...stateData.keywords, ...(incoming.keywords || []).filter((kw) => !hasAllowedKeyword(kw))],
             allowedKeywords: [...stateData.allowedKeywords, ...(incoming.allowedKeywords || []).filter((kw) => !hasBlockedKeyword(kw))],
+            partialKeywords: [...stateData.partialKeywords, ...(incoming.partialKeywords || []).filter(isNewKeyword)],
         });
     }
 
@@ -1491,6 +1543,7 @@
                 creators: stateData.allowed,
                 keywords: stateData.allowedKeywords,
             },
+            partialKeywords: stateData.partialKeywords,
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
@@ -1854,6 +1907,7 @@
                     <option value="Keyword">Keywords Only</option>
                 </select>
                 <input type="search" class="rcb-input rcb-search-input" style="flex:1;min-width:150px;" placeholder="Filter by name, ID, or keyword...">
+                <label class="rcb-whole-words" title="On: &quot;cat&quot; finds Cat Ears, but not Cats or Location. Off: it finds all three.&#10;Applies to this filter and to keywords you add next. Keywords you already have don't change."><input type="checkbox" class="rcb-whole-words-input"> Whole words</label>
             </div>
             <div class="rcb-add-bar">
                 <select class="rcb-select rcb-add-type">
@@ -1886,6 +1940,7 @@
         const tabAllowedBtn = modal.querySelector('.rcb-tab-allowed');
         const typeFilterSelect = modal.querySelector('.rcb-type-filter');
         const searchInput = modal.querySelector('.rcb-search-input');
+        const wholeWordsInput = modal.querySelector('.rcb-whole-words-input');
         const addTypeSelect = modal.querySelector('.rcb-add-type');
         const addInput = modal.querySelector('.rcb-add-input');
         const addSubmitBtn = modal.querySelector('.rcb-add-submit');
@@ -1950,8 +2005,8 @@
             const addingKeyword = addTypeSelect.value === 'Keyword';
             addInput.placeholder = addingKeyword
                 ? (isBlockedTab
-                    ? 'Enter keyword or phrase to block in item titles...'
-                    : 'Enter keyword or phrase to allow in item titles...')
+                    ? `Enter ${settings.wholeWords ? 'whole word' : 'keyword'} or phrase to block in item titles...`
+                    : `Enter ${settings.wholeWords ? 'whole word' : 'keyword'} or phrase to allow in item titles...`)
                 : (addTypeSelect.value === 'User'
                     ? 'Username, profile link, or ID...'
                     : 'Group link or ID...');
@@ -2001,6 +2056,7 @@
             if (item._kind === 'keyword') {
                 const kw = item.keyword;
                 const isBlockedTab = activeTab === 'blocked';
+                const isPartial = isPartialKeyword(kw);
                 const row = document.createElement('div');
                 row.className = 'rcb-creator-row';
                 row.innerHTML = `
@@ -2009,14 +2065,21 @@
                         <span class="rcb-creator-name">${escapeHtml(kw)}</span>
                         <div class="rcb-creator-meta">
                             <span class="rcb-creator-id">${
-                                isBlockedTab
-                                    ? 'Hides catalog titles containing this whole word or phrase (Allowed rules override)'
-                                    : 'Allows catalog titles containing this whole word or phrase (overrides blocked rules)'
+                                `${isBlockedTab ? 'Hides' : 'Allows'} catalog titles containing this ${
+                                    isPartial ? 'text, even inside other words' : 'whole word or phrase'
+                                } (${isBlockedTab ? 'Allowed rules override' : 'overrides blocked rules'})`
                             }</span>
                         </div>
                     </div>
+                    <button type="button" class="rcb-btn rcb-kw-mode-btn" title="${
+                        isPartial ? 'Switch to matching the whole word only' : 'Switch to matching anywhere, even inside other words'
+                    }">${isPartial ? 'Anywhere' : 'Whole word'}</button>
                     <button type="button" class="rcb-btn rcb-btn-undo rcb-remove-btn">${isBlockedTab ? 'Unblock' : 'Unallow'}</button>
                 `;
+                row.querySelector('.rcb-kw-mode-btn').addEventListener('click', () => {
+                    setKeywordMode(kw, isPartial);
+                    showToast(`"${kw}" now matches ${isPartial ? 'whole words only' : 'anywhere in a title'}`, 'info');
+                });
                 row.querySelector('.rcb-remove-btn').addEventListener('click', () => {
                     if (isBlockedTab) {
                         removeBlockedKeyword(kw);
@@ -2202,12 +2265,13 @@
             tabAllowedBtn.classList.toggle('rcb-btn-allow', !isBlockedTab);
 
             recacheBtn.disabled = creatorSource.length === 0;
+            wholeWordsInput.checked = settings.wholeWords;
             syncAddControls();
             syncPruneControls();
 
             const q = searchQuery.trim().toLowerCase();
             const filteredKeywords = (typeFilter === 'all' || typeFilter === 'Keyword')
-                ? (!q ? keywordEntries : keywordEntries.filter((k) => k.keyword.toLowerCase().includes(q)))
+                ? (!q ? keywordEntries : keywordEntries.filter((k) => textMatches(k.keyword.toLowerCase(), q, settings.wholeWords)))
                 : [];
             const filteredCreators = (typeFilter !== 'Keyword')
                 ? ((typeFilter === 'all' && !q)
@@ -2216,7 +2280,7 @@
                         if (typeFilter !== 'all' && c.type !== typeFilter) return false;
                         if (!q) return true;
                         const cachedName = getCachedCreatorName(c.type, c.id).toLowerCase();
-                        return String(c.id).includes(q) || cachedName.includes(q);
+                        return textMatches(String(c.id), q, settings.wholeWords) || textMatches(cachedName, q, settings.wholeWords);
                     }))
                 : [];
 
@@ -2592,6 +2656,7 @@
             refreshListData(true);
         });
         addTypeSelect.addEventListener('change', syncAddControls);
+        wholeWordsInput.addEventListener('change', () => saveSettings({ wholeWords: wholeWordsInput.checked }));
         searchInput.addEventListener('input', () => {
             searchQuery = searchInput.value;
             refreshListData(true);
@@ -2604,17 +2669,17 @@
 
             if (addTypeSelect.value === 'Keyword') {
                 if (activeTab === 'blocked') {
-                    if (!addBlockedKeyword(raw)) {
+                    if (!addBlockedKeyword(raw, settings.wholeWords)) {
                         showToast(`Keyword "${raw}" is already blocked`, 'info');
                         return;
                     }
-                    showToast(`Blocked keyword "${raw}"`, 'block');
+                    showToast(`Blocked keyword "${raw}"${settings.wholeWords ? ' (whole word)' : ''}`, 'block');
                 } else {
-                    if (!addAllowedKeyword(raw)) {
+                    if (!addAllowedKeyword(raw, settings.wholeWords)) {
                         showToast(`Keyword "${raw}" is already allowed`, 'info');
                         return;
                     }
-                    showToast(`Allowed keyword "${raw}"`, 'allow');
+                    showToast(`Allowed keyword "${raw}"${settings.wholeWords ? ' (whole word)' : ''}`, 'allow');
                 }
                 addInput.value = '';
                 return;
@@ -2785,7 +2850,7 @@
                     renderPop();
                 });
                 pop.querySelector('.rcb-clr-confirm').addEventListener('click', () => {
-                    saveData({ blocked: [], allowed: [], keywords: [], allowedKeywords: [] });
+                    saveData({ blocked: [], allowed: [], keywords: [], allowedKeywords: [], partialKeywords: [] });
                     closePopover();
                     showToast('Cleared all blocked & allowed rules', 'success');
                 });

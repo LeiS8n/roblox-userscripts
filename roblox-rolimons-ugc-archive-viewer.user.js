@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Rolimon's UGC Archive Viewer
 // @namespace    roblox-rolimons-ugc-archive-viewer
-// @version      1.0.33
+// @version      1.0.34
 // @description  /catalog & /marketplace viewer for Rolimon's UGC JSON exports mounted in the catalog toolbar slot, with saved browser Library & auto-load, tile-anchored bookmarks, split merged JSON export, 3-tier paced bulk fetching with HTTP 429 backoff, and LZ4/Zstd .rbxm transparency inspection.
 // @author       LeiSatan
 // @license      MIT
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const SCRIPT_VERSION = '1.0.33';
+    const SCRIPT_VERSION = '1.0.34';
     const SHELL_ID = 'ruc-archive-shell';
     const BAR_ID = 'ruc-archive-bar';
     const GRID_ID = 'ruc-archive-grid';
@@ -136,6 +136,7 @@
         renderedCount: 0,
         search: '',
         scope: 'all',              // all | name | creator | id
+        wholeWords: savedPrefs.wholeWords === true,
         types: new Set(),
         priceMode: 'all',          // all | free | max
         maxPrice: '',
@@ -197,6 +198,7 @@
                 saveLocal: state.saveLocal,
                 saveImportedToLibrary: state.saveImportedToLibrary,
                 fetchOpts: state.fetchOpts,
+                wholeWords: savedPrefs.wholeWords === true, // the user's own choice, not one a bookmark restored
             }));
         } catch {}
     }
@@ -2992,6 +2994,10 @@
         return false;
     }
 
+    function textMatchesSearch(lowerText, lowerQuery) {
+        return state.wholeWords ? textHasWholeWord(lowerText, lowerQuery) : lowerText.includes(lowerQuery);
+    }
+
     function getFilteredSortedItems() {
         const q = state.search.trim().toLowerCase();
         const maxP = state.maxPrice !== '' ? Number(state.maxPrice) : null;
@@ -3004,10 +3010,10 @@
                 if (state.scope === 'id') {
                     if (it.id !== q) return false;
                 } else if (state.scope === 'name') {
-                    if (!textHasWholeWord(it.name.toLowerCase(), q)) return false;
+                    if (!textMatchesSearch(it.name.toLowerCase(), q)) return false;
                 } else if (state.scope === 'creator') {
-                    if (!textHasWholeWord(it.creatorName.toLowerCase(), q)) return false;
-                } else if (!textHasWholeWord(it._search, q)) {
+                    if (!textMatchesSearch(it.creatorName.toLowerCase(), q)) return false;
+                } else if (!textMatchesSearch(it._search, q)) {
                     return false;
                 }
             }
@@ -4073,6 +4079,7 @@
         return {
             search: state.search,
             scope: state.scope,
+            wholeWords: state.wholeWords,
             types: Array.from(state.types),
             saleFilter: state.saleFilter,
             priceMode: state.priceMode,
@@ -4089,7 +4096,7 @@
         const tags = [];
         if (f.search && f.search.trim()) {
             const scopeTag = f.scope && f.scope !== 'all' ? `${f.scope}: ` : '';
-            tags.push(`"${scopeTag}${f.search.trim()}"`);
+            tags.push(`"${scopeTag}${f.search.trim()}"${f.wholeWords === true ? ' (whole words)' : ''}`);
         }
         if (f.saleFilter && f.saleFilter !== 'all') {
             tags.push(SALE_FILTER_LABELS[f.saleFilter] || f.saleFilter);
@@ -4265,6 +4272,7 @@
         return (
             (f.search || '') === state.search &&
             (f.scope || 'all') === state.scope &&
+            (!f.search || (f.wholeWords === true) === state.wholeWords) &&
             (f.saleFilter || 'all') === state.saleFilter &&
             (f.priceMode || 'all') === state.priceMode &&
             String(f.maxPrice ?? '') === String(state.maxPrice ?? '') &&
@@ -4290,6 +4298,7 @@
         if (needsFilterChange) {
             state.search = f.search || '';
             state.scope = f.scope || 'all';
+            if (f.search) state.wholeWords = f.wholeWords === true;
             state.types = new Set(Array.isArray(f.types) ? f.types : []);
             state.saleFilter = f.saleFilter || 'all';
             state.priceMode = f.priceMode || 'all';
@@ -4394,6 +4403,7 @@
             filters: {
                 search: text(f.search, 200),
                 scope: oneOf(f.scope, BOOKMARK_SCOPES, 'all'),
+                wholeWords: f.wholeWords === true,
                 types: Array.isArray(f.types) ? f.types.filter((t) => typeof t === 'string' && t).slice(0, 200) : [],
                 saleFilter: oneOf(f.saleFilter, Object.keys(SALE_FILTER_LABELS), 'all'),
                 priceMode: oneOf(f.priceMode, BOOKMARK_PRICE_MODES, 'all'),
@@ -5241,13 +5251,14 @@
                 <button type="button" class="ruc-btn ruc-btn-danger ruc-unload-btn" style="margin-left:auto;" title="Unload imported archive tiles from RAM (does not clear saved fetched cache)">Unload RAM</button>
             </div>
             <div class="ruc-row">
-                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." title="Matches whole words: &quot;sign&quot; finds Stop Sign, not Signs or Designer." value="${escapeHtml(state.search)}">
+                <input type="search" class="ruc-input ruc-search" style="flex:1;min-width:190px;" placeholder="Search name, creator, or ID..." value="${escapeHtml(state.search)}">
                 <select class="ruc-select ruc-scope">
                     <option value="all">All fields</option>
                     <option value="name">Name</option>
                     <option value="creator">Creator</option>
                     <option value="id">Exact ID</option>
                 </select>
+                <label class="ruc-check" title="On: &quot;sign&quot; finds Stop Sign, but not Signs or Designer.&#10;Off: it finds all three."><input type="checkbox" class="ruc-whole-words"> Whole words</label>
                 <select class="ruc-select ruc-trans">
                     <option value="all">Transparency: Any</option>
                     <option value="transparent">Transparent only</option>
@@ -5299,6 +5310,7 @@
         syncStickyOffset();
 
         bar.querySelector('.ruc-scope').value = state.scope;
+        bar.querySelector('.ruc-whole-words').checked = state.wholeWords;
         bar.querySelector('.ruc-trans').value = state.transparencyFilter;
         bar.querySelector('.ruc-sort').value = state.sort;
         bar.querySelector('.ruc-sale-filter').value = state.saleFilter;
@@ -5455,6 +5467,12 @@
 
         bar.querySelector('.ruc-search').addEventListener('input', (e) => { state.search = e.target.value; triggerFilter(); });
         bar.querySelector('.ruc-scope').addEventListener('change', (e) => { state.scope = e.target.value; renderChunks(getFilteredSortedItems(), true); });
+        bar.querySelector('.ruc-whole-words').addEventListener('change', (e) => {
+            state.wholeWords = e.target.checked;
+            savedPrefs.wholeWords = state.wholeWords;
+            savePrefs();
+            renderChunks(getFilteredSortedItems(), true);
+        });
         bar.querySelector('.ruc-trans').addEventListener('change', (e) => { state.transparencyFilter = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-sort').addEventListener('change', (e) => { state.sort = e.target.value; renderChunks(getFilteredSortedItems(), true); });
         bar.querySelector('.ruc-sale-filter').addEventListener('change', (e) => { state.saleFilter = e.target.value; renderChunks(getFilteredSortedItems(), true); });

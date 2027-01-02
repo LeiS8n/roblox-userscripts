@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Avatar Item Lists
 // @namespace    roblox-avatar-item-lists
-// @version      2.8.17
+// @version      2.8.18
 // @description  Standalone replacement for RoSeal's Avatar Item Lists with virtual scrolling, viewport caching, smooth scroll-wheel drag-and-drop, collapsible groups, unlisted tile highlighting, batch Unfavorite Mode on /my/avatar and My Lists, Data menu with Clear All, My Lists button under the avatar preview on /my/avatar, and 1-click RoSeal backup import.
 // @author       LeiSatan
 // @license      MIT
@@ -328,6 +328,22 @@
         }
         .rail-sidebar-search-wrap .rail-input {
             width: 100% !important;
+        }
+        .rail-whole-words {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            margin: 6px 0 0 2px !important;
+            font-size: 11.5px !important;
+            font-weight: 500 !important;
+            color: var(--rail-muted) !important;
+            cursor: pointer !important;
+            user-select: none !important;
+        }
+        .rail-whole-words input {
+            margin: 0 !important;
+            cursor: pointer !important;
+            accent-color: var(--rail-accent) !important;
         }
         .rail-sidebar-recent-label {
             font-size: 10.5px !important;
@@ -1549,6 +1565,32 @@
             : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
     }
 
+    // Scripts written without spaces between words can't use word edges, so they keep partial matching
+    const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+    const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+    function isSpacedWordChar(ch) {
+        return Boolean(ch) && WORD_CHAR_RE.test(ch) && !UNSPACED_SCRIPT_RE.test(ch);
+    }
+
+    // Whole-word match: "sign" matches "Stop Sign" but not "Signs" or "Designer"
+    function textHasWholeWord(lowerText, lowerQuery) {
+        let idx = lowerText.indexOf(lowerQuery);
+        if (idx === -1) return false;
+        const qChars = Array.from(lowerQuery);
+        const checkStart = isSpacedWordChar(qChars[0]);
+        const checkEnd = isSpacedWordChar(qChars[qChars.length - 1]);
+
+        while (idx !== -1) {
+            const end = idx + lowerQuery.length;
+            const before = checkStart ? Array.from(lowerText.slice(Math.max(0, idx - 2), idx)).pop() : '';
+            const after = checkEnd ? Array.from(lowerText.slice(end, end + 2))[0] : '';
+            if (!isSpacedWordChar(before) && !isSpacedWordChar(after)) return true;
+            idx = lowerText.indexOf(lowerQuery, idx + 1);
+        }
+        return false;
+    }
+
     function escapeHtml(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -1573,6 +1615,7 @@
                     ? parsed.searchBlockedLists.filter((id) => typeof id === 'string')
                     : [],
                 lastUsedListId: typeof parsed.lastUsedListId === 'string' ? parsed.lastUsedListId : null,
+                wholeWords: parsed.wholeWords === true,
             };
         } catch {
             return {
@@ -1581,6 +1624,7 @@
                 collapsedGroups: [],
                 searchBlockedLists: [],
                 lastUsedListId: null,
+                wholeWords: false,
             };
         }
     }
@@ -1601,6 +1645,7 @@
                 ? [...new Set(merged.searchBlockedLists.filter((id) => typeof id === 'string'))]
                 : [],
             lastUsedListId: typeof merged.lastUsedListId === 'string' ? merged.lastUsedListId : null,
+            wholeWords: merged.wholeWords === true,
         };
         GM_setValue(SETTINGS_KEY, JSON.stringify(settings));
         settingsChangeListeners.forEach((fn) => fn(settings));
@@ -1611,6 +1656,11 @@
             settings = loadSettings();
             settingsChangeListeners.forEach((fn) => fn(settings));
         });
+    }
+
+    function textMatchesSearch(text, lowerQuery) {
+        const lowerText = String(text || '').toLowerCase();
+        return settings.wholeWords ? textHasWholeWord(lowerText, lowerQuery) : lowerText.includes(lowerQuery);
     }
 
     function getCacheTtlMs() {
@@ -2869,6 +2919,7 @@
             <p class="rail-popover-sub">${itemType === 'UserOutfit' ? 'Outfit' : 'Asset'} #${numId}</p>
             <div class="rail-popover-search-wrap">
                 <input type="search" class="rail-input rail-popover-search" placeholder="Search lists...">
+                <label class="rail-whole-words" title="On: &quot;hat&quot; finds My Hat List, but not Hats or Chat. Off: it finds all three.&#10;Applies to every search box in Item Lists."><input type="checkbox" ${settings.wholeWords ? 'checked' : ''}> Whole words</label>
             </div>
             <div class="rail-popover-body"></div>
             <div class="rail-popover-create">
@@ -3006,7 +3057,7 @@
                     if (entry.type === 'Group') {
                         const allowedLists = entry.items.filter((l) => !searchBlockedSet.has(l.id));
                         const visibleLists = q
-                            ? allowedLists.filter((l) => l.name.toLowerCase().includes(q))
+                            ? allowedLists.filter((l) => textMatchesSearch(l.name, q))
                             : allowedLists;
                         if (visibleLists.length === 0) continue;
 
@@ -3029,7 +3080,7 @@
                             </li>`);
                     } else {
                         if (searchBlockedSet.has(entry.id)) continue;
-                        if (q && !entry.name.toLowerCase().includes(q)) continue;
+                        if (q && !textMatchesSearch(entry.name, q)) continue;
                         listHtml.push(renderListRow(entry));
                     }
                 }
@@ -3117,6 +3168,10 @@
 
         popSearchInput.addEventListener('input', (e) => {
             listSearch = e.target.value;
+            renderPopoverBody(true);
+        });
+        pop.querySelector('.rail-whole-words input').addEventListener('change', (e) => {
+            saveSettings({ wholeWords: e.target.checked });
             renderPopoverBody(true);
         });
 
@@ -3396,6 +3451,7 @@
                 <aside class="rail-sidebar">
                     <div class="rail-sidebar-search-wrap">
                         <input type="search" class="rail-input rail-sidebar-search" placeholder="Search lists...">
+                        <label class="rail-whole-words" title="On: &quot;hat&quot; finds My Hat List, but not Hats or Chat. Off: it finds all three.&#10;Applies to every search box in Item Lists."><input type="checkbox" ${settings.wholeWords ? 'checked' : ''}> Whole words</label>
                     </div>
                     <div class="rail-sidebar-toolbar-slot"></div>
                     <div class="rail-sidebar-body">
@@ -3430,6 +3486,9 @@
             sidebarSearch = e.target.value;
             renderSidebar();
         });
+        const wholeWordsInput = modal.querySelector('.rail-whole-words input');
+        let lastWholeWords = settings.wholeWords;
+        wholeWordsInput.addEventListener('change', () => saveSettings({ wholeWords: wholeWordsInput.checked }));
         const sidebarScroll = modal.querySelector('.rail-sidebar-scroll');
         const sidebarTrack = modal.querySelector('.rail-sidebar-track');
         const sidebarThumb = modal.querySelector('.rail-sidebar-thumb');
@@ -3924,7 +3983,7 @@
             currentFilteredItems = q
                 ? items.filter((it) => {
                     const meta = metaCache[`${it.type}_${it.id}`];
-                    return String(it.id).includes(q) || (meta?.name || '').toLowerCase().includes(q);
+                    return textMatchesSearch(it.id, q) || textMatchesSearch(meta?.name, q);
                 })
                 : items;
 
@@ -4322,7 +4381,7 @@
             for (const entry of stateData.lists) {
                 if (entry.type === 'Group') {
                     const visibleItems = q
-                        ? entry.items.filter((sub) => sub.name.toLowerCase().includes(q))
+                        ? entry.items.filter((sub) => textMatchesSearch(sub.name, q))
                         : entry.items;
                     if (q && visibleItems.length === 0) continue;
                     matchCount += visibleItems.length;
@@ -4365,7 +4424,7 @@
                             </div>
                         </div>`);
                 } else {
-                    if (q && !entry.name.toLowerCase().includes(q)) continue;
+                    if (q && !textMatchesSearch(entry.name, q)) continue;
                     matchCount++;
                     parts.push(buildSidebarRow(entry, null));
                 }
@@ -4498,6 +4557,12 @@
 
         // Header & Toolbar static bindings
         const onSettingsChanged = () => {
+            if (settings.wholeWords !== lastWholeWords) {
+                lastWholeWords = settings.wholeWords;
+                wholeWordsInput.checked = lastWholeWords;
+                renderSidebar();
+                if (searchQuery.trim()) refreshGridData('reset');
+            }
             cacheLabelEl.textContent = formatCacheLabel();
             const nextBlockedSig = settings.searchBlockedLists.join(',');
             const blockedChanged = nextBlockedSig !== lastSearchBlockedSig;
