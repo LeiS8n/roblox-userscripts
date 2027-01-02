@@ -34,14 +34,10 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 ## Feature Details
 
-Click **Features** under any script to expand it.
-
-### 1. Roblox Avatar Item Lists
-
-Organize avatar items and outfits into custom lists and groups.
+Click a script to see its features and screenshots.
 
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>1. Roblox Avatar Item Lists</h3></summary>
 
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
@@ -62,12 +58,8 @@ Organize avatar items and outfits into custom lists and groups.
 
 </details>
 
-### 2. Roblox Catalog Creator Blocker
-
-Hide catalog items by creator, group, or title keyword.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>2. Roblox Catalog Creator Blocker</h3></summary>
 
 <img width="749" height="671" alt="Screenshot 2026-12-23 014738" src="https://github.com/user-attachments/assets/8524b202-5748-4a20-baa4-fa693a18a813" />
 
@@ -89,12 +81,8 @@ Hide catalog items by creator, group, or title keyword.
 
 </details>
 
-### 3. Roblox Catalog Duplicate Creator Highlighter
-
-Color-code creators that appear more than once on a catalog page.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>3. Roblox Catalog Duplicate Creator Highlighter</h3></summary>
 
 <img width="650" alt="Screenshot 2026-12-13 015314" src="https://github.com/user-attachments/assets/5932e173-d692-4c09-ae98-73e67d417138" />
 
@@ -105,12 +93,8 @@ Color-code creators that appear more than once on a catalog page.
 
 </details>
 
-### 4. Roblox Catalog Uncapper
-
-Browse past Roblox's 1,000-item catalog limit.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>4. Roblox Catalog Uncapper</h3></summary>
 
 <img width="1143" height="191" alt="Screenshot 2026-12-23 005835" src="https://github.com/user-attachments/assets/cb4ee167-84b5-47fd-bc45-e2cb7d30dd17" />
 
@@ -125,12 +109,8 @@ Browse past Roblox's 1,000-item catalog limit.
 
 </details>
 
-### 5. Roblox Discord Notifier Helper
-
-Copy item IDs or formatted Discord notifier templates in one click.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>5. Roblox Discord Notifier Helper</h3></summary>
 
 <img width="226" height="277" alt="Screenshot 2026-12-13 015600" src="https://github.com/user-attachments/assets/71167183-df99-4daa-9148-20f5c6eff1e0" />
 
@@ -147,12 +127,8 @@ Copy item IDs or formatted Discord notifier templates in one click.
 
 </details>
 
-### 6. Roblox Embedded Profile Inventory
-
-Show a user's public inventory right on their profile page.
-
 <details>
-<summary><b>Features</b></summary>
+<summary><h3>6. Roblox Embedded Profile Inventory</h3></summary>
 
 * Embeds a user's inventory natively at the bottom of their `/users/<id>/profile` page.
 * Strips redundant inner navigation/headers and blocks frame-busting redirects.
@@ -160,12 +136,8 @@ Show a user's public inventory right on their profile page.
 
 </details>
 
-### 7. Roblox Misc Features
-
-Small extras: inventory acquired dates and estimated last active.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>7. Roblox Misc Features</h3></summary>
 
 <img width="207" height="299" alt="Screenshot 2026-12-13 172205" src="https://github.com/user-attachments/assets/85b3336b-7dae-4d23-8289-91b9a138ab97" />
 <img width="272" height="303" alt="Screenshot 2026-12-13 164824" src="https://github.com/user-attachments/assets/2b7df85d-ce41-49a1-a933-2ccf3c9f0755" />
@@ -183,12 +155,8 @@ Small extras: inventory acquired dates and estimated last active.
 
 </details>
 
-### 8. Roblox Notification Popups
-
-Popups for notifications, item price changes, and user status.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>8. Roblox Notification Popups</h3></summary>
 
 <img width="408" height="623" alt="Screenshot 2026-12-26 212418" src="https://github.com/user-attachments/assets/1c5f7139-6971-4664-a156-a7a069df2ca4" />
 
@@ -209,12 +177,8 @@ Popups for notifications, item price changes, and user status.
 
 </details>
 
-### 9. Roblox Owned Indicators
-
-Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>9. Roblox Owned Indicators</h3></summary>
 
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
@@ -234,12 +198,8 @@ Owned-item checkmarks on the Catalog, Fandom Wiki, and Discord.
 
 </details>
 
-### 10. Roblox Performance Optimizer
-
-Smoother deep scrolling in the Catalog and Avatar Editor.
-
 <details>
-<summary><b>Features</b></summary>
+<summary><h3>10. Roblox Performance Optimizer</h3></summary>
 
 * Designed for deep infinite scrolling on `/catalog`, `/marketplace`, and `/my/avatar` (especially helpful on mobile devices and during large Owned Indicators caching runs).
 * **Offscreen Rendering Virtualization:** Uses native CSS `content-visibility: auto` to skip layout and paint work for offscreen tiles without touching React's DOM (while excluding open Avatar Editor popovers so menus aren't clipped).
@@ -248,12 +208,8 @@ Smoother deep scrolling in the Catalog and Avatar Editor.
 
 </details>
 
-### 11. Roblox Rolimon's UGC Archive Viewer
-
-Browse, search, and filter Rolimon's UGC archives on `/catalog`.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>11. Roblox Rolimon's UGC Archive Viewer</h3></summary>
 
 <img width="1895" height="501" alt="Screenshot 2026-12-25 031747" src="https://github.com/user-attachments/assets/bdf10b4f-310b-4665-ad7a-f8f653669de6" />
 
@@ -274,12 +230,8 @@ Browse, search, and filter Rolimon's UGC archives on `/catalog`.
 
 </details>
 
-### 12. Roblox Rolimon's UGC Discord Cacher
-
-Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>12. Roblox Rolimon's UGC Discord Cacher</h3></summary>
 
 <img width="388" height="239" alt="Screenshot 2026-12-23 210824" src="https://github.com/user-attachments/assets/b122e62c-1dd1-4e33-a7ec-6d9c73002ae0" />
 
@@ -299,12 +251,8 @@ Save Rolimon's `#new-ugc` Discord embeds as JSON for the Archive Viewer.
 
 </details>
 
-### 13. Roblox Search by Creator
-
-Open a creator's newest Accessories from any item page.
-
 <details>
-<summary><b>Features & screenshots</b></summary>
+<summary><h3>13. Roblox Search by Creator</h3></summary>
 
 <img width="147" height="78" alt="Screenshot 2026-12-23 021909" src="https://github.com/user-attachments/assets/a5618abe-fad6-431b-8cb8-9e75ee9b9926" />
 
