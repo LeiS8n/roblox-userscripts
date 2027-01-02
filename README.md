@@ -4,7 +4,7 @@
 
 A collection of standalone, privacy-friendly userscripts for the Roblox Catalog, Avatar Editor, Profile pages, Fandom Wiki, and Discord.
 
-All scripts work independently (no external extensions required), support localized Roblox URLs (e.g., `/es/`, `/fr/`, `/zh-hans/`), work on both desktop and mobile browsers, and support automatic updates.
+All scripts work independently (no external extensions required), support localized Roblox URLs (e.g., `/es/`, `/fr/`, `/zh-hans/`), work on both desktop and mobile browsers, and support automatic updates. The buttons and menus they add are in English only.
 
 **Jump to:** [Installation](#installation) · [Scripts](#scripts) · [Presets & Shared Archives](#presets--shared-archives) · [Privacy & Security](#privacy--security) · [Credits](#credits)
 
@@ -24,7 +24,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 | 2 | 🚫 [**Roblox Catalog Creator Blocker**](#2-roblox-catalog-creator-blocker) | Hide catalog items by creator, group, or title keyword. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-creator-blocker.user.js) |
 | 3 | 🎨 [**Roblox Catalog Duplicate Creator Highlighter**](#3-roblox-catalog-duplicate-creator-highlighter) | Color-code creators that appear more than once on a catalog page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-duplicate-creator-highlighter.user.js) |
 | 4 | 🔓 [**Roblox Catalog Uncapper**](#4-roblox-catalog-uncapper) | Browse past Roblox's 1,000-item catalog limit. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-catalog-uncapper.user.js) |
-| 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Copy item IDs or formatted Discord notifier templates in one click. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
+| 5 | 📋 [**Roblox Discord Notifier Helper**](#5-roblox-discord-notifier-helper) | Copy item IDs or ready-made Discord messages from any item page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-discord-notifier-helper.user.js) |
 | 6 | 🎒 [**Roblox Embedded Profile Inventory**](#6-roblox-embedded-profile-inventory) | Show a user's public inventory right on their profile page. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-embedded-profile-inventory.user.js) |
 | 7 | 📦 [**Roblox Item Archive Viewer**](#7-roblox-item-archive-viewer) | Browse, search, and filter Rolimon's UGC archives or your own items and favorites on `/catalog`. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-item-archive-viewer.user.js) |
 | 8 | 🧩 [**Roblox Misc Features**](#8-roblox-misc-features) | Small extras: inventory acquired dates, estimated last active, and group store links. | [**⬇️ Install**](https://raw.githubusercontent.com/LeiS8n/roblox-userscripts/main/roblox-misc-features.user.js) |
@@ -41,7 +41,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="963" height="694" alt="Screenshot 2026-12-12 233904" src="https://github.com/user-attachments/assets/abcb08df-9aa5-4c5f-be50-1bb176828311" />
 
 * Standalone replacement for RoSeal's Avatar Item Lists that stays smooth even with huge lists.
-* **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize Mode** can hide lists from the **Add to List** menu.
+* **Organization:** Collapsible groups, A–Z sorting, and drag-and-drop reordering. **Organize** can hide lists from the **Add to List** menu.
 * **Search:** Find items and lists by typing any part of a name. Turn on **Whole words** (the icon inside the search box) for exact words only.
 * **Quick Access:** A **My Lists** button on `/my/avatar` and a quick-add button on item pages.
 * **Quick Equip:** Click an item to equip or unequip it. Clicking an outfit replaces everything you're wearing, while heads, shoes, and animation packs only swap that part. **Sync Worn** refreshes the green "wearing" checkmarks if you changed outfits elsewhere.
@@ -207,7 +207,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 * **Start Saving:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be, or below your avatar), then **Start**. A bar at the bottom shows what has been saved, and each page you open is added until you press **Stop**. Press **Start** on the bar to continue. New items show **Added!** on their tile for 3 seconds.
 * **Auto:** Turn on **Auto** in the bar to have it press Roblox's **Next** button for you until the last page, or scroll to the end on `/my/avatar`. It does one category at a time and is always off to begin with.
 * **If a Category Won't Load:** Roblox sometimes can't open a category of a very large inventory. Save it from `/my/avatar` instead. **Recent** is never saved, because it mixes every category together. Categories without item pages, like your outfits or **Skin Tone**, can't be saved either.
-* **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer). Only names, IDs, and categories are saved, and the viewer's **Fetch** looks up the thumbnail, creator, exact type, and price.
+* **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer). Only names, IDs, and categories are saved, and the viewer's **Fetch** looks up the thumbnail, creator, exact type, and price. If Roblox isn't in English, some categories are saved in your language until you **Fetch**.
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).
@@ -239,6 +239,7 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 
 * Saves the item posts from Rolimon's Discord as JSON files for the **Archive Viewer**, using Discord's own search.
 * **Where to Use It:** Search `in:new-ugc` in the [**Rolimon's Discord server**](https://discord.com/invite/rolimons) ([**`#new-ugc`**](https://discord.com/channels/415246288779608064/1214363853559693372)) and the toolbar appears.
+* **Language:** Keep Discord set to English while it runs, so it can read the result counts.
 * **Date Splits:** Breaks long periods into smaller searches to stay under Discord's 10,000-result limit.
 * **Presets:** Pick a year, an event window, or save your own. Yearly presets remember your dates, then load only the newer days once you finish.
 * **Keywords:** Optionally narrow each search to a keyword.

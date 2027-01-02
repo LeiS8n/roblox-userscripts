@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Roblox Catalog Uncapper
 // @namespace    https://github.com/LeiS8n/roblox-userscripts
-// @version      1.0.8
+// @version      1.0.9
 // @description  Bypass Roblox's 1,000-item catalog scroll cap using adaptive price-bracket splits with native card rendering, deduplication, and rate-limit protection.
 // @author       LeiSatan
 // @license      MIT
@@ -697,17 +697,13 @@
 
     function parsePriceText(raw) {
         if (!raw) return null;
-        const s = raw.trim().replace(/,/g, '');
-        if (!s) return null;
+        const s = raw.trim();
         if (/^free$/i.test(s)) return 0;
-        const m = s.match(/^(\d+(?:\.\d+)?)([KM])?$/i);
+        // Roblox writes prices the way your language does: 1,234 or 1.234 or 1 234
+        const m = s.match(/^(\d[\d.,\s'’]*)([KM])?$/i);
         if (!m) return null;
-        let num = parseFloat(m[1]);
-        if (m[2]) {
-            const unit = m[2].toUpperCase();
-            if (unit === 'K') num *= 1000;
-            else if (unit === 'M') num *= 1000000;
-        }
+        if (!m[2]) return parseInt(m[1].replace(/\D/g, ''), 10);
+        const num = parseFloat(m[1].replace(',', '.')) * (m[2].toUpperCase() === 'K' ? 1000 : 1000000);
         return Math.round(num);
     }
 
