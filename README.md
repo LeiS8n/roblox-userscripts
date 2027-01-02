@@ -203,8 +203,8 @@ Click a script's name to jump to its details, or **Install** to add it right awa
 <img width="650" alt="Screenshot 2026-12-13 021914" src="https://github.com/user-attachments/assets/3e8fa1f7-9dca-4c48-a448-c56485b5ac3b" />
 
 * Remembers the items on your own **Inventory** and **Favorites** pages as you browse them, with their name, creator, and price. It sends no requests of its own, and other people's pages are never saved.
-* **Save a Whole Category:** Click **Inventory** or **Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
-* **Export & Import:** Owned items and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer).
+* **Save a Whole Category:** Click **Cached Inventory** or **Cached Favorites** (where **Get More** used to be), then **Start**. It presses Roblox's **Next** button for you until the last page, and you can stop anytime. Do each category once.
+* **Export & Import:** Your inventory and favorites are saved and exported separately. Import a file to restore it or move it to another browser, or open it in the [**Item Archive Viewer**](#7-roblox-item-archive-viewer).
 * **Catalog:** Green checkmarks on items you own, plus a **Hide Owned** button (starts off on each page load).
 * **In-Cart Badges:** A blue cart badge on items already in your cart.
 * **Fandom Wiki:** Shows owned (`✅`/`❌`) and sale status (`🟢` on sale, `🔴` off sale, `🟡` Limited) on category pages. Try it on [**Accessories by year**](https://roblox.fandom.com/wiki/Category:Accessories_first_available_by_year).

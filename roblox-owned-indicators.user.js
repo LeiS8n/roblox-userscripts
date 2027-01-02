@@ -1387,7 +1387,7 @@
             btn.className = 'rwci-owned-btn';
             btn.dataset.kind = kind;
             btn.title = 'Save every item in this category, or export and import what is saved';
-            btn.innerHTML = `${ICONS[KINDS[kind].icon]}<span>${KINDS[kind].label}</span><span class="rwci-owned-total"></span>`;
+            btn.innerHTML = `${ICONS[KINDS[kind].icon]}<span>Cached ${KINDS[kind].label}</span><span class="rwci-owned-total"></span>`;
             btn.addEventListener('click', () => {
                 if (!run.active) openWindow();
             });
@@ -1431,7 +1431,7 @@
                 actions.append(makeButton('Stop', 'rwci-danger', 'Everything found so far stays saved', () => { run.stop = true; }));
             } else {
                 actions.append(
-                    makeButton('Open', 'rwci-go', 'Open the Owned Items & Favorites window', () => { closeScanBar(); openWindow(); }),
+                    makeButton('Open', 'rwci-go', 'Open the Inventory & Favorites window', () => { closeScanBar(); openWindow(); }),
                     makeButton('Close', '', 'Close this bar', closeScanBar),
                 );
             }
@@ -1451,7 +1451,7 @@
             closeScanBar();
             windowEl = document.createElement('div');
             windowEl.className = 'rwci-backdrop';
-            windowEl.innerHTML = `<div class="rwci-window" role="dialog" aria-modal="true" aria-label="Owned Items and Favorites"><div class="rwci-window-head">${ICONS.owned}<span>Owned Items &amp; Favorites</span></div></div>`;
+            windowEl.innerHTML = `<div class="rwci-window" role="dialog" aria-modal="true" aria-label="Inventory and Favorites"><div class="rwci-window-head">${ICONS.owned}<span>Inventory &amp; Favorites</span></div></div>`;
             const box = windowEl.firstElementChild;
             box.querySelector('.rwci-window-head').append(makeButton('Close', '', 'Close this window', closeWindow));
             // The page you are on goes first
